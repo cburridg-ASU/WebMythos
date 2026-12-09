@@ -9,7 +9,7 @@ Open `index.html` in a browser, or serve this folder with any static file server
 ## Rules in this prototype
 
 - Two players take alternating turns. Select one of your legends, then choose a highlighted tile.
-- Legends move orthogonally up to their movement value. They cannot pass through other legends.
+- Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
 - Moving onto an opposing legend starts a duel. Each legend rolls its own six-sided die; higher total wins, and the defender wins ties.
 - Each match gives both players six different random monsters. Each monster has a random movement value of 2 or 3 and a die with one miss and five random faces from 1 to 6.
 - The losing legend is removed from the board.

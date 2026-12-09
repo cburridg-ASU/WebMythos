@@ -16,6 +16,15 @@ const MONSTER_NAMES = [
   "Eclipsitan", "Oakitan", "Territan", "Frostitan", "Magmitan", "Oblivitan",
 ];
 const MONSTER_ASSET_PATH = "assets/monsters/";
+const BIOMES = [
+  ["Woodlands", "Woodlands", "Woodlands", "Mountain", "Mountain", "Glacial", "Glacial"],
+  ["Woodlands", "Woodlands", "Woodlands", "Mountain", "Glacial", "Glacial", "Glacial"],
+  ["Woodlands", "Woodlands", "Desert", "Mountain", "Mountain", "Glacial", "Glacial"],
+  ["Woodlands", "Desert", "Desert", "Mountain", "Darklands", "Darklands", "Glacial"],
+  ["Desert", "Desert", "Desert", "Mountain", "Darklands", "Darklands", "Darklands"],
+  ["Desert", "Desert", "Mountain", "Mountain", "Darklands", "Darklands", "Darklands"],
+  ["Desert", "Mountain", "Mountain", "Mountain", "Darklands", "Darklands", "Darklands"],
+];
 
 const SPAWN_POSITIONS = {
   1: [{ x: 0, y: 1 }, { x: 0, y: 5 }],
@@ -26,13 +35,6 @@ const GOAL_POSITIONS = {
   1: { x: SIZE - 1, y: Math.floor(SIZE / 2) },
   2: { x: 0, y: Math.floor(SIZE / 2) },
 };
-
-const DIRECTIONS = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
 
 const state = {
   board: [],
@@ -57,6 +59,12 @@ const elements = {
   round: document.querySelector("#round-number"),
   log: document.querySelector("#field-log"),
   toast: document.querySelector("#toast"),
+  squadPanel: document.querySelector("#squad-panel"),
+  openSquad: document.querySelector("#open-squad"),
+  hudLabel: document.querySelector("#hud-label"),
+  hudUnit: document.querySelector("#hud-unit"),
+  squadPlayer: document.querySelector("#squad-player"),
+  duelRecap: document.querySelector("#duel-recap"),
 };
 
 function keyFor(x, y) {
@@ -115,6 +123,7 @@ function getSelected() {
 }
 
 function setupGame() {
+  if (elements.squadPanel.open) elements.squadPanel.close();
   state.board = makeBoard();
   state.units = createUnits();
   state.currentPlayer = 1;
@@ -130,9 +139,6 @@ function setupGame() {
   elements.promptText.textContent = "Select one of your units from the bench or board.";
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
-  elements.legendCard.innerHTML = '<div class="empty-portrait" aria-hidden="true">✳</div><div class="legend-info"><p class="legend-name">Choose a unit</p><p class="legend-description">Bench, lane cover, and duel details appear here.</p></div>';
-  elements.legendStats.hidden = true;
-  document.querySelector(".mini-die")?.remove();
   setDuelDisplay("·", "·", "—", "—", "A duel appears here when units meet.");
   addLog("The field is set. Player One opens the match.");
   render();
@@ -156,7 +162,9 @@ function collectReachable(unit) {
 
   while (queue.length) {
     const current = queue.shift();
-    for (const [dx, dy] of DIRECTIONS) {
+    const diagonalOffset = current.y % 2 === 0 ? -1 : 1;
+    const directions = [[-1, 0], [1, 0], [0, -1], [diagonalOffset, -1], [0, 1], [diagonalOffset, 1]];
+    for (const [dx, dy] of directions) {
       const nx = current.x + dx;
       const ny = current.y + dy;
       const nextKey = keyFor(nx, ny);
@@ -203,6 +211,15 @@ function render() {
   renderBoard();
   renderRoster();
   updateTurnStatus();
+  const selected = getSelected();
+  if (!selected) {
+    elements.legendCard.innerHTML = '<div class="empty-portrait" aria-hidden="true">✳</div><div class="legend-info"><p class="legend-name">No unit selected</p></div>';
+    elements.legendStats.hidden = true;
+    document.querySelector(".mini-die")?.remove();
+  }
+  elements.hudLabel.textContent = state.gameOver ? "MATCH ENDED" : `PLAYER ${state.currentPlayer}`;
+  elements.hudUnit.textContent = selected ? selected.name : state.gameOver ? "Battle complete" : "Choose a monster";
+  elements.squadPlayer.textContent = `PLAYER ${state.currentPlayer}`;
 }
 
 function renderBoard() {
@@ -220,14 +237,26 @@ function renderBoard() {
 
       cell.type = "button";
       cell.className = "cell";
+      cell.style.left = `${(x + (y % 2) * 0.5) / 7.5 * 100}%`;
+      cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
+      cell.style.setProperty("--terrain", `url("assets/board/${BIOMES[y][x]}.png")`);
       cell.setAttribute("role", "gridcell");
-      cell.setAttribute("aria-label", occupant ? `${occupant.name}, Player ${occupant.player}` : `Tile ${x + 1}, ${y + 1}`);
+      const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : isGoalTile(x, y, 1) || isGoalTile(x, y, 2) ? ", goal" : "";
+      cell.setAttribute("aria-label", `${BIOMES[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}` : ""}`);
 
       if (isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2)) cell.classList.add("is-spawn");
       if (isGoalTile(x, y, 1) || isGoalTile(x, y, 2)) cell.classList.add("is-goal");
       if (target) cell.classList.add(target.occupant ? "is-duel" : "is-move");
       if (isSelected) cell.classList.add("is-selected");
       if (lastMove) cell.classList.add("is-last-move");
+
+      if (cell.classList.contains("is-spawn") || cell.classList.contains("is-goal")) {
+        const marker = document.createElement("span");
+        marker.className = "hex-marker";
+        marker.setAttribute("aria-hidden", "true");
+        marker.textContent = cell.classList.contains("is-goal") ? "★" : x === 0 ? "I" : "II";
+        cell.append(marker);
+      }
 
       if (occupant) {
         const piece = document.createElement("span");
@@ -263,11 +292,14 @@ function renderRoster() {
       <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}"><img src="${unit.image}" alt=""></span>
       <span class="roster-copy">
         <strong>${unit.name}</strong>
-        <small>${unit.location ? "On board" : "In bench"}</small>
+        <small>${unit.alive ? (unit.location ? "On board" : "In bench") : "Defeated"} · Move ${unit.move}</small>
       </span>
       <span class="roster-move">${unit.location ? "LIVE" : "READY"}</span>
     `;
-    button.addEventListener("click", () => selectUnit(unit));
+    button.addEventListener("click", () => {
+      selectUnit(unit);
+      elements.squadPanel.close();
+    });
     fragment.append(button);
   }
 
@@ -463,6 +495,8 @@ function setDuelDisplay(attacker, defender, attackerName, defenderName, result) 
   document.querySelector("#attacker-label").textContent = attackerName;
   document.querySelector("#defender-label").textContent = defenderName;
   document.querySelector("#duel-result").textContent = result;
+  elements.duelRecap.hidden = attackerName === "—" && defenderName === "—";
+  elements.duelRecap.textContent = `${attackerName} ${attacker} vs ${defenderName} ${defender} · ${result}`;
 
   for (const id of ["#attacker-die", "#defender-die"]) {
     const die = document.querySelector(id);
@@ -496,12 +530,17 @@ elements.cancel.addEventListener("click", () => {
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   render();
-  elements.legendCard.innerHTML = '<div class="empty-portrait" aria-hidden="true">✳</div><div class="legend-info"><p class="legend-name">Choose a unit</p><p class="legend-description">Bench, lane cover, and duel details appear here.</p></div>';
-  elements.legendStats.hidden = true;
-  document.querySelector(".mini-die")?.remove();
 });
 
 document.querySelector("#new-game").addEventListener("click", setupGame);
+elements.openSquad.addEventListener("click", () => elements.squadPanel.showModal());
+document.querySelector("#close-squad").addEventListener("click", () => elements.squadPanel.close());
+elements.squadPanel.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    elements.squadPanel.close();
+  }
+});
 setupGame();
 
 window.__debugBoard = () => {
