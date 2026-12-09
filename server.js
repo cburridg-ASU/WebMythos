@@ -19,6 +19,11 @@ const app = express();
 for (const file of ["index.html", "game.js", "styles.css", "online.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
+app.use("/assets/characters", express.static(path.join(__dirname, ".github", "workflows", "Assets", "2D", "Characters"), {
+  dotfiles: "deny",
+  fallthrough: false,
+  setHeaders(response) { response.setHeader("Cache-Control", "no-cache"); },
+}));
 app.use("/assets", express.static(path.join(__dirname, "assets"), { dotfiles: "deny", fallthrough: false }));
 const server = http.createServer(app);
 const sockets = new WebSocketServer({ server, maxPayload: 4096 });

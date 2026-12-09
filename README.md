@@ -12,6 +12,7 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 - Open **Lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map.
 - Both players must use the same hosted server. The server validates turns and resolves duels. If a player disconnects, the match pauses and their browser automatically attempts to reconnect using a private local seat token. A seat is reserved for 15 minutes; intentionally leaving or letting that reservation expire ends the match. Rooms are held in memory and do not survive server restarts.
 - Profiles and saved map seeds are stored separately for each browser and site address. A profile saved while opening the file locally does not automatically transfer to the hosted site.
+- Character portraits are maintained in `.github/workflows/Assets/2D/Characters`. The server and GitHub Pages deployment use those files; update the copies in `assets/characters` too when testing by opening the HTML directly.
 
 ## Rules in this prototype
 

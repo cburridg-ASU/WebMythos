@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
+const fs = require("node:fs");
+const path = require("node:path");
 const WebSocket = require("ws");
 const { server } = require("../server");
 
@@ -35,10 +37,17 @@ function client(port) {
 test("two clients share a room and only the active player can move", async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  let host = client(server.address().port);
-  let guest = client(server.address().port);
+  let host;
+  let guest;
   let replacement;
   try {
+    const portraitName = "Screenshot 2026-12-09 143330.png";
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/assets/characters/${encodeURIComponent(portraitName)}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-cache");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "Assets", "2D", "Characters", portraitName)));
+    host = client(server.address().port);
+    guest = client(server.address().port);
     await Promise.all([once(host.socket, "open"), once(guest.socket, "open")]);
     host.send({ type: "create", profile: { name: "Host", avatar: 0 } });
     const hostSeat = await host.next("joined");
@@ -133,8 +142,8 @@ test("two clients share a room and only the active player can move", async () =>
     host.send({ type: "leave" });
     assert.match((await replacement.next("closed")).message, /host left/i);
   } finally {
-    host.socket.terminate();
-    guest.socket.terminate();
+    host?.socket.terminate();
+    guest?.socket.terminate();
     replacement?.socket.terminate();
     await new Promise((resolve) => server.close(resolve));
   }
