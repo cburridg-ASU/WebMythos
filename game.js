@@ -1,7 +1,7 @@
 const SIZE = 7;
 const BENCH_SIZE = 6;
 
-const MONSTER_NAMES = [
+const MYTHOS_NAMES = [
   "Dum Roc", "Hyemire", "Tatsu", "Stagger", "Leawi", "Workabee", "Hivory", "Crystoderm", "Guish", "Golouper",
   "Runactanid", "Bullush", "Gnatini", "Willowidow", "Shroomling", "Shroom Brute", "Sherm", "Devouworm", "Barbearian", "Treecoy",
   "Grimic", "Orcaboom", "Primed Orcaboom", "Rotten Dullberry", "Vermis The Foul", "Dusk Howl", "Foliodile", "Ramberg", "Styx", "Potatoad",
@@ -15,7 +15,7 @@ const MONSTER_NAMES = [
   "Raptear", "Warrex", "Kash", "Glizzard", "Greyvern", "Daxagon", "Akontista", "Uriah", "Limbo", "Tsunamitan",
   "Eclipsitan", "Oakitan", "Territan", "Frostitan", "Magmitan", "Oblivitan",
 ];
-const MONSTER_ASSET_PATH = "assets/monsters/";
+const MYTHOS_ASSET_PATH = "assets/monsters/";
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -186,21 +186,21 @@ function makeBoard() {
 }
 
 function createUnits() {
-  const monsters = MONSTER_NAMES.map((name, index) => ({
+  const mythosRoster = MYTHOS_NAMES.map((name, index) => ({
     name,
-    image: `${MONSTER_ASSET_PATH}${index + 1}${name}_Idle.png`,
+    image: `${MYTHOS_ASSET_PATH}${index + 1}${name}_Idle.png`,
   }));
 
-  for (let index = monsters.length - 1; index > 0; index -= 1) {
+  for (let index = mythosRoster.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(Math.random() * (index + 1));
-    [monsters[index], monsters[randomIndex]] = [monsters[randomIndex], monsters[index]];
+    [mythosRoster[index], mythosRoster[randomIndex]] = [mythosRoster[randomIndex], mythosRoster[index]];
   }
 
   return [1, 2].flatMap((player) =>
-    monsters.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((monster, index) => ({
-      ...monster,
+    mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
+      ...mythos,
       player,
-      id: `monster-${player}-${index}`,
+      id: `mythos-${player}-${index}`,
       move: 2 + Math.floor(Math.random() * 2),
       faces: [0, ...Array.from({ length: 5 }, () => 1 + Math.floor(Math.random() * 6))],
       bobDuration: 2.4 + Math.random() * 2,
@@ -370,7 +370,7 @@ function render() {
     document.querySelector(".mini-die")?.remove();
   }
   elements.hudLabel.textContent = state.gameOver ? "MATCH ENDED" : `PLAYER ${inspected?.player ?? state.currentPlayer}`;
-  elements.hudUnit.textContent = inspected ? inspected.name : state.gameOver ? "Battle complete" : "Choose a monster";
+  elements.hudUnit.textContent = inspected ? inspected.name : state.gameOver ? "Battle complete" : "Choose a Mythos";
   elements.squadPlayer.textContent = `PLAYER ${state.currentPlayer}`;
 }
 
@@ -648,7 +648,7 @@ function updateTurnStatus() {
   for (const [player, id] of [[1, "#player-one-status"], [2, "#player-two-status"]]) {
     let status = state.gameOver ? "Match ended" : state.currentPlayer === player ? "Your turn" : "Waiting";
     if (window.onlineSession?.inRoom && !state.gameOver) {
-      status = !window.onlineSession.playing ? "In lobby" : state.currentPlayer !== player ? "Waiting" : player === window.onlineSession.player ? "Your turn" : "Their turn";
+      status = window.onlineSession.reconnecting ? "Reconnecting" : !window.onlineSession.playing ? "In lobby" : !window.onlineSession.connected.every(Boolean) ? "Paused" : state.currentPlayer !== player ? "Waiting" : player === window.onlineSession.player ? "Your turn" : "Their turn";
     }
     document.querySelector(id).textContent = status;
   }

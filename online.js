@@ -1,4 +1,5 @@
 const PROFILE_KEY = "mythos.profile.v1";
+const SESSION_KEY = "mythos.roomSession.v1";
 const CHARACTER_FILES = [
   "Screenshot 2026-12-09 143330.png", "Screenshot 2026-12-09 143411.png",
   "Screenshot 2026-12-09 143442.png", "Screenshot 2026-12-09 143512.png",
@@ -18,6 +19,32 @@ let profile = loadProfile();
 let selectedAvatar = profile.avatar;
 let connection = null;
 let returnToLobby = false;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+let syncTimer = null;
+let resumeTicket = loadRoomSession();
+
+function loadRoomSession() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    if (saved && /^[A-Z2-9]{6}$/.test(saved.code) && /^[0-9a-f]{64}$/.test(saved.token)) return saved;
+  } catch {}
+  return null;
+}
+
+function saveRoomSession(ticket) {
+  resumeTicket = ticket;
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(ticket)); } catch {}
+}
+
+function clearRoomSession() {
+  resumeTicket = null;
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  clearTimeout(syncTimer);
+  syncTimer = null;
+  try { localStorage.removeItem(SESSION_KEY); } catch {}
+}
 
 function avatarPath(index) {
   return `assets/characters/${CHARACTER_FILES[index]}`;
@@ -115,8 +142,11 @@ const onlineSession = {
   hasSnapshot: false,
   matchId: null,
   lastDuel: "",
+  lastSnapshot: "",
+  reconnecting: false,
+  connected: [false, false],
   canControl(player) {
-    return this.inRoom && this.playing && this.hasSnapshot && !this.pending && this.player === player && state.currentPlayer === player && !state.gameOver;
+    return this.inRoom && this.playing && this.hasSnapshot && !this.reconnecting && this.connected.every(Boolean) && connection?.readyState === WebSocket.OPEN && !this.pending && this.player === player && state.currentPlayer === player && !state.gameOver;
   },
   performAction(unitId, x, y) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
@@ -129,6 +159,8 @@ window.onlineSession = onlineSession;
 function updateRoom(message) {
   const wasPlaying = onlineSession.playing;
   onlineSession.playing = message.playing;
+  onlineSession.connected = message.connected;
+  onlineSession.reconnecting = false;
   document.querySelector("#room-code").textContent = message.code;
   lobbyEntry.hidden = true;
   lobbyRoom.hidden = false;
@@ -148,14 +180,14 @@ function updateRoom(message) {
       row.append(placeholder);
     }
     const name = document.createElement("strong");
-    name.textContent = player ? `${player.name}${index + 1 === onlineSession.player ? " (you)" : ""}` : "Waiting for Player Two";
+    name.textContent = player ? `${player.name}${index + 1 === onlineSession.player ? " (you)" : ""}${message.connected[index] ? "" : " (disconnected)"}` : "Waiting for Player Two";
     row.append(name);
     roomPlayers.append(row);
   });
   startRoom.hidden = onlineSession.player !== 1;
-  startRoom.disabled = !message.players[1] || message.playing;
-  startRoom.textContent = "Start match";
-  lobbyStatus.textContent = message.playing ? "Match in progress" : message.players[1] ? "Both players are ready" : "Waiting for another player";
+  startRoom.disabled = !message.connected.every(Boolean) || (message.playing && !state.gameOver);
+  startRoom.textContent = message.playing && state.gameOver ? "Rematch" : "Start match";
+  lobbyStatus.textContent = message.players.some((player, index) => player && !message.connected[index]) ? "A player disconnected. Waiting for them to reconnect." : message.playing ? "Match in progress" : message.players[1] ? "Both players are ready" : "Waiting for another player";
   if (wasPlaying && !message.playing) {
     onlineSession.hasSnapshot = false;
     onlineSession.pending = false;
@@ -163,18 +195,27 @@ function updateRoom(message) {
     if (!lobbyPanel.open && !profilePanel.open && !elements.squadPanel.open) lobbyPanel.showModal();
   }
   if (!message.playing) elements.promptText.textContent = "Waiting in the online lobby.";
+  else if (!message.connected.every(Boolean)) elements.promptText.textContent = "Opponent disconnected. Waiting for them to reconnect.";
+  else if (onlineSession.hasSnapshot && !state.gameOver) elements.promptText.textContent = state.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
   render();
 }
 
 function applyGame(game) {
   onlineSession.playing = true;
   onlineSession.pending = false;
+  const snapshot = JSON.stringify(game);
+  if (onlineSession.hasSnapshot && onlineSession.lastSnapshot === snapshot) {
+    if (!game.gameOver) elements.promptText.textContent = onlineSession.connected.every(Boolean) ? (game.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.") : "Opponent disconnected. Waiting for them to reconnect.";
+    render();
+    return;
+  }
   if (!onlineSession.hasSnapshot || onlineSession.matchId !== game.id || state.map.seed !== game.seed) {
     startMap(game.seed);
     onlineSession.lastDuel = "";
     onlineSession.hasSnapshot = true;
     onlineSession.matchId = game.id;
   }
+  onlineSession.lastSnapshot = snapshot;
   state.board = game.board;
   state.units = game.units;
   state.currentPlayer = game.currentPlayer;
@@ -187,7 +228,7 @@ function applyGame(game) {
   elements.round.textContent = String(game.round).padStart(2, "0");
   elements.cancel.hidden = true;
   elements.selectionState.textContent = game.gameOver ? "GAME OVER" : "NO SELECTION";
-  elements.promptText.textContent = game.gameOver ? game.message : game.currentPlayer === onlineSession.player ? "Your turn. Choose a monster." : "Waiting for your opponent.";
+  elements.promptText.textContent = game.gameOver ? game.message : !onlineSession.connected.every(Boolean) ? "Opponent disconnected. Waiting for them to reconnect." : game.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
   const duel = JSON.stringify(game.lastDuel);
   if (game.lastDuel && duel !== onlineSession.lastDuel) {
     const result = game.lastDuel;
@@ -197,7 +238,7 @@ function applyGame(game) {
   addLog(game.message);
   render();
   if (game.gameOver && onlineSession.player === 1) {
-    startRoom.disabled = false;
+    startRoom.disabled = !onlineSession.connected.every(Boolean);
     startRoom.textContent = "Rematch";
     lobbyStatus.textContent = "Match ended";
   }
@@ -212,6 +253,9 @@ function resetConnection(message) {
   onlineSession.pending = false;
   onlineSession.hasSnapshot = false;
   onlineSession.matchId = null;
+  onlineSession.lastSnapshot = "";
+  onlineSession.reconnecting = false;
+  onlineSession.connected = [false, false];
   lobbyEntry.hidden = false;
   lobbyRoom.hidden = true;
   lobbyStatus.textContent = message || "Not connected";
@@ -219,8 +263,27 @@ function resetConnection(message) {
   if (wasInRoom) startMap(state.map.seed);
 }
 
+function scheduleReconnect(immediate = false) {
+  if (!resumeTicket || reconnectTimer || connection) return;
+  onlineSession.inRoom = true;
+  onlineSession.reconnecting = true;
+  onlineSession.pending = false;
+  onlineSession.connected = [false, false];
+  lobbyEntry.hidden = true;
+  lobbyRoom.hidden = false;
+  document.querySelector("#room-code").textContent = resumeTicket.code;
+  startRoom.hidden = true;
+  startRoom.disabled = true;
+  lobbyStatus.textContent = "Connection lost. Reconnecting...";
+  elements.promptText.textContent = "Connection lost. Reconnecting...";
+  render();
+  const delay = immediate ? 0 : Math.min(15000, 1000 * 2 ** Math.min(reconnectAttempts, 4));
+  reconnectAttempts += 1;
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; connectToRoom("resume"); }, delay);
+}
+
 function connectToRoom(type, code = "") {
-  if (!profile.name) {
+  if (type !== "resume" && !profile.name) {
     if (lobbyPanel.open) lobbyPanel.close();
     returnToLobby = true;
     openProfile();
@@ -231,17 +294,25 @@ function connectToRoom(type, code = "") {
     return;
   }
   if (connection) return;
-  lobbyStatus.textContent = "Connecting...";
+  lobbyStatus.textContent = type === "resume" ? "Reconnecting..." : "Connecting...";
   const socket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`);
   connection = socket;
-  socket.addEventListener("open", () => socket.send(JSON.stringify({ type, code, profile })));
+  const connectTimer = setTimeout(() => { if (socket.readyState === WebSocket.CONNECTING) socket.close(); }, 10000);
+  socket.addEventListener("open", () => {
+    clearTimeout(connectTimer);
+    socket.send(JSON.stringify(type === "resume" ? { type, ...resumeTicket } : { type, code, profile }));
+  });
   socket.addEventListener("message", (event) => {
+    clearTimeout(syncTimer);
+    syncTimer = null;
     let message;
     try { message = JSON.parse(event.data); } catch { return; }
     if (message.type === "joined") {
       onlineSession.inRoom = true;
       onlineSession.player = message.player;
-      onlineSession.hasSnapshot = false;
+      onlineSession.reconnecting = false;
+      reconnectAttempts = 0;
+      saveRoomSession({ code: message.code, token: message.token });
     } else if (message.type === "room") {
       updateRoom(message);
     } else if (message.type === "game") {
@@ -255,18 +326,32 @@ function connectToRoom(type, code = "") {
       showToast(message.message);
       if (!onlineSession.inRoom) { connection = null; socket.close(); }
       else render();
-    } else if (message.type === "closed") {
+    } else if (message.type === "closed" || message.type === "resume_failed") {
+      clearRoomSession();
       connection = null;
       socket.close();
       resetConnection(message.message);
       showToast(message.message);
     }
   });
-  socket.addEventListener("close", () => {
+  socket.addEventListener("close", (event) => {
+    clearTimeout(connectTimer);
     if (connection !== socket) return;
     connection = null;
-    resetConnection("Connection lost. Join or create a room again.");
-    showToast("Connection to the lobby was lost.");
+    clearTimeout(syncTimer);
+    syncTimer = null;
+    if (event.code === 4001) {
+      resumeTicket = null;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      resetConnection("This seat was reconnected in another tab.");
+      showToast("This seat was reconnected in another tab.");
+    } else if (resumeTicket) {
+      scheduleReconnect();
+    } else {
+      resetConnection("Connection lost. Join or create a room again.");
+      showToast("Connection to the lobby was lost.");
+    }
   });
   socket.addEventListener("error", () => { lobbyStatus.textContent = "Unable to connect to the server."; });
 }
@@ -284,6 +369,7 @@ startRoom.addEventListener("click", () => {
   if (connection?.readyState === WebSocket.OPEN) connection.send(JSON.stringify({ type: "start", seed: state.map.seed }));
 });
 document.querySelector("#leave-room").addEventListener("click", () => {
+  clearRoomSession();
   if (connection) {
     if (connection.readyState === WebSocket.OPEN) connection.send(JSON.stringify({ type: "leave" }));
     const socket = connection;
@@ -294,3 +380,21 @@ document.querySelector("#leave-room").addEventListener("click", () => {
 });
 
 localSlots();
+if (resumeTicket && (location.protocol === "http:" || location.protocol === "https:")) scheduleReconnect(true);
+
+function checkRoomConnection() {
+  if (!resumeTicket) return;
+  if (connection?.readyState === WebSocket.OPEN && onlineSession.inRoom) {
+    connection.send(JSON.stringify({ type: "sync" }));
+    clearTimeout(syncTimer);
+    const socket = connection;
+    syncTimer = setTimeout(() => { if (connection === socket) socket.close(); }, 5000);
+  } else if (!connection) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    scheduleReconnect(true);
+  }
+}
+
+window.addEventListener("online", checkRoomConnection);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkRoomConnection(); });

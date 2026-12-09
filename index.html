@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#183e42">
     <meta name="description" content="Mythos is a tactical board game of movement, characters, and dice duels.">
     <title>Mythos | A game of paths and chance</title>
+    <link rel="icon" type="image/png" href="assets/ui/Token%20Back.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
@@ -25,7 +26,7 @@
     <main class="game-shell">
       <header class="topbar">
         <a class="wordmark" href="./" aria-label="Mythos home">
-          <img class="wordmark-mark" src="assets/ui/Mythos%20Icon.png" alt="">
+          <img class="wordmark-mark" src="assets/ui/Token%20Back.png" alt="">
           <span>MYTHOS</span>
         </a>
         <div class="top-actions">
@@ -72,7 +73,7 @@
             <div class="board-caption"><span>PLAYER ONE</span><span>THE FIVE BIOMES</span><span>PLAYER TWO</span></div>
           </div>
 
-          <section class="unit-inspector" id="unit-inspector" aria-label="Monster details" aria-live="polite" hidden>
+          <section class="unit-inspector" id="unit-inspector" aria-label="Mythos details" aria-live="polite" hidden>
             <img class="inspector-portrait" id="inspector-image" alt="">
             <div class="inspector-details">
               <span class="inspector-team" id="inspector-team"></span>
@@ -81,7 +82,7 @@
             </div>
             <div class="inspector-actions">
               <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
-              <button class="inspector-close" id="close-inspector" type="button" aria-label="Close monster details" title="Close monster details">×</button>
+              <button class="inspector-close" id="close-inspector" type="button" aria-label="Close Mythos details" title="Close Mythos details">×</button>
             </div>
           </section>
           <div class="turn-prompt" id="turn-prompt" aria-live="polite">
@@ -90,7 +91,7 @@
             <button id="cancel-selection" type="button" class="text-button" hidden>Cancel</button>
           </div>
           <div class="battle-hud">
-            <div class="hud-selection"><span id="hud-label">PLAYER 1</span><strong id="hud-unit">Choose a monster</strong></div>
+            <div class="hud-selection"><span id="hud-label">PLAYER 1</span><strong id="hud-unit">Choose a Mythos</strong></div>
             <button class="squad-button" id="open-squad" type="button" aria-haspopup="dialog" aria-controls="squad-panel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span>Squad</span>

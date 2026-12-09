@@ -1,6 +1,6 @@
 # Mythos
 
-Mythos is a browser game prototype with monsters and a tactical board-game loop built around movement and six-sided dice duels. Local play works without a server; online rooms use the included Node server.
+Mythos is a browser game prototype with a tactical board-game loop built around movement and six-sided dice duels. Local play works without a server; online rooms use the included Node server.
 
 ## Play locally
 
@@ -10,22 +10,22 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 
 - Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.
 - Open **Lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map.
-- Both players must use the same hosted server. The server validates turns and resolves duels. Leaving, disconnecting, or restarting the server ends the match; rooms are held in memory and do not survive restarts.
+- Both players must use the same hosted server. The server validates turns and resolves duels. If a player disconnects, the match pauses and their browser automatically attempts to reconnect using a private local seat token. A seat is reserved for 15 minutes; intentionally leaving or letting that reservation expire ends the match. Rooms are held in memory and do not survive server restarts.
 - Profiles and saved map seeds are stored separately for each browser and site address. A profile saved while opening the file locally does not automatically transfer to the hosted site.
 
 ## Rules in this prototype
 
-- Two players take alternating turns. Inspect any monster to view its stats, then choose Move or Deploy for one of your own monsters and select a highlighted tile.
+- Two players take alternating turns. Inspect any Mythos to view its stats, then choose Move or Deploy for one of your own Mythos and select a highlighted tile.
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
 - Moving onto an opposing legend starts a duel. Each legend rolls its own six-sided die; higher total wins, and the defender wins ties.
-- Each match gives both players six different random monsters. Each monster has a random movement value of 2 or 3 and a die with one miss and five random faces from 1 to 6.
+- Each match gives both players six different random Mythos. Each Mythos has a random movement value of 2 or 3 and a die with one miss and five random faces from 1 to 6.
 - The losing legend is removed from the board.
 - Reach the opposing gate or remove all opposing legends to win.
 - Use the circular-arrow button to restart the match.
 
 ## Map seeds
 
-Each new match generates a new map and name. Open **Map Seed** to save the current map in your browser, or enter a seed and choose **Load** to recreate it. New seeds use the `v2-` prefix; older eight-character seeds remain supported. Saved maps stay in that browser; the URL also contains the seed for bookmarking or sharing. Monsters and stats are randomized independently of the map seed.
+Each new match generates a new map and name. Open **Map Seed** to save the current map in your browser, or enter a seed and choose **Load** to recreate it. New seeds use the `v2-` prefix; older eight-character seeds remain supported. Saved maps stay in that browser; the URL also contains the seed for bookmarking or sharing. Mythos and stats are randomized independently of the map seed.
 
 ## Deploy to Render
 

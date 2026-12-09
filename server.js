@@ -7,8 +7,9 @@ const { WebSocketServer, WebSocket } = require("ws");
 
 const SIZE = 7;
 const BENCH_SIZE = 6;
+const RECONNECT_GRACE_MS = 15 * 60 * 1000;
 const SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
-const monsters = fs.readdirSync(path.join(__dirname, "assets", "monsters"))
+const mythosRoster = fs.readdirSync(path.join(__dirname, "assets", "monsters"))
   .map((file) => ({ file, match: file.match(/^\d+(.+)_Idle\.png$/) }))
   .filter((entry) => entry.match)
   .map((entry) => ({ name: entry.match[1], image: `assets/monsters/${entry.file}` }));
@@ -32,7 +33,7 @@ heartbeat.unref();
 server.on("close", () => clearInterval(heartbeat));
 
 function send(socket, message) {
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
 function broadcast(room, message) {
@@ -40,7 +41,7 @@ function broadcast(room, message) {
 }
 
 function roomInfo(room) {
-  return { type: "room", code: room.code, players: room.players.map((player) => player ? player.profile : null), playing: Boolean(room.game) };
+  return { type: "room", code: room.code, players: room.players.map((player) => player ? player.profile : null), connected: room.players.map((player) => Boolean(player?.socket)), playing: Boolean(room.game) };
 }
 
 function validProfile(profile) {
@@ -57,15 +58,15 @@ function roomCode() {
 }
 
 function createGame(seed) {
-  const pool = [...monsters];
+  const pool = [...mythosRoster];
   for (let index = pool.length - 1; index > 0; index -= 1) {
     const randomIndex = crypto.randomInt(index + 1);
     [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
   }
-  const units = [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((monster, index) => ({
-    ...monster,
+  const units = [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
+    ...mythos,
     player,
-    id: `monster-${player}-${index}`,
+    id: `mythos-${player}-${index}`,
     move: crypto.randomInt(2, 4),
     faces: [0, ...Array.from({ length: 5 }, () => crypto.randomInt(1, 7))],
     bobDuration: 2.4 + Math.random() * 2,
@@ -153,22 +154,50 @@ function performAction(game, player, action) {
   return true;
 }
 
-function leave(socket) {
-  const room = socket.room;
-  if (!room) return;
-  socket.room = null;
-  if (room.players[0]?.socket === socket) {
+function removePlayer(room, index, message) {
+  const player = room.players[index];
+  if (!player) return;
+  clearTimeout(player.disconnectTimer);
+  if (player.socket) player.socket.room = null;
+  if (index === 0) {
     rooms.delete(room.code);
     if (room.players[1]) {
-      room.players[1].socket.room = null;
-      send(room.players[1].socket, { type: "closed", message: "The host left the room." });
+      clearTimeout(room.players[1].disconnectTimer);
+      if (room.players[1].socket) room.players[1].socket.room = null;
+      send(room.players[1].socket, { type: "closed", message });
     }
   } else {
     room.players[1] = null;
     room.game = null;
-    broadcast(room, { type: "notice", message: "Player Two left. The match has ended." });
+    broadcast(room, { type: "notice", message });
     broadcast(room, roomInfo(room));
   }
+}
+
+function leave(socket) {
+  const room = socket.room;
+  if (!room) return;
+  const index = room.players.findIndex((player) => player?.socket === socket);
+  socket.room = null;
+  if (index < 0) return;
+  removePlayer(room, index, index === 0 ? "The host left the room." : "Player Two left. The match has ended.");
+}
+
+function disconnect(socket) {
+  const room = socket.room;
+  if (!room) return;
+  const index = room.players.findIndex((player) => player?.socket === socket);
+  socket.room = null;
+  if (index < 0) return;
+  const player = room.players[index];
+  player.socket = null;
+  player.disconnectTimer = setTimeout(() => {
+    if (room.players[index] === player && !player.socket) {
+      removePlayer(room, index, index === 0 ? "The host did not reconnect in time." : "Player Two did not reconnect in time. The match has ended.");
+    }
+  }, RECONNECT_GRACE_MS);
+  player.disconnectTimer.unref();
+  broadcast(room, roomInfo(room));
 }
 
 sockets.on("connection", (socket, request) => {
@@ -186,40 +215,65 @@ sockets.on("connection", (socket, request) => {
     try { message = JSON.parse(data); } catch { return send(socket, { type: "error", message: "Invalid message." }); }
     if (!message || typeof message !== "object") return;
     if (message.type === "leave") return leave(socket);
+    if (message.type === "resume") {
+      const room = typeof message.code === "string" ? rooms.get(message.code.trim().toUpperCase()) : null;
+      const token = typeof message.token === "string" && /^[0-9a-f]{64}$/.test(message.token) ? message.token : "";
+      const index = room && token ? room.players.findIndex((player) => player && crypto.timingSafeEqual(Buffer.from(player.token), Buffer.from(token))) : -1;
+      if (socket.room || index < 0) return send(socket, { type: "resume_failed", message: "Your room is no longer available." });
+      const player = room.players[index];
+      clearTimeout(player.disconnectTimer);
+      if (player.socket && player.socket !== socket) {
+        player.socket.room = null;
+        player.socket.close(4001, "Seat reconnected elsewhere");
+      }
+      player.socket = socket;
+      socket.room = room;
+      send(socket, { type: "joined", player: index + 1, code: room.code, token: player.token });
+      broadcast(room, roomInfo(room));
+      if (room.game) send(socket, { type: "game", game: room.game });
+      return;
+    }
     if (message.type === "create" || message.type === "join") {
       if (socket.room || !validProfile(message.profile)) return send(socket, { type: "error", message: "Enter a valid profile first." });
       const profile = { name: message.profile.name.trim(), avatar: message.profile.avatar };
       if (message.type === "create") {
         const code = roomCode();
-        const room = { code, players: [{ socket, profile }, null], game: null };
+        const token = crypto.randomBytes(32).toString("hex");
+        const room = { code, players: [{ socket, profile, token }, null], game: null };
         rooms.set(code, room);
         socket.room = room;
-        send(socket, { type: "joined", player: 1 });
+        send(socket, { type: "joined", player: 1, code, token });
         return broadcast(room, roomInfo(room));
       }
       const room = typeof message.code === "string" ? rooms.get(message.code.trim().toUpperCase()) : null;
       if (!room) return send(socket, { type: "error", message: "Room not found." });
       if (room.players[1] || room.game) return send(socket, { type: "error", message: "This room is full or already playing." });
-      room.players[1] = { socket, profile };
+      const token = crypto.randomBytes(32).toString("hex");
+      room.players[1] = { socket, profile, token };
       socket.room = room;
-      send(socket, { type: "joined", player: 2 });
+      send(socket, { type: "joined", player: 2, code: room.code, token });
       return broadcast(room, roomInfo(room));
     }
     const room = socket.room;
     if (!room) return send(socket, { type: "error", message: "Join a room first." });
     const player = room.players.findIndex((entry) => entry?.socket === socket) + 1;
+    if (message.type === "sync") {
+      send(socket, roomInfo(room));
+      if (room.game) send(socket, { type: "game", game: room.game });
+      return;
+    }
     if (message.type === "start") {
-      if (player !== 1 || !room.players[1] || (room.game && !room.game.gameOver) || typeof message.seed !== "string" || !SEED_PATTERN.test(message.seed)) return send(socket, { type: "error", message: "The host can start when both players have joined." });
+      if (player !== 1 || !room.players[1]?.socket || (room.game && !room.game.gameOver) || typeof message.seed !== "string" || !SEED_PATTERN.test(message.seed)) return send(socket, { type: "error", message: "The host can start when both players have joined." });
       room.game = createGame(message.seed);
       broadcast(room, roomInfo(room));
       return broadcast(room, { type: "game", game: room.game });
     }
     if (message.type === "action") {
-      if (!room.game || !room.players[1] || !performAction(room.game, player, message)) return send(socket, { type: "error", message: "That move is not allowed." });
+      if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !performAction(room.game, player, message)) return send(socket, { type: "error", message: "That move is not allowed." });
       return broadcast(room, { type: "game", game: room.game });
     }
   });
-  socket.on("close", () => leave(socket));
+  socket.on("close", () => disconnect(socket));
   socket.on("error", () => {});
 });
 

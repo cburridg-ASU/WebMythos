@@ -35,16 +35,19 @@ function client(port) {
 test("two clients share a room and only the active player can move", async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const host = client(server.address().port);
-  const guest = client(server.address().port);
+  let host = client(server.address().port);
+  let guest = client(server.address().port);
   let replacement;
   try {
     await Promise.all([once(host.socket, "open"), once(guest.socket, "open")]);
     host.send({ type: "create", profile: { name: "Host", avatar: 0 } });
-    assert.equal((await host.next("joined")).player, 1);
+    const hostSeat = await host.next("joined");
+    assert.equal(hostSeat.player, 1);
     const room = await host.next("room");
+    assert.equal(JSON.stringify(room).includes(hostSeat.token), false);
     guest.send({ type: "join", code: room.code, profile: { name: "Guest", avatar: 1 } });
-    assert.equal((await guest.next("joined")).player, 2);
+    const guestSeat = await guest.next("joined");
+    assert.equal(guestSeat.player, 2);
     assert.equal((await host.next("room")).players[1].name, "Guest");
     await guest.next("room");
     guest.send({ type: "start", seed: "v2-1234abcd" });
@@ -60,7 +63,42 @@ test("two clients share a room and only the active player can move", async () =>
     const [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
     assert.deepEqual(hostMove.game, guestMove.game);
     assert.equal(hostMove.game.currentPlayer, 2);
+    guest.socket.terminate();
+    assert.deepEqual((await host.next("room")).connected, [true, false]);
+    guest = client(server.address().port);
+    await once(guest.socket, "open");
+    guest.send({ type: "join", code: room.code, profile: { name: "Other", avatar: 3 } });
+    assert.match((await guest.next("error")).message, /full/i);
+    guest.send({ type: "resume", code: room.code, token: "0".repeat(64) });
+    assert.equal((await guest.next("resume_failed")).type, "resume_failed");
+    guest.send({ type: "resume", code: room.code, token: guestSeat.token });
+    assert.equal((await guest.next("joined")).player, 2);
+    await Promise.all([host.next("room"), guest.next("room")]);
+    assert.deepEqual((await guest.next("game")).game, hostMove.game);
+    host.socket.terminate();
+    assert.deepEqual((await guest.next("room")).connected, [false, true]);
     const guestUnit = guestMove.game.units[6];
+    guest.send({ type: "action", unitId: guestUnit.id, x: 6, y: 5 });
+    assert.match((await guest.next("error")).message, /not allowed/i);
+    host = client(server.address().port);
+    await once(host.socket, "open");
+    host.send({ type: "resume", code: room.code, token: hostSeat.token });
+    assert.equal((await host.next("joined")).player, 1);
+    await Promise.all([host.next("room"), guest.next("room")]);
+    assert.deepEqual((await host.next("game")).game, hostMove.game);
+    const oldHost = host;
+    const replaced = once(oldHost.socket, "close");
+    host = client(server.address().port);
+    await once(host.socket, "open");
+    host.send({ type: "resume", code: room.code, token: hostSeat.token });
+    assert.equal((await host.next("joined")).player, 1);
+    assert.equal((await replaced)[0], 4001);
+    assert.deepEqual((await host.next("room")).connected, [true, true]);
+    await guest.next("room");
+    assert.deepEqual((await host.next("game")).game, hostMove.game);
+    guest.send({ type: "sync" });
+    assert.deepEqual((await guest.next("room")).connected, [true, true]);
+    assert.deepEqual((await guest.next("game")).game, hostMove.game);
     const play = async (side, unitId, x, y) => {
       side.send({ type: "action", unitId, x, y });
       const [hostUpdate, guestUpdate] = await Promise.all([host.next("game"), guest.next("game")]);
@@ -82,7 +120,7 @@ test("two clients share a room and only the active player can move", async () =>
     assert.deepEqual(rematchHost.game, rematchGuest.game);
     assert.notEqual(rematchHost.game.id, finished.id);
     assert.equal(rematchHost.game.gameOver, false);
-    guest.socket.close();
+    guest.send({ type: "leave" });
     assert.match((await host.next("notice")).message, /left/i);
     const waiting = await host.next("room");
     assert.equal(waiting.playing, false);
@@ -92,7 +130,7 @@ test("two clients share a room and only the active player can move", async () =>
     replacement.send({ type: "join", code: room.code, profile: { name: "Replacement", avatar: 2 } });
     assert.equal((await replacement.next("joined")).player, 2);
     await replacement.next("room");
-    host.socket.close();
+    host.send({ type: "leave" });
     assert.match((await replacement.next("closed")).message, /host left/i);
   } finally {
     host.socket.terminate();
