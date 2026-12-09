@@ -83,8 +83,12 @@ h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 42px;
 .cell:disabled { cursor: default; }
 .cell:disabled:hover { transform: none; box-shadow: none; }
 .cell.is-move:disabled, .cell.is-duel:disabled { cursor: pointer; }
-.piece { position: relative; z-index: 1; display: grid; width: 72%; max-width: 48px; aspect-ratio: 1; place-items: center; border: 2px solid #f4efdf; border-radius: 50%; background: var(--forest); color: white; font-family: Georgia, serif; font-size: 14px; }
+.piece { position: relative; z-index: 1; display: grid; width: 100%; aspect-ratio: 1; place-items: center; border: 2px solid #f4efdf; border-radius: 50%; background: var(--forest); color: white; font-family: Georgia, serif; font-size: 14px; }
 .piece.player-two { background: var(--coral); }
+.piece img, .roster-sigil img, .legend-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.piece img { position: absolute; top: 50%; left: 50%; width: 115%; height: 115%; transform: translate(-50%, -50%); animation: monster-bob var(--bob-duration) ease-in-out var(--bob-delay) infinite; pointer-events: none; }
+.piece.player-two img { transform: translate(-50%, -50%) scaleX(-1); }
+@keyframes monster-bob { 50% { translate: 0 -3px; } }
 .cell:hover .piece { transform: scale(1.07); }
 .piece.is-active { outline: 2px solid var(--sun); outline-offset: 2px; }
 .piece.is-defeated { filter: grayscale(1); }
@@ -105,7 +109,7 @@ h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 42px;
 .empty-portrait, .legend-portrait { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border: 1px solid #d5dacb; border-radius: 50%; background: #e7eddf; color: var(--forest); font-family: Georgia, serif; font-size: 22px; }
 .legend-portrait.player-two { border-color: #ebc8b7; background: #f5e4d9; color: #b6543e; }
 .legend-info { min-width: 0; }
-.legend-name { overflow: hidden; margin: 0 0 3px; font-family: Georgia, serif; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.legend-name { overflow-wrap: anywhere; margin: 0 0 3px; font-family: Georgia, serif; font-size: 17px; }
 .legend-description { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .legend-stats { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 11px; padding-top: 10px; border-top: 1px solid #e8e5dc; color: #626c63; font-size: 9px; }
 .stat { display: flex; align-items: center; gap: 4px; }

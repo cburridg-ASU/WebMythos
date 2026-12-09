@@ -1,14 +1,21 @@
 const SIZE = 7;
 const BENCH_SIZE = 6;
 
-const UNIT_TEMPLATES = [
-  { id: "striker", name: "Striker", title: "Frontline Hunter", mark: "S", move: 3, faces: [0, 1, 2, 3, 4, 5], ability: "Rush: can move 3 spaces and pressure the lane." },
-  { id: "guardian", name: "Guardian", title: "Shield Bearer", mark: "G", move: 2, faces: [0, 2, 2, 3, 4, 5], defense: 1, ability: "Aegis: +1 defense in duels." },
-  { id: "seer", name: "Seer", title: "Star Oracle", mark: "O", move: 2, faces: [0, 1, 3, 4, 4, 6], critical: true, ability: "Astral: a 6 becomes a 7 in a duel." },
-  { id: "watcher", name: "Watcher", title: "Signal Scout", mark: "W", move: 2, faces: [0, 1, 2, 4, 5, 5], ability: "Insight: reads the lane and attacks from range." },
-  { id: "breaker", name: "Breaker", title: "Rift Fist", mark: "R", move: 3, faces: [0, 2, 2, 3, 4, 6], ability: "Break: a heavier rush unit for the front line." },
-  { id: "mender", name: "Mender", title: "Hearth Sage", mark: "M", move: 2, faces: [0, 1, 2, 3, 3, 4], ability: "Support: keeps the bench ready for the next push." },
+const MONSTER_NAMES = [
+  "Dum Roc", "Hyemire", "Tatsu", "Stagger", "Leawi", "Workabee", "Hivory", "Crystoderm", "Guish", "Golouper",
+  "Runactanid", "Bullush", "Gnatini", "Willowidow", "Shroomling", "Shroom Brute", "Sherm", "Devouworm", "Barbearian", "Treecoy",
+  "Grimic", "Orcaboom", "Primed Orcaboom", "Rotten Dullberry", "Vermis The Foul", "Dusk Howl", "Foliodile", "Ramberg", "Styx", "Potatoad",
+  "Tomatoad", "Suraxu", "Armordillo", "Rodenizen", "Boanoko", "Percula", "Geckodon", "Shiverine", "Ogrinn", "Enlightened Ogrinn",
+  "Pawnguin", "Queenguin", "Emporice", "Turborus", "Iglortoise", "Stratoise", "Topaz", "Day Boris", "Night Boris", "Spine",
+  "Denferno", "Membrain", "Mastermind", "Polyp", "Static Imp", "Necross", "Scourgeon", "Eggling", "Theagle", "Flariot",
+  "Iceopod", "Snolipoli", "Layer 118", "Gillblin", "Commander Shork", "Fluffle", "Nix", "Belloom", "Belloss", "Bellorum",
+  "Fiasco", "Yaga", "Clawoseum", "Slab", "King Krill", "Porque", "Tormand", "Acolite", "Pyrage", "Wizzap",
+  "Shamud", "Chillock", "Icicle Imp", "Frenzied Icicle Imp", "Saber Stegosaur", "Baroosa", "Glastreorb", "Sirius", "Mantark", "Roachen",
+  "Grimbly", "Pharoar", "Skoul", "Graviter", "Shimmering Welp", "Dragoon Magi", "Elcian", "Bwobble", "Loch", "Hydrake",
+  "Raptear", "Warrex", "Kash", "Glizzard", "Greyvern", "Daxagon", "Akontista", "Uriah", "Limbo", "Tsunamitan",
+  "Eclipsitan", "Oakitan", "Territan", "Frostitan", "Magmitan", "Oblivitan",
 ];
+const MONSTER_ASSET_PATH = "assets/monsters/";
 
 const SPAWN_POSITIONS = {
   1: [{ x: 0, y: 1 }, { x: 0, y: 5 }],
@@ -61,12 +68,25 @@ function makeBoard() {
 }
 
 function createUnits() {
+  const monsters = MONSTER_NAMES.map((name, index) => ({
+    name,
+    image: `${MONSTER_ASSET_PATH}${index + 1}${name}_Idle.png`,
+  }));
+
+  for (let index = monsters.length - 1; index > 0; index -= 1) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [monsters[index], monsters[randomIndex]] = [monsters[randomIndex], monsters[index]];
+  }
+
   return [1, 2].flatMap((player) =>
-    UNIT_TEMPLATES.map((template, index) => ({
-      ...template,
+    monsters.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((monster, index) => ({
+      ...monster,
       player,
-      id: `${template.id}-${player}-${index}`,
-      name: `${template.name} ${index + 1}`,
+      id: `monster-${player}-${index}`,
+      move: 2 + Math.floor(Math.random() * 2),
+      faces: [0, ...Array.from({ length: 5 }, () => 1 + Math.floor(Math.random() * 6))],
+      bobDuration: 2.4 + Math.random() * 2,
+      bobDelay: -Math.random() * 4,
       alive: true,
       x: null,
       y: null,
@@ -212,7 +232,12 @@ function renderBoard() {
       if (occupant) {
         const piece = document.createElement("span");
         piece.className = `piece ${occupant.player === 2 ? "player-two" : ""} ${state.selectedId === occupant.id ? "is-active" : ""}`;
-        piece.textContent = occupant.mark;
+        const image = document.createElement("img");
+        image.src = occupant.image;
+        image.alt = "";
+        image.style.setProperty("--bob-duration", `${occupant.bobDuration}s`);
+        image.style.setProperty("--bob-delay", `${occupant.bobDelay}s`);
+        piece.append(image);
         cell.append(piece);
       }
 
@@ -235,7 +260,7 @@ function renderRoster() {
     button.className = `roster-item ${state.selectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
     button.disabled = !unit.alive || state.gameOver;
     button.innerHTML = `
-      <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}">${unit.mark}</span>
+      <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}"><img src="${unit.image}" alt=""></span>
       <span class="roster-copy">
         <strong>${unit.name}</strong>
         <small>${unit.location ? "On board" : "In bench"}</small>
@@ -252,7 +277,7 @@ function renderRoster() {
 function renderLegend(unit) {
   document.querySelector(".mini-die")?.remove();
   const portraitClass = unit.player === 2 ? "legend-portrait player-two" : "legend-portrait";
-  elements.legendCard.innerHTML = `<div class="${portraitClass}">${unit.mark}</div><div class="legend-info"><p class="legend-name">${unit.name}</p><p class="legend-description">${unit.title} · ${unit.ability}</p></div>`;
+  elements.legendCard.innerHTML = `<div class="${portraitClass}"><img src="${unit.image}" alt=""></div><div class="legend-info"><p class="legend-name">${unit.name}</p><p class="legend-description">${unit.location ? "On board" : "In bench"}</p></div>`;
   elements.legendStats.hidden = false;
   elements.legendStats.innerHTML = `<span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">DIE <b>D6</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
 
