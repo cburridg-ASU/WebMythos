@@ -16,15 +16,33 @@ const MONSTER_NAMES = [
   "Eclipsitan", "Oakitan", "Territan", "Frostitan", "Magmitan", "Oblivitan",
 ];
 const MONSTER_ASSET_PATH = "assets/monsters/";
-const BIOMES = [
-  ["Woodlands", "Woodlands", "Woodlands", "Mountain", "Mountain", "Glacial", "Glacial"],
-  ["Woodlands", "Woodlands", "Woodlands", "Mountain", "Glacial", "Glacial", "Glacial"],
-  ["Woodlands", "Woodlands", "Desert", "Mountain", "Mountain", "Glacial", "Glacial"],
-  ["Woodlands", "Desert", "Desert", "Mountain", "Darklands", "Darklands", "Glacial"],
-  ["Desert", "Desert", "Desert", "Mountain", "Darklands", "Darklands", "Darklands"],
-  ["Desert", "Desert", "Mountain", "Mountain", "Darklands", "Darklands", "Darklands"],
-  ["Desert", "Mountain", "Mountain", "Mountain", "Darklands", "Darklands", "Darklands"],
+const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
+const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
+const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
+const LAND_TYPES = ["Expanse", "Frontier", "Highlands", "Hollows", "Marches", "Reaches", "Wilds", "Vale"];
+const LAND_PREFIXES_V2 = [...LAND_PREFIXES,
+  "Amber", "Ancient", "Azure", "Black", "Bramble", "Bright", "Cinder", "Cloud",
+  "Dawn", "Deep", "Dragon", "Dream", "Dread", "Ember", "Ever", "Fable",
+  "Fern", "Fire", "Flint", "Gloom", "Gold", "Granite", "Green", "Grim",
+  "Hazel", "Hearth", "Ice", "Ivory", "Jade", "Light", "Moss", "Night",
+  "Oak", "Pale", "Rune", "Scarlet", "Snow", "Star", "Stone", "Sun",
+  "Swift", "Twilight", "Umber", "Verdant", "Whisper", "Wild", "Winter", "Wyrm",
 ];
+const LAND_SUFFIXES_V2 = [...LAND_SUFFIXES,
+  "bark", "bay", "beck", "bough", "brook", "burn", "cairn", "chasm",
+  "claw", "coast", "crown", "dale", "dawn", "deep", "dell", "drift",
+  "dusk", "edge", "field", "flame", "gate", "grove", "guard", "hearth",
+  "hill", "isle", "keep", "lake", "land", "light", "moor", "peak",
+  "rest", "rift", "run", "scar", "shade", "shore", "song", "spring",
+  "stand", "step", "stone", "stream", "thorn", "tide", "water", "wood",
+];
+const LAND_TYPES_V2 = [...LAND_TYPES,
+  "Barrens", "Basin", "Bluffs", "Coast", "Crags", "Depths", "Dominion", "Fells",
+  "Foothills", "Forest", "Glades", "Grove", "Isles", "Kingdom", "Lands", "Moor",
+  "Peaks", "Plains", "Plateau", "Realm", "Ruins", "Shores", "Steppes", "Tundra",
+];
+const MAP_SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
+const SAVED_MAPS_KEY = "mythos.savedMaps.v1";
 
 const SPAWN_POSITIONS = {
   1: [{ x: 0, y: 1 }, { x: 0, y: 5 }],
@@ -38,9 +56,11 @@ const GOAL_POSITIONS = {
 
 const state = {
   board: [],
+  map: null,
   units: [],
   currentPlayer: 1,
   selectedId: null,
+  inspectedId: null,
   reachable: new Map(),
   round: 1,
   gameOver: false,
@@ -65,10 +85,100 @@ const elements = {
   hudUnit: document.querySelector("#hud-unit"),
   squadPlayer: document.querySelector("#squad-player"),
   duelRecap: document.querySelector("#duel-recap"),
+  biomeBackdrops: document.querySelectorAll(".biome-backdrop"),
+  inspector: document.querySelector("#unit-inspector"),
+  inspectorImage: document.querySelector("#inspector-image"),
+  inspectorTeam: document.querySelector("#inspector-team"),
+  inspectorName: document.querySelector("#inspector-name"),
+  inspectorMove: document.querySelector("#inspector-move"),
+  inspectorFaces: document.querySelector("#inspector-faces"),
+  moveInspected: document.querySelector("#move-inspected"),
+  mapName: document.querySelector("#page-title"),
+  mapSeed: document.querySelector("#map-seed"),
+  seedLabel: document.querySelector("#seed-label"),
+  savedMaps: document.querySelector("#saved-maps"),
 };
 
 function keyFor(x, y) {
   return `${x},${y}`;
+}
+
+function hexNeighbors(x, y) {
+  const diagonalOffset = y % 2 === 0 ? -1 : 1;
+  return [[-1, 0], [1, 0], [0, -1], [diagonalOffset, -1], [0, 1], [diagonalOffset, 1]]
+    .map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
+    .filter((neighbor) => neighbor.x >= 0 && neighbor.y >= 0 && neighbor.x < SIZE && neighbor.y < SIZE);
+}
+
+function generateMap(seed) {
+  const isExpanded = seed.startsWith("v2-");
+  let randomState = Number.parseInt(isExpanded ? seed.slice(3) : seed, 16) >>> 0;
+  function random() {
+    randomState = (randomState + 0x6d2b79f5) >>> 0;
+    let value = randomState;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  }
+  function pick(items) {
+    return items[Math.floor(random() * items.length)];
+  }
+
+  const name = `${pick(isExpanded ? LAND_PREFIXES_V2 : LAND_PREFIXES)}${pick(isExpanded ? LAND_SUFFIXES_V2 : LAND_SUFFIXES)} ${pick(isExpanded ? LAND_TYPES_V2 : LAND_TYPES)}`;
+  const biomes = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  const available = Array.from({ length: SIZE * SIZE }, (_, index) => ({ x: index % SIZE, y: Math.floor(index / SIZE) }));
+  for (const biome of BIOME_TYPES) {
+    const index = Math.floor(random() * available.length);
+    const [spot] = available.splice(index, 1);
+    biomes[spot.y][spot.x] = biome;
+  }
+
+  while (available.length) {
+    const frontier = available.filter((spot) => hexNeighbors(spot.x, spot.y).some((neighbor) => biomes[neighbor.y][neighbor.x]));
+    const spot = pick(frontier);
+    const neighbors = hexNeighbors(spot.x, spot.y).map((neighbor) => biomes[neighbor.y][neighbor.x]).filter(Boolean);
+    biomes[spot.y][spot.x] = random() < 0.85 ? pick(neighbors) : pick(BIOME_TYPES);
+    available.splice(available.indexOf(spot), 1);
+  }
+
+  return { seed, name, biomes };
+}
+
+function randomMapSeed() {
+  return `v2-${Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0")}`;
+}
+
+function savedMapSeeds() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_MAPS_KEY) || "[]");
+    return Array.isArray(saved) ? [...new Set(saved.filter((seed) => typeof seed === "string" && MAP_SEED_PATTERN.test(seed)))] : [];
+  } catch {
+    return [];
+  }
+}
+
+function renderSavedMaps(selectedSeed = "") {
+  const saved = savedMapSeeds();
+  elements.savedMaps.replaceChildren(new Option("Saved maps", ""));
+  for (const seed of saved) {
+    elements.savedMaps.add(new Option(`${generateMap(seed).name} · ${seed}`, seed));
+  }
+  elements.savedMaps.value = saved.includes(selectedSeed) ? selectedSeed : "";
+}
+
+function startMap(seed) {
+  state.map = generateMap(seed);
+  elements.mapName.textContent = state.map.name;
+  elements.mapSeed.value = seed;
+  elements.seedLabel.textContent = seed;
+  document.title = `Mythos | ${state.map.name}`;
+  const url = new URL(location.href);
+  url.searchParams.set("map", seed);
+  try {
+    history.replaceState(null, "", url);
+  } catch {}
+  renderSavedMaps(seed);
+  setupGame();
 }
 
 function makeBoard() {
@@ -122,12 +232,17 @@ function getSelected() {
   return state.selectedId ? state.units.find((unit) => unit.id === state.selectedId) ?? null : null;
 }
 
+function getInspected() {
+  return state.inspectedId ? state.units.find((unit) => unit.id === state.inspectedId) ?? null : null;
+}
+
 function setupGame() {
   if (elements.squadPanel.open) elements.squadPanel.close();
   state.board = makeBoard();
   state.units = createUnits();
   state.currentPlayer = 1;
   state.selectedId = null;
+  state.inspectedId = null;
   state.reachable = new Map();
   state.round = 1;
   state.moveCount = 0;
@@ -162,11 +277,9 @@ function collectReachable(unit) {
 
   while (queue.length) {
     const current = queue.shift();
-    const diagonalOffset = current.y % 2 === 0 ? -1 : 1;
-    const directions = [[-1, 0], [1, 0], [0, -1], [diagonalOffset, -1], [0, 1], [diagonalOffset, 1]];
-    for (const [dx, dy] of directions) {
-      const nx = current.x + dx;
-      const ny = current.y + dy;
+    for (const neighbor of hexNeighbors(current.x, current.y)) {
+      const nx = neighbor.x;
+      const ny = neighbor.y;
       const nextKey = keyFor(nx, ny);
       const nextSteps = current.steps + 1;
 
@@ -189,14 +302,39 @@ function collectReachable(unit) {
   return reachable;
 }
 
+function inspectUnit(unit) {
+  if (!unit || !unit.alive || state.gameOver) return;
+  state.inspectedId = unit.id;
+  state.selectedId = null;
+  state.reachable = new Map();
+  elements.promptText.textContent = unit.player === state.currentPlayer
+    ? `${unit.name} is ready.`
+    : `${unit.name} belongs to Player ${unit.player}.`;
+  elements.cancel.hidden = true;
+  elements.selectionState.textContent = `PLAYER ${unit.player}`;
+  render();
+  renderLegend(unit);
+  if (!elements.squadPanel.open) focusInspector();
+}
+
+function focusInspector() {
+  const control = elements.moveInspected.hidden ? document.querySelector("#close-inspector") : elements.moveInspected;
+  control.focus({ preventScroll: true });
+}
+
 function selectUnit(unit) {
   if (!unit || !unit.alive || state.gameOver) return;
+  if (window.onlineSession?.inRoom && !window.onlineSession.canControl(unit.player)) {
+    showToast("Wait for your turn.");
+    return;
+  }
   if (unit.player !== state.currentPlayer) {
     showToast("It is not that side's turn.");
     return;
   }
 
   state.selectedId = unit.id;
+  state.inspectedId = unit.id;
   state.reachable = collectReachable(unit);
   elements.promptText.textContent = unit.location
     ? `${unit.name} can move to a connected space or strike a rival.`
@@ -205,6 +343,7 @@ function selectUnit(unit) {
   elements.selectionState.textContent = `PLAYER ${unit.player}`;
   render();
   renderLegend(unit);
+  elements.board.querySelector(".cell.is-move, .cell.is-duel")?.focus({ preventScroll: true });
 }
 
 function render() {
@@ -212,19 +351,32 @@ function render() {
   renderRoster();
   updateTurnStatus();
   const selected = getSelected();
-  if (!selected) {
+  const inspected = getInspected();
+  const selectedBiome = inspected?.location ? state.map.biomes[inspected.y][inspected.x] : null;
+  elements.biomeBackdrops.forEach((backdrop) => backdrop.classList.toggle("is-visible", backdrop.dataset.biome === selectedBiome));
+  elements.inspector.hidden = !inspected;
+  if (inspected) {
+    elements.inspectorImage.src = inspected.image;
+    elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
+    elements.inspectorName.textContent = inspected.name;
+    elements.inspectorMove.textContent = `MOVE ${inspected.move}`;
+    elements.inspectorFaces.textContent = `DIE ${inspected.faces.map((face) => face === 0 ? "×" : face).join("  ")}`;
+    elements.moveInspected.hidden = inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
+    elements.moveInspected.disabled = Boolean(selected);
+    elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
+  } else {
     elements.legendCard.innerHTML = '<div class="empty-portrait" aria-hidden="true">✳</div><div class="legend-info"><p class="legend-name">No unit selected</p></div>';
     elements.legendStats.hidden = true;
     document.querySelector(".mini-die")?.remove();
   }
-  elements.hudLabel.textContent = state.gameOver ? "MATCH ENDED" : `PLAYER ${state.currentPlayer}`;
-  elements.hudUnit.textContent = selected ? selected.name : state.gameOver ? "Battle complete" : "Choose a monster";
+  elements.hudLabel.textContent = state.gameOver ? "MATCH ENDED" : `PLAYER ${inspected?.player ?? state.currentPlayer}`;
+  elements.hudUnit.textContent = inspected ? inspected.name : state.gameOver ? "Battle complete" : "Choose a monster";
   elements.squadPlayer.textContent = `PLAYER ${state.currentPlayer}`;
 }
 
 function renderBoard() {
   const fragment = document.createDocumentFragment();
-  const selected = getSelected();
+  const selected = getInspected();
 
   for (let y = 0; y < SIZE; y += 1) {
     for (let x = 0; x < SIZE; x += 1) {
@@ -239,10 +391,10 @@ function renderBoard() {
       cell.className = "cell";
       cell.style.left = `${(x + (y % 2) * 0.5) / 7.5 * 100}%`;
       cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
-      cell.style.setProperty("--terrain", `url("assets/board/${BIOMES[y][x]}.png")`);
+      cell.style.setProperty("--terrain", `url("assets/board/${state.map.biomes[y][x]}.png")`);
       cell.setAttribute("role", "gridcell");
       const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : isGoalTile(x, y, 1) || isGoalTile(x, y, 2) ? ", goal" : "";
-      cell.setAttribute("aria-label", `${BIOMES[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}` : ""}`);
+      cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}` : ""}`);
 
       if (isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2)) cell.classList.add("is-spawn");
       if (isGoalTile(x, y, 1) || isGoalTile(x, y, 2)) cell.classList.add("is-goal");
@@ -260,7 +412,7 @@ function renderBoard() {
 
       if (occupant) {
         const piece = document.createElement("span");
-        piece.className = `piece ${occupant.player === 2 ? "player-two" : ""} ${state.selectedId === occupant.id ? "is-active" : ""}`;
+        piece.className = `piece ${occupant.player === 2 ? "player-two" : ""} ${state.inspectedId === occupant.id ? "is-active" : ""}`;
         const image = document.createElement("img");
         image.src = occupant.image;
         image.alt = "";
@@ -286,7 +438,7 @@ function renderRoster() {
   for (const unit of units) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `roster-item ${state.selectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
+    button.className = `roster-item ${state.inspectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
     button.disabled = !unit.alive || state.gameOver;
     button.innerHTML = `
       <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}"><img src="${unit.image}" alt=""></span>
@@ -297,8 +449,9 @@ function renderRoster() {
       <span class="roster-move">${unit.location ? "LIVE" : "READY"}</span>
     `;
     button.addEventListener("click", () => {
-      selectUnit(unit);
+      inspectUnit(unit);
       elements.squadPanel.close();
+      focusInspector();
     });
     fragment.append(button);
   }
@@ -326,8 +479,8 @@ function onCellClick(x, y) {
   const target = state.reachable.get(key);
 
   if (!selected) {
-    if (occupant && occupant.player === state.currentPlayer) {
-      selectUnit(occupant);
+    if (occupant) {
+      inspectUnit(occupant);
       return;
     }
     showToast("Select one of your units first.");
@@ -335,6 +488,10 @@ function onCellClick(x, y) {
   }
 
   if (target) {
+    if (window.onlineSession?.inRoom) {
+      window.onlineSession.performAction(selected.id, x, y);
+      return;
+    }
     if (target.occupant && target.occupant.player !== selected.player) {
       resolveDuel(selected, target.occupant, x, y);
       return;
@@ -351,12 +508,13 @@ function onCellClick(x, y) {
     }
   }
 
-  if (occupant && occupant.player === state.currentPlayer) {
-    selectUnit(occupant);
+  if (occupant) {
+    inspectUnit(occupant);
     return;
   }
 
   state.selectedId = null;
+  state.inspectedId = null;
   state.reachable = new Map();
   elements.promptText.textContent = "That tile is not legal for this unit. Pick a highlighted space.";
   elements.cancel.hidden = true;
@@ -460,6 +618,7 @@ function endTurn() {
   if (state.currentPlayer === 2) state.round += 1;
   state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
   state.selectedId = null;
+  state.inspectedId = null;
   state.reachable = new Map();
   elements.round.textContent = String(state.round).padStart(2, "0");
   elements.promptText.textContent = `Player ${state.currentPlayer}, choose a unit from the bench or a highlighted tile.`;
@@ -471,6 +630,7 @@ function endTurn() {
 function finishGame(player, message) {
   state.gameOver = true;
   state.selectedId = null;
+  state.inspectedId = null;
   state.reachable = new Map();
   elements.promptText.textContent = `Player ${player} wins. ${message}`;
   elements.cancel.hidden = true;
@@ -485,8 +645,13 @@ function updateTurnStatus() {
   const two = document.querySelector("#player-two-chip");
   one.classList.toggle("is-current", state.currentPlayer === 1 && !state.gameOver);
   two.classList.toggle("is-current", state.currentPlayer === 2 && !state.gameOver);
-  document.querySelector("#player-one-status").textContent = state.gameOver ? "Match ended" : state.currentPlayer === 1 ? "Your turn" : "Waiting";
-  document.querySelector("#player-two-status").textContent = state.gameOver ? "Match ended" : state.currentPlayer === 2 ? "Your turn" : "Waiting";
+  for (const [player, id] of [[1, "#player-one-status"], [2, "#player-two-status"]]) {
+    let status = state.gameOver ? "Match ended" : state.currentPlayer === player ? "Your turn" : "Waiting";
+    if (window.onlineSession?.inRoom && !state.gameOver) {
+      status = !window.onlineSession.playing ? "In lobby" : state.currentPlayer !== player ? "Waiting" : player === window.onlineSession.player ? "Your turn" : "Their turn";
+    }
+    document.querySelector(id).textContent = status;
+  }
 }
 
 function setDuelDisplay(attacker, defender, attackerName, defenderName, result) {
@@ -523,16 +688,58 @@ function showToast(message) {
   toastTimer = setTimeout(() => elements.toast.classList.remove("is-visible"), 1800);
 }
 
-elements.cancel.addEventListener("click", () => {
+function clearInspection() {
   state.selectedId = null;
+  state.inspectedId = null;
   state.reachable = new Map();
   elements.promptText.textContent = "Select one of your units from the bench or board.";
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   render();
-});
+}
 
-document.querySelector("#new-game").addEventListener("click", setupGame);
+elements.cancel.addEventListener("click", clearInspection);
+document.querySelector("#close-inspector").addEventListener("click", clearInspection);
+elements.moveInspected.addEventListener("click", () => selectUnit(getInspected()));
+
+document.querySelector("#new-game").addEventListener("click", () => {
+  if (window.onlineSession?.inRoom) return showToast("Leave the room to start a new local game.");
+  startMap(randomMapSeed());
+});
+document.querySelector("#map-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const seed = elements.mapSeed.value.trim().toLowerCase();
+  if (!MAP_SEED_PATTERN.test(seed)) {
+    showToast("Enter a map seed like v2-1234abcd or 1234abcd.");
+    return;
+  }
+  if (window.onlineSession?.inRoom) return showToast("Leave the room to load another map.");
+  startMap(seed);
+  event.currentTarget.closest("details").open = false;
+});
+document.querySelector("#save-map").addEventListener("click", () => {
+  try {
+    localStorage.setItem(SAVED_MAPS_KEY, JSON.stringify([...new Set([...savedMapSeeds(), state.map.seed])]));
+    renderSavedMaps(state.map.seed);
+    showToast(`${state.map.name} saved.`);
+  } catch {
+    showToast("Could not save this map in your browser.");
+  }
+});
+elements.savedMaps.addEventListener("change", () => {
+  if (elements.savedMaps.value) elements.mapSeed.value = elements.savedMaps.value;
+});
+document.querySelector("#delete-map").addEventListener("click", () => {
+  const seed = elements.savedMaps.value;
+  if (!seed) return;
+  try {
+    localStorage.setItem(SAVED_MAPS_KEY, JSON.stringify(savedMapSeeds().filter((saved) => saved !== seed)));
+    renderSavedMaps();
+    showToast("Saved map removed.");
+  } catch {
+    showToast("Could not remove this saved map.");
+  }
+});
 elements.openSquad.addEventListener("click", () => elements.squadPanel.showModal());
 document.querySelector("#close-squad").addEventListener("click", () => elements.squadPanel.close());
 elements.squadPanel.addEventListener("keydown", (event) => {
@@ -541,7 +748,8 @@ elements.squadPanel.addEventListener("keydown", (event) => {
     elements.squadPanel.close();
   }
 });
-setupGame();
+const urlSeed = new URLSearchParams(location.search).get("map")?.toLowerCase();
+startMap(urlSeed && MAP_SEED_PATTERN.test(urlSeed) ? urlSeed : randomMapSeed());
 
 window.__debugBoard = () => {
   console.table(Array.from({ length: SIZE }, (_, y) =>

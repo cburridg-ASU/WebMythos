@@ -1,0 +1,227 @@
+const express = require("express");
+const http = require("node:http");
+const path = require("node:path");
+const fs = require("node:fs");
+const crypto = require("node:crypto");
+const { WebSocketServer, WebSocket } = require("ws");
+
+const SIZE = 7;
+const BENCH_SIZE = 6;
+const SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
+const monsters = fs.readdirSync(path.join(__dirname, "assets", "monsters"))
+  .map((file) => ({ file, match: file.match(/^\d+(.+)_Idle\.png$/) }))
+  .filter((entry) => entry.match)
+  .map((entry) => ({ name: entry.match[1], image: `assets/monsters/${entry.file}` }));
+
+const rooms = new Map();
+const app = express();
+for (const file of ["index.html", "game.js", "styles.css", "online.js"]) {
+  app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
+}
+app.use("/assets", express.static(path.join(__dirname, "assets"), { dotfiles: "deny", fallthrough: false }));
+const server = http.createServer(app);
+const sockets = new WebSocketServer({ server, maxPayload: 4096 });
+const heartbeat = setInterval(() => {
+  for (const socket of sockets.clients) {
+    if (!socket.isAlive) { socket.terminate(); continue; }
+    socket.isAlive = false;
+    socket.ping();
+  }
+}, 30000);
+heartbeat.unref();
+server.on("close", () => clearInterval(heartbeat));
+
+function send(socket, message) {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function broadcast(room, message) {
+  for (const player of room.players) if (player) send(player.socket, message);
+}
+
+function roomInfo(room) {
+  return { type: "room", code: room.code, players: room.players.map((player) => player ? player.profile : null), playing: Boolean(room.game) };
+}
+
+function validProfile(profile) {
+  return profile && typeof profile.name === "string" && profile.name.trim().length > 0 && profile.name.trim().length <= 24 && Number.isInteger(profile.avatar) && profile.avatar >= 0 && profile.avatar < 7;
+}
+
+function roomCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code;
+  do {
+    code = Array.from({ length: 6 }, () => alphabet[crypto.randomInt(alphabet.length)]).join("");
+  } while (rooms.has(code));
+  return code;
+}
+
+function createGame(seed) {
+  const pool = [...monsters];
+  for (let index = pool.length - 1; index > 0; index -= 1) {
+    const randomIndex = crypto.randomInt(index + 1);
+    [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
+  }
+  const units = [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((monster, index) => ({
+    ...monster,
+    player,
+    id: `monster-${player}-${index}`,
+    move: crypto.randomInt(2, 4),
+    faces: [0, ...Array.from({ length: 5 }, () => crypto.randomInt(1, 7))],
+    bobDuration: 2.4 + Math.random() * 2,
+    bobDelay: -Math.random() * 4,
+    alive: true,
+    x: null,
+    y: null,
+    location: null,
+  })));
+  return { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+}
+
+function neighbors(x, y) {
+  const offset = y % 2 === 0 ? -1 : 1;
+  return [[-1, 0], [1, 0], [0, -1], [offset, -1], [0, 1], [offset, 1]]
+    .map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
+    .filter((spot) => spot.x >= 0 && spot.y >= 0 && spot.x < SIZE && spot.y < SIZE);
+}
+
+function occupant(game, x, y) {
+  return game.units.find((unit) => unit.id === game.board[y][x]) || null;
+}
+
+function canReach(game, unit, x, y) {
+  if (!unit.location) return x === (unit.player === 1 ? 0 : SIZE - 1) && (y === 1 || y === 5) && !occupant(game, x, y);
+  const queue = [{ x: unit.x, y: unit.y, steps: 0 }];
+  const visited = new Set([`${unit.x},${unit.y}`]);
+  while (queue.length) {
+    const current = queue.shift();
+    for (const spot of neighbors(current.x, current.y)) {
+      const key = `${spot.x},${spot.y}`;
+      if (visited.has(key) || current.steps + 1 > unit.move) continue;
+      const other = occupant(game, spot.x, spot.y);
+      if (other && other.player === unit.player) continue;
+      if (spot.x === x && spot.y === y) return true;
+      visited.add(key);
+      if (!other) queue.push({ ...spot, steps: current.steps + 1 });
+    }
+  }
+  return false;
+}
+
+function performAction(game, player, action) {
+  if (game.gameOver || player !== game.currentPlayer || !Number.isInteger(action.x) || !Number.isInteger(action.y) || action.x < 0 || action.y < 0 || action.x >= SIZE || action.y >= SIZE) return false;
+  const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
+  if (!unit || !canReach(game, unit, action.x, action.y)) return false;
+  const target = occupant(game, action.x, action.y);
+  const wasDeployed = Boolean(unit.location);
+  let winner = null;
+  if (target) {
+    const attack = unit.faces[crypto.randomInt(unit.faces.length)];
+    const defense = target.faces[crypto.randomInt(target.faces.length)];
+    const attackerWins = attack > defense;
+    winner = attackerWins ? unit : target;
+    const loser = attackerWins ? target : unit;
+    game.board[loser.y][loser.x] = null;
+    loser.alive = false;
+    loser.x = null;
+    loser.y = null;
+    loser.location = null;
+    const outcome = attackerWins ? `${unit.name} wins the duel.` : `${target.name} holds the lane.`;
+    game.lastDuel = { attacker: attack === 0 ? "×" : attack, defender: defense === 0 ? "×" : defense, attackerName: unit.name, defenderName: target.name, result: `${attack} vs ${defense} · ${outcome}` };
+    game.message = `${unit.name} rolled ${game.lastDuel.attacker}; ${target.name} rolled ${game.lastDuel.defender}. ${outcome}`;
+  } else {
+    game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys to Player ${player}'s spawn.`;
+  }
+  if (unit.alive) {
+    if (wasDeployed) game.board[unit.y][unit.x] = null;
+    unit.x = action.x;
+    unit.y = action.y;
+    unit.location = `${action.x},${action.y}`;
+    game.board[action.y][action.x] = unit.id;
+    game.lastMove = { x: action.x, y: action.y };
+  }
+  if (unit.alive && action.x === (player === 1 ? SIZE - 1 : 0) && action.y === Math.floor(SIZE / 2)) {
+    game.gameOver = true;
+    game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
+  } else if (target && !game.units.some((candidate) => candidate.player !== winner.player && candidate.alive)) {
+    game.gameOver = true;
+    game.message = `Player ${winner.player} wins. ${winner.name} defeats the final rival.`;
+  } else {
+    if (player === 2) game.round += 1;
+    game.currentPlayer = player === 1 ? 2 : 1;
+  }
+  return true;
+}
+
+function leave(socket) {
+  const room = socket.room;
+  if (!room) return;
+  socket.room = null;
+  if (room.players[0]?.socket === socket) {
+    rooms.delete(room.code);
+    if (room.players[1]) {
+      room.players[1].socket.room = null;
+      send(room.players[1].socket, { type: "closed", message: "The host left the room." });
+    }
+  } else {
+    room.players[1] = null;
+    room.game = null;
+    broadcast(room, { type: "notice", message: "Player Two left. The match has ended." });
+    broadcast(room, roomInfo(room));
+  }
+}
+
+sockets.on("connection", (socket, request) => {
+  if (request.headers.origin) {
+    try {
+      if (new URL(request.headers.origin).host !== request.headers.host) return socket.close(1008, "Invalid origin");
+    } catch {
+      return socket.close(1008, "Invalid origin");
+    }
+  }
+  socket.isAlive = true;
+  socket.on("pong", () => { socket.isAlive = true; });
+  socket.on("message", (data) => {
+    let message;
+    try { message = JSON.parse(data); } catch { return send(socket, { type: "error", message: "Invalid message." }); }
+    if (!message || typeof message !== "object") return;
+    if (message.type === "leave") return leave(socket);
+    if (message.type === "create" || message.type === "join") {
+      if (socket.room || !validProfile(message.profile)) return send(socket, { type: "error", message: "Enter a valid profile first." });
+      const profile = { name: message.profile.name.trim(), avatar: message.profile.avatar };
+      if (message.type === "create") {
+        const code = roomCode();
+        const room = { code, players: [{ socket, profile }, null], game: null };
+        rooms.set(code, room);
+        socket.room = room;
+        send(socket, { type: "joined", player: 1 });
+        return broadcast(room, roomInfo(room));
+      }
+      const room = typeof message.code === "string" ? rooms.get(message.code.trim().toUpperCase()) : null;
+      if (!room) return send(socket, { type: "error", message: "Room not found." });
+      if (room.players[1] || room.game) return send(socket, { type: "error", message: "This room is full or already playing." });
+      room.players[1] = { socket, profile };
+      socket.room = room;
+      send(socket, { type: "joined", player: 2 });
+      return broadcast(room, roomInfo(room));
+    }
+    const room = socket.room;
+    if (!room) return send(socket, { type: "error", message: "Join a room first." });
+    const player = room.players.findIndex((entry) => entry?.socket === socket) + 1;
+    if (message.type === "start") {
+      if (player !== 1 || !room.players[1] || (room.game && !room.game.gameOver) || typeof message.seed !== "string" || !SEED_PATTERN.test(message.seed)) return send(socket, { type: "error", message: "The host can start when both players have joined." });
+      room.game = createGame(message.seed);
+      broadcast(room, roomInfo(room));
+      return broadcast(room, { type: "game", game: room.game });
+    }
+    if (message.type === "action") {
+      if (!room.game || !room.players[1] || !performAction(room.game, player, message)) return send(socket, { type: "error", message: "That move is not allowed." });
+      return broadcast(room, { type: "game", game: room.game });
+    }
+  });
+  socket.on("close", () => leave(socket));
+  socket.on("error", () => {});
+});
+
+if (require.main === module) server.listen(process.env.PORT || 3000, "0.0.0.0", () => console.log(`Mythos listening on port ${process.env.PORT || 3000}`));
+module.exports = { server, createGame, performAction };

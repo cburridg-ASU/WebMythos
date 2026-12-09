@@ -1,14 +1,21 @@
 # Mythos
 
-Mythos is a small, static browser game prototype with monsters and a tactical board-game loop built around movement and six-sided dice duels. No build step, backend, or package install is required.
+Mythos is a browser game prototype with monsters and a tactical board-game loop built around movement and six-sided dice duels. Local play works without a server; online rooms use the included Node server.
 
 ## Play locally
 
-Open `index.html` in a browser, or serve this folder with any static file server.
+Open `index.html` in a browser for local two-player play. For online rooms, install Node.js 20 or newer, run `npm ci`, then run `npm start` and open `http://localhost:3000`.
+
+## Profiles and online rooms
+
+- Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.
+- Open **Lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map.
+- Both players must use the same hosted server. The server validates turns and resolves duels. Leaving, disconnecting, or restarting the server ends the match; rooms are held in memory and do not survive restarts.
+- Profiles and saved map seeds are stored separately for each browser and site address. A profile saved while opening the file locally does not automatically transfer to the hosted site.
 
 ## Rules in this prototype
 
-- Two players take alternating turns. Select one of your legends, then choose a highlighted tile.
+- Two players take alternating turns. Inspect any monster to view its stats, then choose Move or Deploy for one of your own monsters and select a highlighted tile.
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
 - Moving onto an opposing legend starts a duel. Each legend rolls its own six-sided die; higher total wins, and the defender wins ties.
 - Each match gives both players six different random monsters. Each monster has a random movement value of 2 or 3 and a die with one miss and five random faces from 1 to 6.
@@ -16,9 +23,17 @@ Open `index.html` in a browser, or serve this folder with any static file server
 - Reach the opposing gate or remove all opposing legends to win.
 - Use the circular-arrow button to restart the match.
 
-## Publish with GitHub Pages
+## Map seeds
+
+Each new match generates a new map and name. Open **Map Seed** to save the current map in your browser, or enter a seed and choose **Load** to recreate it. New seeds use the `v2-` prefix; older eight-character seeds remain supported. Saved maps stay in that browser; the URL also contains the seed for bookmarking or sharing. Monsters and stats are randomized independently of the map seed.
+
+## Deploy to Render
+
+Create a Render **Web Service** from this repository. Use `npm ci` as the build command and `npm start` as the start command. The server listens on Render's `PORT` environment variable and supports WebSockets on the same address. Run one instance: rooms are stored in that instance's memory and are not shared across instances.
+
+## Publish local play with GitHub Pages
 
 1. Push this repository to GitHub.
 2. In the repository, open **Settings → Pages**.
 3. Under **Build and deployment**, choose **Deploy from a branch**, select the branch containing this page and the `/ (root)` folder, then save.
-4. GitHub Pages will show the published URL in the Pages settings.
+4. GitHub Pages will show the published URL in the Pages settings. GitHub Pages does not run the room server, so online lobbies require the Render deployment instead.

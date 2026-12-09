@@ -11,24 +11,44 @@
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <script src="game.js" defer></script>
+    <script src="online.js" defer></script>
   </head>
   <body>
+    <div class="world-backdrop" aria-hidden="true">
+      <div class="door-backdrop"></div>
+      <div class="biome-backdrop" data-biome="Woodlands"></div>
+      <div class="biome-backdrop" data-biome="Desert"></div>
+      <div class="biome-backdrop" data-biome="Mountain"></div>
+      <div class="biome-backdrop" data-biome="Glacial"></div>
+      <div class="biome-backdrop" data-biome="Darklands"></div>
+    </div>
     <main class="game-shell">
       <header class="topbar">
         <a class="wordmark" href="./" aria-label="Mythos home">
           <img class="wordmark-mark" src="assets/ui/Mythos%20Icon.png" alt="">
           <span>MYTHOS</span>
         </a>
-        <div class="topbar-note"><span class="live-dot"></span> THE CROSSING</div>
-        <button class="icon-button" id="new-game" type="button" title="Start a new game" aria-label="Start a new game">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4.8 9A7.5 7.5 0 0 1 18 6.5L20 12M4 17v-5h5m10.2 3A7.5 7.5 0 0 1 6 17.5L4 12"/></svg>
-        </button>
+        <div class="top-actions">
+          <button class="top-action" id="open-profile" type="button" title="Profile" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/></svg><span>Profile</span></button>
+          <button class="top-action" id="open-lobby" type="button" title="Online lobby" aria-label="Online lobby"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Lobby</span></button>
+          <button class="icon-button" id="new-game" type="button" title="Start a new game on a new map" aria-label="Start a new game on a new map">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4.8 9A7.5 7.5 0 0 1 18 6.5L20 12M4 17v-5h5m10.2 3A7.5 7.5 0 0 1 6 17.5L4 12"/></svg>
+          </button>
+        </div>
       </header>
 
       <section class="intro" aria-labelledby="page-title">
         <div>
           <p class="eyebrow">MYTHOS &nbsp; / &nbsp; BATTLEFIELD 01</p>
-          <h1 id="page-title">The Crossing</h1>
+          <h1 id="page-title">Mythos</h1>
+          <details class="map-controls">
+            <summary>MAP SEED <span id="seed-label"></span></summary>
+            <form id="map-form" class="map-form" novalidate>
+              <label for="map-seed">Map seed</label>
+              <div class="seed-row"><input id="map-seed" name="map" type="text" maxlength="11" autocomplete="off" spellcheck="false" aria-describedby="seed-label"><button type="submit">Load</button><button type="button" id="save-map" title="Save the current map">Save</button></div>
+              <div class="seed-row"><select id="saved-maps" aria-label="Saved maps"><option value="">Saved maps</option></select><button type="button" id="delete-map" aria-label="Remove selected saved map" title="Remove selected saved map">×</button></div>
+            </form>
+          </details>
         </div>
         <p class="intro-copy">Deploy from your bench, thread the lane, and reach the opposing goal before your rival does.</p>
       </section>
@@ -37,13 +57,13 @@
         <div class="board-column">
           <div class="matchbar">
             <div class="player-chip player-one" id="player-one-chip">
-              <span class="player-marker">I</span>
-              <span><small>PLAYER ONE</small><strong id="player-one-status">Your turn</strong></span>
+              <span class="player-marker" id="player-one-avatar">I</span>
+              <span><small id="player-one-name">PLAYER ONE</small><strong id="player-one-status">Your turn</strong></span>
             </div>
             <div class="round-label"><small>ROUND</small><strong id="round-number">01</strong></div>
             <div class="player-chip player-two" id="player-two-chip">
-              <span><small>PLAYER TWO</small><strong id="player-two-status">Waiting</strong></span>
-              <span class="player-marker">II</span>
+              <span><small id="player-two-name">PLAYER TWO</small><strong id="player-two-status">Waiting</strong></span>
+              <span class="player-marker" id="player-two-avatar">II</span>
             </div>
           </div>
 
@@ -52,6 +72,18 @@
             <div class="board-caption"><span>PLAYER ONE</span><span>THE FIVE BIOMES</span><span>PLAYER TWO</span></div>
           </div>
 
+          <section class="unit-inspector" id="unit-inspector" aria-label="Monster details" aria-live="polite" hidden>
+            <img class="inspector-portrait" id="inspector-image" alt="">
+            <div class="inspector-details">
+              <span class="inspector-team" id="inspector-team"></span>
+              <strong class="inspector-name" id="inspector-name"></strong>
+              <div class="inspector-stats"><span id="inspector-move"></span><span class="inspector-faces" id="inspector-faces"></span></div>
+            </div>
+            <div class="inspector-actions">
+              <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
+              <button class="inspector-close" id="close-inspector" type="button" aria-label="Close monster details" title="Close monster details">×</button>
+            </div>
+          </section>
           <div class="turn-prompt" id="turn-prompt" aria-live="polite">
             <span class="prompt-symbol" aria-hidden="true">↗</span>
             <span id="prompt-text">Select a bench unit or a valid board unit.</span>
@@ -105,8 +137,34 @@
         </dialog>
       </section>
 
+      <dialog class="side-panel account-dialog" id="profile-panel" aria-labelledby="profile-title">
+        <div class="squad-header"><div><span class="squad-kicker">LOCAL PROFILE</span><h2 id="profile-title">Your profile</h2></div><button class="icon-button" id="close-profile" type="button" aria-label="Close profile" title="Close profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+        <form class="account-content" id="profile-form">
+          <label for="profile-name">Player name</label>
+          <input id="profile-name" name="name" type="text" maxlength="24" autocomplete="nickname" required>
+          <fieldset class="avatar-field"><legend>Choose your character</legend><div class="avatar-options" id="avatar-options"></div></fieldset>
+          <button class="squad-button account-submit" type="submit">Save profile</button>
+        </form>
+      </dialog>
+
+      <dialog class="side-panel account-dialog" id="lobby-panel" aria-labelledby="lobby-title">
+        <div class="squad-header"><div><span class="squad-kicker">ONLINE PLAY</span><h2 id="lobby-title">Lobby</h2></div><button class="icon-button" id="close-lobby" type="button" aria-label="Close lobby" title="Close lobby"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+        <div class="account-content">
+          <p class="lobby-status" id="lobby-status" role="status">Not connected</p>
+          <div id="lobby-entry">
+            <button class="squad-button lobby-create" id="create-room" type="button">Create room</button>
+            <form class="join-form" id="join-form"><label for="room-code-input">Room code</label><div class="join-row"><input id="room-code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required><button class="squad-button" type="submit">Join</button></div></form>
+          </div>
+          <div id="lobby-room" hidden>
+            <div class="room-heading"><span>ROOM CODE</span><strong id="room-code"></strong></div>
+            <div class="room-players" id="room-players"></div>
+            <div class="room-actions"><button class="squad-button" id="start-room" type="button">Start match</button><button class="room-leave" id="leave-room" type="button">Leave room</button></div>
+          </div>
+        </div>
+      </dialog>
+
       <footer class="footer-note">
-        <span><kbd>CLICK</kbd> Choose a unit, then a highlighted lane tile or spawn</span>
+        <span><kbd>CLICK</kbd> Inspect a unit, then choose Move or Deploy</span>
         <span><i class="legend-dot move-dot"></i> Move <i class="legend-dot duel-dot"></i> Duel <i class="legend-dot goal-dot"></i> Goal</span>
       </footer>
     </main>
