@@ -41,11 +41,20 @@ test("two clients share a room and only the active player can move", async () =>
   let guest;
   let replacement;
   try {
-    const portraitName = "Screenshot 2026-12-09 143330.png";
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/assets/characters/${encodeURIComponent(portraitName)}`);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-cache");
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "Assets", "2D", "Characters", portraitName)));
+    const artwork = [
+      ["characters", "Characters", "Screenshot 2026-12-09 143330.png"],
+      ["monsters", "Mythos", "1Dum Roc_Idle.png"],
+      ["board", "Board", "Woodlands.png"],
+      ["backgrounds", "Background", "Woodlands.png"],
+      ["backgrounds", "Web", "CardBack.png"],
+      ["ui", "Web", "Token Back.png"],
+    ];
+    for (const [route, folder, filename] of artwork) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/assets/${route}/${encodeURIComponent(filename)}`);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-cache");
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "Assets", "2D", folder, filename)));
+    }
     host = client(server.address().port);
     guest = client(server.address().port);
     await Promise.all([once(host.socket, "open"), once(guest.socket, "open")]);
@@ -129,6 +138,21 @@ test("two clients share a room and only the active player can move", async () =>
     assert.deepEqual(rematchHost.game, rematchGuest.game);
     assert.notEqual(rematchHost.game.id, finished.id);
     assert.equal(rematchHost.game.gameOver, false);
+    const rematchAttacker = rematchHost.game.units[0];
+    const rematchDefender = rematchHost.game.units[6];
+    await play(host, rematchAttacker.id, 0, 1);
+    await play(guest, rematchDefender.id, 6, 1);
+    await play(host, rematchAttacker.id, 2, 1);
+    await play(guest, rematchDefender.id, 4, 1);
+    const duel = await play(host, rematchAttacker.id, 4, 1);
+    const attackingUnit = duel.units.find((unit) => unit.id === rematchAttacker.id);
+    const defendingUnit = duel.units.find((unit) => unit.id === rematchDefender.id);
+    assert.ok(duel.lastDuel.id);
+    assert.equal(duel.lastDuel.attackerPlayer, 1);
+    assert.equal(duel.lastDuel.defenderPlayer, 2);
+    assert.equal(duel.board[1][3], attackingUnit.alive ? attackingUnit.id : null);
+    assert.equal(duel.board[1][4], defendingUnit.alive ? defendingUnit.id : null);
+    if (duel.lastDuel.attacker === duel.lastDuel.defender) assert.ok(attackingUnit.alive && defendingUnit.alive);
     guest.send({ type: "leave" });
     assert.match((await host.next("notice")).message, /left/i);
     const waiting = await host.next("room");

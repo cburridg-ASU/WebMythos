@@ -47,7 +47,7 @@ function clearRoomSession() {
 }
 
 function avatarPath(index) {
-  return `assets/characters/${CHARACTER_FILES[index]}`;
+  return artUrl("characters", CHARACTER_FILES[index]);
 }
 
 function loadProfile() {
@@ -233,6 +233,7 @@ function applyGame(game) {
   if (game.lastDuel && duel !== onlineSession.lastDuel) {
     const result = game.lastDuel;
     setDuelDisplay(result.attacker, result.defender, result.attackerName, result.defenderName, result.result);
+    showCombatOverlay(result);
   }
   onlineSession.lastDuel = duel;
   addLog(game.message);

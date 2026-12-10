@@ -28,8 +28,14 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Update character artwork
-        run: cp .github/workflows/Assets/2D/Characters/*.png assets/characters/
+      - name: Update artwork
+        run: |
+          cp .github/workflows/Assets/2D/Background/*.png assets/backgrounds/
+          cp .github/workflows/Assets/2D/Board/*.png assets/board/
+          cp .github/workflows/Assets/2D/Characters/*.png assets/characters/
+          cp .github/workflows/Assets/2D/Mythos/*.png assets/monsters/
+          cp .github/workflows/Assets/2D/Web/*.png assets/ui/
+          cp .github/workflows/Assets/2D/Web/CardBack.png assets/backgrounds/CardBack.png
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

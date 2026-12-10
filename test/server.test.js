@@ -12,7 +12,7 @@ test("server validates turns and spawn positions", () => {
   assert.equal(game.currentPlayer, 2);
 });
 
-test("server resolves duels and prevents passing through opponents", () => {
+test("server attacks from an adjacent hex and prevents passing through opponents", () => {
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
@@ -23,12 +23,13 @@ test("server resolves duels and prevents passing through opponents", () => {
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 5, y: 3 }), false);
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }), true);
   assert.equal(defender.alive, false);
-  assert.equal(game.board[3][4], attacker.id);
+  assert.equal(game.board[3][3], attacker.id);
+  assert.equal(game.board[3][4], null);
   assert.equal(game.lastDuel.attacker, 6);
   assert.equal(game.lastDuel.defender, "×");
 });
 
-test("defender wins ties and reaching the opposing goal ends the game", () => {
+test("ties keep both units alive and reaching the opposing goal ends the game", () => {
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
@@ -37,12 +38,47 @@ test("defender wins ties and reaching the opposing goal ends the game", () => {
   game.board[3][3] = attacker.id;
   game.board[3][4] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }), true);
-  assert.equal(attacker.alive, false);
+  assert.equal(attacker.alive, true);
   assert.equal(defender.alive, true);
+  assert.equal(game.board[3][3], attacker.id);
+  assert.equal(game.board[3][4], defender.id);
+  assert.match(game.lastDuel.result, /tie/i);
   const goalGame = createGame("1234abcd");
   const runner = goalGame.units[0];
   runner.x = 5; runner.y = 3; runner.location = "5,3";
   goalGame.board[3][5] = runner.id;
   assert.equal(performAction(goalGame, 1, { unitId: runner.id, x: 6, y: 3 }), true);
   assert.equal(goalGame.gameOver, true);
+});
+
+test("approaching attacker stays adjacent when winning, losing, or tying", () => {
+  for (const [attack, defense, attackerAlive, defenderAlive] of [[6, 1, true, false], [1, 6, false, true], [3, 3, true, true]]) {
+    const game = createGame("v2-1234abcd");
+    const attacker = game.units[0];
+    const defender = game.units[6];
+    attacker.x = 1; attacker.y = 3; attacker.location = "1,3"; attacker.move = 3; attacker.faces = [attack];
+    defender.x = 3; defender.y = 3; defender.location = "3,3"; defender.faces = [defense];
+    game.board[3][1] = attacker.id;
+    game.board[3][3] = defender.id;
+    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3 }), true);
+    assert.equal(attacker.alive, attackerAlive);
+    assert.equal(defender.alive, defenderAlive);
+    assert.equal(game.board[3][2], attackerAlive ? attacker.id : null);
+    assert.equal(game.board[3][3], defenderAlive ? defender.id : null);
+    assert.equal(game.board[3][1], null);
+  }
+});
+
+test("defeating a defender on the goal does not move the attacker onto it", () => {
+  const game = createGame("v2-1234abcd");
+  const attacker = game.units[0];
+  const defender = game.units[6];
+  attacker.x = 5; attacker.y = 3; attacker.location = "5,3"; attacker.faces = [6];
+  defender.x = 6; defender.y = 3; defender.location = "6,3"; defender.faces = [1];
+  game.board[3][5] = attacker.id;
+  game.board[3][6] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 6, y: 3 }), true);
+  assert.equal(game.board[3][5], attacker.id);
+  assert.equal(game.board[3][6], null);
+  assert.equal(game.gameOver, false);
 });

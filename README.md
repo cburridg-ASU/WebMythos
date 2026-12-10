@@ -12,13 +12,14 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 - Open **Lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map.
 - Both players must use the same hosted server. The server validates turns and resolves duels. If a player disconnects, the match pauses and their browser automatically attempts to reconnect using a private local seat token. A seat is reserved for 15 minutes; intentionally leaving or letting that reservation expire ends the match. Rooms are held in memory and do not survive server restarts.
 - Profiles and saved map seeds are stored separately for each browser and site address. A profile saved while opening the file locally does not automatically transfer to the hosted site.
-- Character portraits are maintained in `.github/workflows/Assets/2D/Characters`. The server and GitHub Pages deployment use those files; update the copies in `assets/characters` too when testing by opening the HTML directly.
+- Artwork is maintained in `.github/workflows/Assets/2D`: use `Characters` for portraits, `Mythos` for units, `Board` for tiles, `Background` for biome scenes, and `Web` for the cardback and site logo. Opening the HTML directly and running the server both use these originals. GitHub Pages copies them into the public asset folders during deployment. Refresh the browser after editing an image, and deploy changes to update the hosted site.
+- Keep existing image filenames when replacing artwork. Adding or removing selectable portraits or Mythos also requires updating the corresponding lists in the game code.
 
 ## Rules in this prototype
 
 - Two players take alternating turns. Inspect any Mythos to view its stats, then choose Move or Deploy for one of your own Mythos and select a highlighted tile.
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
-- Moving onto an opposing legend starts a duel. Each legend rolls its own six-sided die; higher total wins, and the defender wins ties.
+- Targeting an opposing legend starts a duel from the last adjacent hex along the path. Each legend rolls its own six-sided die; the higher total wins, and both survive a tie.
 - Each match gives both players six different random Mythos. Each Mythos has a random movement value of 2 or 3 and a die with one miss and five random faces from 1 to 6.
 - The losing legend is removed from the board.
 - Reach the opposing gate or remove all opposing legends to win.
@@ -36,5 +37,5 @@ Create a Render **Web Service** from this repository. Use `npm ci` as the build 
 
 1. Push this repository to GitHub.
 2. In the repository, open **Settings → Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**, select the branch containing this page and the `/ (root)` folder, then save.
+3. Under **Build and deployment**, choose **GitHub Actions**. The included Pages workflow publishes pushes to `main` and refreshes the public artwork copies.
 4. GitHub Pages will show the published URL in the Pages settings. GitHub Pages does not run the room server, so online lobbies require the Render deployment instead.

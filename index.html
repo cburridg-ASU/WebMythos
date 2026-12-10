@@ -11,6 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <script src="art.js" defer></script>
     <script src="game.js" defer></script>
     <script src="online.js" defer></script>
   </head>
@@ -70,6 +71,18 @@
 
           <div class="board-frame">
             <div class="board" id="board" role="grid" aria-label="Hex battlefield with spawn points and opposing goals"></div>
+            <dialog class="combat-overlay" id="combat-overlay" aria-label="Duel result" aria-live="assertive">
+              <button class="combat-close" id="close-combat" type="button" aria-label="Close duel result" title="Close duel result">×</button>
+              <div class="combat-content">
+                <h2>DUEL</h2>
+                <div class="combat-contenders">
+                  <div class="combat-contender combat-player-one"><span>PLAYER ONE</span><img id="combat-one-image" alt=""><strong id="combat-one-name"></strong><div class="combat-die" id="combat-one-die"></div></div>
+                  <span class="combat-versus">VS</span>
+                  <div class="combat-contender combat-player-two"><span>PLAYER TWO</span><img id="combat-two-image" alt=""><strong id="combat-two-name"></strong><div class="combat-die" id="combat-two-die"></div></div>
+                </div>
+                <p id="combat-result"></p>
+              </div>
+            </dialog>
             <div class="board-caption"><span>PLAYER ONE</span><span>THE FIVE BIOMES</span><span>PLAYER TWO</span></div>
           </div>
 

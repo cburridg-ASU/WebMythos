@@ -15,7 +15,6 @@ const MYTHOS_NAMES = [
   "Raptear", "Warrex", "Kash", "Glizzard", "Greyvern", "Daxagon", "Akontista", "Uriah", "Limbo", "Tsunamitan",
   "Eclipsitan", "Oakitan", "Territan", "Frostitan", "Magmitan", "Oblivitan",
 ];
-const MYTHOS_ASSET_PATH = "assets/monsters/";
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -97,6 +96,7 @@ const elements = {
   mapSeed: document.querySelector("#map-seed"),
   seedLabel: document.querySelector("#seed-label"),
   savedMaps: document.querySelector("#saved-maps"),
+  combatOverlay: document.querySelector("#combat-overlay"),
 };
 
 function keyFor(x, y) {
@@ -188,7 +188,7 @@ function makeBoard() {
 function createUnits() {
   const mythosRoster = MYTHOS_NAMES.map((name, index) => ({
     name,
-    image: `${MYTHOS_ASSET_PATH}${index + 1}${name}_Idle.png`,
+    image: artUrl("monsters", `${index + 1}${name}_Idle.png`),
   }));
 
   for (let index = mythosRoster.length - 1; index > 0; index -= 1) {
@@ -238,6 +238,7 @@ function getInspected() {
 
 function setupGame() {
   if (elements.squadPanel.open) elements.squadPanel.close();
+  closeCombatOverlay();
   state.board = makeBoard();
   state.units = createUnits();
   state.currentPlayer = 1;
@@ -291,7 +292,7 @@ function collectReachable(unit) {
       if (occupant && occupant.player === unit.player) continue;
 
       visited.add(nextKey);
-      reachable.set(nextKey, { x: nx, y: ny, occupant });
+      reachable.set(nextKey, { x: nx, y: ny, occupant, approach: occupant ? { x: current.x, y: current.y } : null });
 
       if (!occupant) {
         queue.push({ x: nx, y: ny, steps: nextSteps });
@@ -391,12 +392,14 @@ function renderBoard() {
       cell.className = "cell";
       cell.style.left = `${(x + (y % 2) * 0.5) / 7.5 * 100}%`;
       cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
-      cell.style.setProperty("--terrain", `url("assets/board/${state.map.biomes[y][x]}.png")`);
+      cell.style.setProperty("--terrain", `url("${artUrl("board", `${state.map.biomes[y][x]}.png`)}")`);
       cell.setAttribute("role", "gridcell");
       const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : isGoalTile(x, y, 1) || isGoalTile(x, y, 2) ? ", goal" : "";
       cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}` : ""}`);
 
       if (isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2)) cell.classList.add("is-spawn");
+      if (isSpawnTile(x, y, 1)) cell.classList.add("is-spawn-one");
+      if (isSpawnTile(x, y, 2)) cell.classList.add("is-spawn-two");
       if (isGoalTile(x, y, 1) || isGoalTile(x, y, 2)) cell.classList.add("is-goal");
       if (target) cell.classList.add(target.occupant ? "is-duel" : "is-move");
       if (isSelected) cell.classList.add("is-selected");
@@ -493,7 +496,7 @@ function onCellClick(x, y) {
       return;
     }
     if (target.occupant && target.occupant.player !== selected.player) {
-      resolveDuel(selected, target.occupant, x, y);
+      resolveDuel(selected, target.occupant, target.approach);
       return;
     }
 
@@ -555,50 +558,39 @@ function moveUnit(unit, x, y) {
   endTurn();
 }
 
-function resolveDuel(attacker, defender, x, y) {
+function resolveDuel(attacker, defender, approach) {
+  state.board[attacker.y][attacker.x] = null;
+  attacker.x = approach.x;
+  attacker.y = approach.y;
+  attacker.location = keyFor(approach.x, approach.y);
+  state.board[approach.y][approach.x] = attacker.id;
+  state.lastMove = { x: approach.x, y: approach.y };
+
   const attackerRoll = roll(attacker);
   const defenderRoll = roll(defender);
   const attackerScore = attackerRoll.score;
   const defenderScore = defenderRoll.score + (defender.defense ?? 0);
-  const attackerWins = attackerScore > defenderScore;
-  const winner = attackerWins ? attacker : defender;
-  const loser = attackerWins ? defender : attacker;
-  const outcome = attackerWins ? `${attacker.name} wins the duel.` : `${defender.name} holds the lane.`;
+  const winner = attackerScore === defenderScore ? null : attackerScore > defenderScore ? attacker : defender;
+  const loser = winner ? (winner === attacker ? defender : attacker) : null;
+  const outcome = !winner ? "The duel is a tie." : winner === attacker ? `${attacker.name} wins the duel.` : `${defender.name} holds the lane.`;
 
   setDuelDisplay(attackerRoll.face, defenderRoll.face, attacker.name, defender.name, `${attackerScore} vs ${defenderScore} · ${outcome}`);
+  showCombatOverlay({ attacker: attackerRoll.face, defender: defenderRoll.face, attackerScore, defenderScore, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome });
 
-  if (attackerWins) {
-    state.board[defender.y][defender.x] = null;
-    defender.alive = false;
-    defender.x = null;
-    defender.y = null;
-    defender.location = null;
-
-    state.board[attacker.y][attacker.x] = null;
-    attacker.x = x;
-    attacker.y = y;
-    attacker.location = keyFor(x, y);
-    state.board[y][x] = attacker.id;
-    state.lastMove = { x, y };
-
-    addLog(`${attacker.name} rolled ${attackerRoll.face}; ${defender.name} rolled ${defenderRoll.face}. ${outcome}`);
-
-    if (isGoalTile(x, y, attacker.player)) {
-      finishGame(attacker.player, `${attacker.name} reaches the opposing goal after a duel.`);
-      return;
-    }
-  } else {
-    state.board[attacker.y][attacker.x] = null;
-    attacker.alive = false;
-    attacker.x = null;
-    attacker.y = null;
-    attacker.location = null;
-
-    addLog(`${attacker.name} rolled ${attackerRoll.face}; ${defender.name} rolled ${defenderRoll.face}. ${outcome}`);
+  if (loser) {
+    state.board[loser.y][loser.x] = null;
+    loser.alive = false;
+    loser.x = null;
+    loser.y = null;
+    loser.location = null;
   }
+  addLog(`${attacker.name} rolled ${attackerRoll.face}; ${defender.name} rolled ${defenderRoll.face}. ${outcome}`);
 
-  const remaining = state.units.filter((unit) => unit.player === loser.player && unit.alive);
-  if (remaining.length === 0) {
+  if (attacker.alive && isGoalTile(attacker.x, attacker.y, attacker.player)) {
+    finishGame(attacker.player, `${attacker.name} reaches the opposing goal after a duel.`);
+    return;
+  }
+  if (loser && !state.units.some((unit) => unit.player === loser.player && unit.alive)) {
     finishGame(winner.player, `${winner.name} defeats the final rival.`);
     return;
   }
@@ -670,6 +662,48 @@ function setDuelDisplay(attacker, defender, attackerName, defenderName, result) 
     die.classList.add("is-roll");
   }
 }
+
+let combatTimer;
+function closeCombatOverlay() {
+  clearTimeout(combatTimer);
+  if (elements.combatOverlay.open) elements.combatOverlay.close();
+}
+
+function positionCombatOverlay() {
+  if (!elements.combatOverlay.open) return;
+  const board = document.querySelector(".board-frame").getBoundingClientRect();
+  const width = Math.min(board.width, window.innerWidth - 16);
+  const height = Math.min(board.height, window.innerHeight - 16);
+  elements.combatOverlay.style.width = `${width}px`;
+  elements.combatOverlay.style.height = `${height}px`;
+  elements.combatOverlay.style.left = `${Math.max(8, Math.min(board.left, window.innerWidth - width - 8))}px`;
+  elements.combatOverlay.style.top = `${Math.max(8, Math.min(board.top, window.innerHeight - height - 8))}px`;
+}
+
+function showCombatOverlay(duel) {
+  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, face: duel.attacker, score: duel.attackerScore ?? duel.attacker };
+  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, face: duel.defender, score: duel.defenderScore ?? duel.defender };
+  for (const contender of [attacker, defender]) {
+    const side = contender.player === 1 ? "one" : "two";
+    document.querySelector(`#combat-${side}-name`).textContent = contender.name;
+    document.querySelector(`#combat-${side}-image`).src = contender.image;
+    const die = document.querySelector(`#combat-${side}-die`);
+    die.textContent = contender.face;
+    die.classList.remove("is-roll");
+    void die.offsetWidth;
+    die.classList.add("is-roll");
+  }
+  const playerOne = attacker.player === 1 ? attacker : defender;
+  const playerTwo = attacker.player === 2 ? attacker : defender;
+  document.querySelector("#combat-result").textContent = `${playerOne.score} vs ${playerTwo.score} · ${duel.outcome ?? duel.result}`;
+  if (!elements.combatOverlay.open) elements.combatOverlay.showModal();
+  positionCombatOverlay();
+  clearTimeout(combatTimer);
+  combatTimer = setTimeout(closeCombatOverlay, 6000);
+}
+
+document.querySelector("#close-combat").addEventListener("click", closeCombatOverlay);
+window.addEventListener("resize", positionCombatOverlay);
 
 function addLog(message) {
   const item = document.createElement("li");

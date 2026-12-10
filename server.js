@@ -9,22 +9,32 @@ const SIZE = 7;
 const BENCH_SIZE = 6;
 const RECONNECT_GRACE_MS = 15 * 60 * 1000;
 const SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
-const mythosRoster = fs.readdirSync(path.join(__dirname, "assets", "monsters"))
+const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
+const mythosRoster = fs.readdirSync(path.join(ART_ROOT, "Mythos"))
   .map((file) => ({ file, match: file.match(/^\d+(.+)_Idle\.png$/) }))
   .filter((entry) => entry.match)
   .map((entry) => ({ name: entry.match[1], image: `assets/monsters/${entry.file}` }));
 
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "game.js", "styles.css", "online.js"]) {
+for (const file of ["index.html", "art.js", "game.js", "styles.css", "online.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
-app.use("/assets/characters", express.static(path.join(__dirname, ".github", "workflows", "Assets", "2D", "Characters"), {
+app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
+  response.setHeader("Cache-Control", "no-cache");
+  response.sendFile(path.join(ART_ROOT, "Web", "CardBack.png"), { dotfiles: "allow" }, (error) => { if (error) next(error); });
+});
+for (const [route, folder] of Object.entries({ backgrounds: "Background", board: "Board", characters: "Characters", monsters: "Mythos", ui: "Web" })) {
+  app.use(`/assets/${route}`, express.static(path.join(ART_ROOT, folder), {
+    dotfiles: "deny",
+    setHeaders(response) { response.setHeader("Cache-Control", "no-cache"); },
+  }));
+}
+app.use("/assets", express.static(path.join(__dirname, "assets"), {
   dotfiles: "deny",
   fallthrough: false,
   setHeaders(response) { response.setHeader("Cache-Control", "no-cache"); },
 }));
-app.use("/assets", express.static(path.join(__dirname, "assets"), { dotfiles: "deny", fallthrough: false }));
 const server = http.createServer(app);
 const sockets = new WebSocketServer({ server, maxPayload: 4096 });
 const heartbeat = setInterval(() => {
@@ -96,7 +106,7 @@ function occupant(game, x, y) {
 }
 
 function canReach(game, unit, x, y) {
-  if (!unit.location) return x === (unit.player === 1 ? 0 : SIZE - 1) && (y === 1 || y === 5) && !occupant(game, x, y);
+  if (!unit.location) return x === (unit.player === 1 ? 0 : SIZE - 1) && (y === 1 || y === 5) && !occupant(game, x, y) ? { x, y } : null;
   const queue = [{ x: unit.x, y: unit.y, steps: 0 }];
   const visited = new Set([`${unit.x},${unit.y}`]);
   while (queue.length) {
@@ -106,50 +116,51 @@ function canReach(game, unit, x, y) {
       if (visited.has(key) || current.steps + 1 > unit.move) continue;
       const other = occupant(game, spot.x, spot.y);
       if (other && other.player === unit.player) continue;
-      if (spot.x === x && spot.y === y) return true;
+      if (spot.x === x && spot.y === y) return other ? { x: current.x, y: current.y } : { x, y };
       visited.add(key);
       if (!other) queue.push({ ...spot, steps: current.steps + 1 });
     }
   }
-  return false;
+  return null;
 }
 
 function performAction(game, player, action) {
   if (game.gameOver || player !== game.currentPlayer || !Number.isInteger(action.x) || !Number.isInteger(action.y) || action.x < 0 || action.y < 0 || action.x >= SIZE || action.y >= SIZE) return false;
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
-  if (!unit || !canReach(game, unit, action.x, action.y)) return false;
+  if (!unit) return false;
+  const destination = canReach(game, unit, action.x, action.y);
+  if (!destination) return false;
   const target = occupant(game, action.x, action.y);
   const wasDeployed = Boolean(unit.location);
   let winner = null;
+  if (wasDeployed) game.board[unit.y][unit.x] = null;
+  unit.x = destination.x;
+  unit.y = destination.y;
+  unit.location = `${destination.x},${destination.y}`;
+  game.board[destination.y][destination.x] = unit.id;
+  game.lastMove = { x: destination.x, y: destination.y };
   if (target) {
     const attack = unit.faces[crypto.randomInt(unit.faces.length)];
     const defense = target.faces[crypto.randomInt(target.faces.length)];
-    const attackerWins = attack > defense;
-    winner = attackerWins ? unit : target;
-    const loser = attackerWins ? target : unit;
-    game.board[loser.y][loser.x] = null;
-    loser.alive = false;
-    loser.x = null;
-    loser.y = null;
-    loser.location = null;
-    const outcome = attackerWins ? `${unit.name} wins the duel.` : `${target.name} holds the lane.`;
-    game.lastDuel = { attacker: attack === 0 ? "×" : attack, defender: defense === 0 ? "×" : defense, attackerName: unit.name, defenderName: target.name, result: `${attack} vs ${defense} · ${outcome}` };
+    winner = attack === defense ? null : attack > defense ? unit : target;
+    if (winner) {
+      const loser = winner === unit ? target : unit;
+      game.board[loser.y][loser.x] = null;
+      loser.alive = false;
+      loser.x = null;
+      loser.y = null;
+      loser.location = null;
+    }
+    const outcome = !winner ? "The duel is a tie." : winner === unit ? `${unit.name} wins the duel.` : `${target.name} holds the lane.`;
+    game.lastDuel = { id: crypto.randomUUID(), attacker: attack === 0 ? "×" : attack, defender: defense === 0 ? "×" : defense, attackerScore: attack, defenderScore: defense, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome, result: `${attack} vs ${defense} · ${outcome}` };
     game.message = `${unit.name} rolled ${game.lastDuel.attacker}; ${target.name} rolled ${game.lastDuel.defender}. ${outcome}`;
   } else {
     game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys to Player ${player}'s spawn.`;
   }
-  if (unit.alive) {
-    if (wasDeployed) game.board[unit.y][unit.x] = null;
-    unit.x = action.x;
-    unit.y = action.y;
-    unit.location = `${action.x},${action.y}`;
-    game.board[action.y][action.x] = unit.id;
-    game.lastMove = { x: action.x, y: action.y };
-  }
-  if (unit.alive && action.x === (player === 1 ? SIZE - 1 : 0) && action.y === Math.floor(SIZE / 2)) {
+  if (unit.alive && unit.x === (player === 1 ? SIZE - 1 : 0) && unit.y === Math.floor(SIZE / 2)) {
     game.gameOver = true;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
-  } else if (target && !game.units.some((candidate) => candidate.player !== winner.player && candidate.alive)) {
+  } else if (winner && !game.units.some((candidate) => candidate.player !== winner.player && candidate.alive)) {
     game.gameOver = true;
     game.message = `Player ${winner.player} wins. ${winner.name} defeats the final rival.`;
   } else {

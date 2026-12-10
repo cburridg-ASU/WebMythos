@@ -252,13 +252,31 @@ h1 { overflow-wrap: anywhere; }
 .player-chip small, .round-label small { color: #827451; font-size: 10px; }
 .player-chip strong { color: #526457; font-size: 13px; }
 .player-chip.is-current strong { color: #146b68; }
-.player-marker { width: 36px; height: 36px; border: 2px solid #e8c474; background: #207d79; font: 700 14px "Cinzel", serif; box-shadow: 0 2px 0 #795b37; }
+.player-marker { width: 36px; height: 36px; border: 2px solid #e66b5a; background: #a52e32; font: 700 14px "Cinzel", serif; box-shadow: 0 2px 0 #795b37; }
 .player-marker img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .player-chip > span:not(.player-marker) { min-width: 0; }
 .player-chip small { overflow: hidden; max-width: 140px; text-overflow: ellipsis; white-space: nowrap; }
-.player-two .player-marker { background: #b34e42; }
+.player-two .player-marker { border-color: #75b8ed; background: #24629f; }
 .round-label strong { color: #57452b; font: 700 21px "Cinzel", serif; }
-.board-frame { padding: 14px 14px 8px; border: 3px solid #8e653b; background: #6c5034; box-shadow: inset 0 0 0 2px #c3975c, 0 8px 18px #102e2d66; }
+.board-frame { position: relative; padding: 14px 14px 8px; border: 3px solid #8e653b; background: #6c5034; box-shadow: inset 0 0 0 2px #c3975c, 0 8px 18px #102e2d66; }
+.combat-overlay { position: fixed; inset: auto; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: #102b2bea; color: #fff0c8; }
+.combat-overlay[open] { display: grid; place-items: center; }
+.combat-overlay::backdrop { background: #102b2b66; }
+.combat-content { width: min(100%, 470px); text-align: center; }
+.combat-content h2 { margin: 0 0 10px; color: #f5d477; font: 800 20px "Cinzel", serif; }
+.combat-contenders { display: grid; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); align-items: center; gap: 6px; }
+.combat-contender { display: grid; min-width: 0; justify-items: center; gap: 6px; }
+.combat-contender > span { font: 800 11px "Alegreya Sans", sans-serif; }
+.combat-contender img { width: 90px; height: 90px; max-width: 100%; object-fit: contain; }
+.combat-contender strong { min-height: 34px; overflow-wrap: anywhere; font: 700 13px "Cinzel", serif; }
+.combat-die { display: grid; width: 78px; height: 78px; place-items: center; border: 3px solid #ffc5a4; border-radius: 8px; background: #a52e32; color: white; font: 800 38px "Cinzel", serif; box-shadow: 0 4px 0 #581c24; }
+.combat-player-two .combat-die { border-color: #b4e3ff; background: #24629f; box-shadow: 0 4px 0 #183a62; }
+.combat-player-one > span { color: #ffb5a9; }
+.combat-player-two > span { color: #b4e3ff; }
+.combat-die.is-roll { animation: roll .5s ease-out; }
+.combat-versus { color: #e4c67f; font: 700 14px "Cinzel", serif; }
+.combat-content p { margin: 15px 0 0; overflow-wrap: anywhere; color: #fff1cd; font-size: 15px; font-weight: 700; }
+.combat-close { position: absolute; top: 8px; right: 10px; width: 36px; height: 36px; border: 1px solid #d5b66e; border-radius: 3px; background: #193f3d; color: #fff0c8; font-size: 24px; cursor: pointer; }
 .board { position: relative; display: block; width: 100%; aspect-ratio: 1.1809; padding: 0; border: 0; background: #324c42; }
 .cell, .cell:nth-child(odd) { position: absolute; display: grid; width: 13.333333%; height: 18.181818%; min-height: 0; padding: 0; border: 0; background: transparent; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); transition: filter .15s ease; }
 .cell::before { position: absolute; inset: 0; border: 0; border-radius: 0; background: var(--terrain) center / 100% 100% no-repeat; content: ""; opacity: 1; }
@@ -274,9 +292,11 @@ h1 { overflow-wrap: anywhere; }
 .cell.is-spawn.is-duel::after, .cell.is-goal.is-duel::after { background: #f25f4388; box-shadow: inset 0 0 0 5px #ffdf97; }
 .cell.is-selected::after, .cell.is-selected.is-spawn::after, .cell.is-selected.is-goal::after { background: #fff4ad44; box-shadow: inset 0 0 0 6px #fff4ad; }
 .hex-marker { position: absolute; z-index: 1; bottom: 17%; display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid #f6e2a2; border-radius: 50%; background: #245b55e8; color: #fff3cc; font: 800 11px "Alegreya Sans", sans-serif; pointer-events: none; }
+.cell.is-spawn-one .hex-marker { background: #a52e32; border-color: #ffc5a4; }
+.cell.is-spawn-two .hex-marker { background: #24629f; border-color: #b4e3ff; }
 .cell.is-goal .hex-marker { background: #a76b21e8; color: #fff4bd; }
-.piece { z-index: 1; width: 80%; border: 2px solid #f5d477; background: #167c79; box-shadow: 0 3px 4px #172e2b99; }
-.piece.player-two { background: #b54b3c; }
+.piece { z-index: 1; width: 80%; border: 2px solid #f5d477; background: #a52e32; box-shadow: 0 3px 4px #172e2b99; }
+.piece.player-two { background: #24629f; }
 .piece img { width: 125%; height: 125%; }
 .board-caption { padding: 8px 3px 0; color: #edddb3; font-size: 10px; }
 .board-caption span:nth-child(2) { color: #d9c491; }
@@ -299,7 +319,8 @@ h1 { overflow-wrap: anywhere; }
 .roster-item { gap: 9px; padding: 5px 7px; border-radius: 4px; }
 .roster-item:hover { background: #fbefca; }
 .roster-item.is-active { border-color: #94a875; background: #d9e3be; }
-.roster-sigil { width: 36px; height: 36px; border: 2px solid #d5b66e; background: #207d79; }
+.roster-sigil { width: 36px; height: 36px; border: 2px solid #d5b66e; background: #a52e32; }
+.roster-sigil.player-two { background: #24629f; }
 .roster-copy strong { color: #453e2c; font-size: 13px; line-height: 1.1; }
 .roster-copy small { color: #817356; font-size: 11px; }
 .roster-move { color: #7a795e; font: 800 10px "Alegreya Sans", sans-serif; }
@@ -360,6 +381,12 @@ kbd { border-color: #a2b7a3; background: #dce5ca; color: #34584b; }
   .inspector-stats { gap: 2px 6px; font-size: 10px; }
   .inspector-action { padding: 5px 8px; }
   .inspector-close { width: 24px; }
+  .combat-content h2 { margin-bottom: 4px; font-size: 16px; }
+  .combat-contender { gap: 3px; }
+  .combat-contender img { width: 48px; height: 48px; }
+  .combat-contender strong { font-size: 11px; }
+  .combat-die { width: 56px; height: 56px; font-size: 28px; }
+  .combat-content p { margin-top: 6px; font-size: 12px; line-height: 1.2; }
 }
 .battle-hud { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 2px solid #a87d45; border-radius: 5px; background: #193f3d; box-shadow: inset 0 0 0 1px #e3c47a55, 0 4px 12px #102e2d55; }
 .hud-selection { min-width: 0; }
