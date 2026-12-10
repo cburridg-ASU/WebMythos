@@ -156,10 +156,10 @@ const onlineSession = {
   canControl(player) {
     return this.inRoom && this.playing && this.hasSnapshot && !this.reconnecting && this.connected.every(Boolean) && connection?.readyState === WebSocket.OPEN && !this.pending && this.player === player && state.currentPlayer === player && !state.gameOver;
   },
-  performAction(unitId, x, y) {
+  performAction(unitId, x, y, attackMode) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
     this.pending = true;
-    connection.send(JSON.stringify({ type: "action", unitId, x, y }));
+    connection.send(JSON.stringify({ type: "action", unitId, x, y, attackMode }));
   },
 };
 window.onlineSession = onlineSession;
@@ -240,7 +240,7 @@ function applyGame(game) {
   const duel = JSON.stringify(game.lastDuel);
   if (game.lastDuel && duel !== onlineSession.lastDuel) {
     const result = game.lastDuel;
-    setDuelDisplay(result.attacker, result.defender, result.attackerName, result.defenderName, result.result);
+    setDuelDisplay(result);
     showCombatOverlay(result);
   }
   onlineSession.lastDuel = duel;

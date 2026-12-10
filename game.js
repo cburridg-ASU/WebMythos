@@ -90,6 +90,7 @@ const elements = {
   inspectorTeam: document.querySelector("#inspector-team"),
   inspectorName: document.querySelector("#inspector-name"),
   inspectorMove: document.querySelector("#inspector-move"),
+  inspectorHp: document.querySelector("#inspector-hp"),
   inspectorFaces: document.querySelector("#inspector-faces"),
   moveInspected: document.querySelector("#move-inspected"),
   mapName: document.querySelector("#page-title"),
@@ -97,6 +98,7 @@ const elements = {
   seedLabel: document.querySelector("#seed-label"),
   savedMaps: document.querySelector("#saved-maps"),
   combatOverlay: document.querySelector("#combat-overlay"),
+  attackChoice: document.querySelector("#attack-choice"),
 };
 
 function keyFor(x, y) {
@@ -202,7 +204,7 @@ function createUnits() {
       player,
       id: `mythos-${player}-${index}`,
       move: 2 + Math.floor(Math.random() * 2),
-      faces: [0, ...Array.from({ length: 5 }, () => 1 + Math.floor(Math.random() * 6))],
+      ...MythosCombat.randomStats(),
       bobDuration: 2.4 + Math.random() * 2,
       bobDelay: -Math.random() * 4,
       alive: true,
@@ -238,6 +240,7 @@ function getInspected() {
 
 function setupGame() {
   if (elements.squadPanel.open) elements.squadPanel.close();
+  if (elements.attackChoice.open) elements.attackChoice.close();
   closeCombatOverlay();
   state.board = makeBoard();
   state.units = createUnits();
@@ -255,7 +258,7 @@ function setupGame() {
   elements.promptText.textContent = "Select one of your units from the bench or board.";
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
-  setDuelDisplay("·", "·", "—", "—", "A duel appears here when units meet.");
+  clearDuelDisplay();
   addLog("The field is set. Player One opens the match.");
   render();
   updateTurnStatus();
@@ -297,6 +300,15 @@ function collectReachable(unit) {
       if (!occupant) {
         queue.push({ x: nx, y: ny, steps: nextSteps });
       }
+    }
+  }
+
+  if (unit.dice.includes("ranged")) {
+    for (const opponent of state.units) {
+      if (!opponent.alive || !opponent.location || opponent.player === unit.player || MythosCombat.hexDistance(unit, opponent) !== 2) continue;
+      const key = keyFor(opponent.x, opponent.y);
+      const target = reachable.get(key);
+      reachable.set(key, { x: opponent.x, y: opponent.y, occupant: opponent, approach: target?.approach ?? null, ranged: true });
     }
   }
 
@@ -360,8 +372,9 @@ function render() {
     elements.inspectorImage.src = inspected.image;
     elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
     elements.inspectorName.textContent = inspected.name;
+    elements.inspectorHp.textContent = `HP ${inspected.health}/${inspected.maxHealth}`;
     elements.inspectorMove.textContent = `MOVE ${inspected.move}`;
-    elements.inspectorFaces.textContent = `DIE ${inspected.faces.map((face) => face === 0 ? "×" : face).join("  ")}`;
+    elements.inspectorFaces.textContent = `DICE ${inspected.dice.map((die) => die[0].toUpperCase() + die.slice(1)).join(", ")}`;
     elements.moveInspected.hidden = inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
@@ -395,7 +408,7 @@ function renderBoard() {
       cell.style.setProperty("--terrain", `url("${artUrl("board", `${state.map.biomes[y][x]}.png`)}")`);
       cell.setAttribute("role", "gridcell");
       const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : isGoalTile(x, y, 1) || isGoalTile(x, y, 2) ? ", goal" : "";
-      cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}` : ""}`);
+      cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}, HP ${occupant.health} of ${occupant.maxHealth}` : ""}`);
 
       if (isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2)) cell.classList.add("is-spawn");
       if (isSpawnTile(x, y, 1)) cell.classList.add("is-spawn-one");
@@ -422,6 +435,10 @@ function renderBoard() {
         image.style.setProperty("--bob-duration", `${occupant.bobDuration}s`);
         image.style.setProperty("--bob-delay", `${occupant.bobDelay}s`);
         piece.append(image);
+        const health = document.createElement("span");
+        health.className = "piece-hp";
+        health.textContent = occupant.health;
+        piece.append(health);
         cell.append(piece);
       }
 
@@ -447,7 +464,7 @@ function renderRoster() {
       <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}"><img src="${unit.image}" alt=""></span>
       <span class="roster-copy">
         <strong>${unit.name}</strong>
-        <small>${unit.alive ? (unit.location ? "On board" : "In bench") : "Defeated"} · Move ${unit.move}</small>
+        <small>${unit.alive ? (unit.location ? "On board" : "In bench") : "Defeated"} · HP ${unit.health}/${unit.maxHealth} · Move ${unit.move}</small>
       </span>
       <span class="roster-move">${unit.location ? "LIVE" : "READY"}</span>
     `;
@@ -467,11 +484,36 @@ function renderLegend(unit) {
   const portraitClass = unit.player === 2 ? "legend-portrait player-two" : "legend-portrait";
   elements.legendCard.innerHTML = `<div class="${portraitClass}"><img src="${unit.image}" alt=""></div><div class="legend-info"><p class="legend-name">${unit.name}</p><p class="legend-description">${unit.location ? "On board" : "In bench"}</p></div>`;
   elements.legendStats.hidden = false;
-  elements.legendStats.innerHTML = `<span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">DIE <b>D6</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
+  elements.legendStats.innerHTML = `<span class="stat">HP <b>${unit.health}/${unit.maxHealth}</b></span><span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">DICE <b>${unit.dice.length}</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
 
-  const faces = unit.faces.map((value) => `<span class="mini-face ${value === 0 ? "is-miss" : ""}">${value === 0 ? "×" : value}</span>`).join("");
-  elements.legendStats.insertAdjacentHTML("afterend", `<div class="mini-die" aria-label="${unit.name}'s die faces">${faces}</div>`);
+  const dice = unit.dice.map((type) => `<span class="mini-face" title="${type}">${dieLabel(type)}</span>`).join("");
+  elements.legendStats.insertAdjacentHTML("afterend", `<div class="mini-die" aria-label="${unit.name}'s dice">${dice}</div>`);
 }
+
+function dieLabel(type) {
+  return { melee: "MEL", ranged: "RNG", magic: "MAG", defense: "DEF", miss: "×" }[type];
+}
+
+let pendingAttack = null;
+function attackTarget(unit, target, attackMode) {
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.performAction(unit.id, target.x, target.y, attackMode);
+  } else {
+    resolveDuel(unit, target.occupant, attackMode === "ranged" ? { x: unit.x, y: unit.y } : target.approach, attackMode === "ranged" ? MythosCombat.hexDistance(unit, target.occupant) : 1);
+  }
+}
+
+function chooseAttack(attackMode) {
+  const choice = pendingAttack;
+  pendingAttack = null;
+  elements.attackChoice.close();
+  if (choice && getSelected()?.id === choice.unit.id) attackTarget(choice.unit, choice.target, attackMode);
+}
+
+document.querySelector("#attack-ranged").addEventListener("click", () => chooseAttack("ranged"));
+document.querySelector("#attack-approach").addEventListener("click", () => chooseAttack("approach"));
+document.querySelector("#cancel-attack").addEventListener("click", () => elements.attackChoice.close());
+elements.attackChoice.addEventListener("close", () => { pendingAttack = null; });
 
 function onCellClick(x, y) {
   if (state.gameOver) return;
@@ -491,12 +533,18 @@ function onCellClick(x, y) {
   }
 
   if (target) {
-    if (window.onlineSession?.inRoom) {
-      window.onlineSession.performAction(selected.id, x, y);
+    if (target.occupant && target.occupant.player !== selected.player) {
+      if (target.ranged && target.approach) {
+        pendingAttack = { unit: selected, target };
+        elements.attackChoice.showModal();
+      } else {
+        attackTarget(selected, target, target.ranged ? "ranged" : "approach");
+      }
       return;
     }
-    if (target.occupant && target.occupant.player !== selected.player) {
-      resolveDuel(selected, target.occupant, target.approach);
+
+    if (window.onlineSession?.inRoom) {
+      window.onlineSession.performAction(selected.id, x, y);
       return;
     }
 
@@ -558,7 +606,7 @@ function moveUnit(unit, x, y) {
   endTurn();
 }
 
-function resolveDuel(attacker, defender, approach) {
+function resolveDuel(attacker, defender, approach, range = 1) {
   state.board[attacker.y][attacker.x] = null;
   attacker.x = approach.x;
   attacker.y = approach.y;
@@ -566,43 +614,32 @@ function resolveDuel(attacker, defender, approach) {
   state.board[approach.y][approach.x] = attacker.id;
   state.lastMove = { x: approach.x, y: approach.y };
 
-  const attackerRoll = roll(attacker);
-  const defenderRoll = roll(defender);
-  const attackerScore = attackerRoll.score;
-  const defenderScore = defenderRoll.score + (defender.defense ?? 0);
-  const winner = attackerScore === defenderScore ? null : attackerScore > defenderScore ? attacker : defender;
-  const loser = winner ? (winner === attacker ? defender : attacker) : null;
-  const outcome = !winner ? "The duel is a tie." : winner === attacker ? `${attacker.name} wins the duel.` : `${defender.name} holds the lane.`;
-
-  setDuelDisplay(attackerRoll.face, defenderRoll.face, attacker.name, defender.name, `${attackerScore} vs ${defenderScore} · ${outcome}`);
-  showCombatOverlay({ attacker: attackerRoll.face, defender: defenderRoll.face, attackerScore, defenderScore, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome });
-
-  if (loser) {
-    state.board[loser.y][loser.x] = null;
-    loser.alive = false;
-    loser.x = null;
-    loser.y = null;
-    loser.location = null;
+  const combat = MythosCombat.resolve(attacker.dice, defender.dice, range);
+  const damage = MythosCombat.applyDamage(attacker, defender, combat);
+  for (const defeated of [attacker, defender]) {
+    if (defeated.health > 0) continue;
+    state.board[defeated.y][defeated.x] = null;
+    defeated.alive = false;
+    defeated.x = null;
+    defeated.y = null;
+    defeated.location = null;
   }
-  addLog(`${attacker.name} rolled ${attackerRoll.face}; ${defender.name} rolled ${defenderRoll.face}. ${outcome}`);
+  const duel = { attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
+  setDuelDisplay(duel);
+  showCombatOverlay(duel);
+  addLog(damage.outcome);
 
   if (attacker.alive && isGoalTile(attacker.x, attacker.y, attacker.player)) {
     finishGame(attacker.player, `${attacker.name} reaches the opposing goal after a duel.`);
     return;
   }
-  if (loser && !state.units.some((unit) => unit.player === loser.player && unit.alive)) {
-    finishGame(winner.player, `${winner.name} defeats the final rival.`);
+  const remaining = [1, 2].filter((side) => state.units.some((unit) => unit.player === side && unit.alive));
+  if (remaining.length < 2) {
+    finishGame(remaining[0] ?? null, remaining.length ? "The final rival is defeated." : "Both sides are defeated. The match is a draw.");
     return;
   }
 
   endTurn();
-}
-
-function roll(unit) {
-  const face = unit.faces[Math.floor(Math.random() * unit.faces.length)];
-  let score = face;
-  if (unit.critical && face === 6) score = 7;
-  return { face: face === 0 ? "×" : face, score };
 }
 
 function endTurn() {
@@ -624,12 +661,12 @@ function finishGame(player, message) {
   state.selectedId = null;
   state.inspectedId = null;
   state.reachable = new Map();
-  elements.promptText.textContent = `Player ${player} wins. ${message}`;
+  elements.promptText.textContent = player ? `Player ${player} wins. ${message}` : message;
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "GAME OVER";
-  addLog(`Player ${player} wins the crossing.`);
+  addLog(player ? `Player ${player} wins the crossing.` : message);
   render();
-  showToast(`Player ${player} wins the crossing.`);
+  showToast(player ? `Player ${player} wins the crossing.` : message);
 }
 
 function updateTurnStatus() {
@@ -646,21 +683,23 @@ function updateTurnStatus() {
   }
 }
 
-function setDuelDisplay(attacker, defender, attackerName, defenderName, result) {
-  document.querySelector("#attacker-die").textContent = attacker;
-  document.querySelector("#defender-die").textContent = defender;
-  document.querySelector("#attacker-label").textContent = attackerName;
-  document.querySelector("#defender-label").textContent = defenderName;
-  document.querySelector("#duel-result").textContent = result;
-  elements.duelRecap.hidden = attackerName === "—" && defenderName === "—";
-  elements.duelRecap.textContent = `${attackerName} ${attacker} vs ${defenderName} ${defender} · ${result}`;
+function clearDuelDisplay() {
+  document.querySelector("#attacker-die").textContent = "·";
+  document.querySelector("#defender-die").textContent = "·";
+  document.querySelector("#attacker-label").textContent = "—";
+  document.querySelector("#defender-label").textContent = "—";
+  document.querySelector("#duel-result").textContent = "A duel appears here when units meet.";
+  elements.duelRecap.hidden = true;
+}
 
-  for (const id of ["#attacker-die", "#defender-die"]) {
-    const die = document.querySelector(id);
-    die.classList.remove("is-roll");
-    void die.offsetWidth;
-    die.classList.add("is-roll");
-  }
+function setDuelDisplay(duel) {
+  document.querySelector("#attacker-die").textContent = duel.damageToDefender;
+  document.querySelector("#defender-die").textContent = duel.damageToAttacker;
+  document.querySelector("#attacker-label").textContent = duel.attackerName;
+  document.querySelector("#defender-label").textContent = duel.defenderName;
+  document.querySelector("#duel-result").textContent = duel.outcome;
+  elements.duelRecap.hidden = false;
+  elements.duelRecap.textContent = duel.outcome;
 }
 
 let combatTimer;
@@ -673,7 +712,7 @@ function positionCombatOverlay() {
   if (!elements.combatOverlay.open) return;
   const board = document.querySelector(".board-frame").getBoundingClientRect();
   const width = Math.min(board.width, window.innerWidth - 16);
-  const height = Math.min(board.height, window.innerHeight - 16);
+  const height = Math.min(Math.max(board.height, 320), window.innerHeight - 16);
   elements.combatOverlay.style.width = `${width}px`;
   elements.combatOverlay.style.height = `${height}px`;
   elements.combatOverlay.style.left = `${Math.max(8, Math.min(board.left, window.innerWidth - width - 8))}px`;
@@ -681,21 +720,25 @@ function positionCombatOverlay() {
 }
 
 function showCombatOverlay(duel) {
-  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, face: duel.attacker, score: duel.attackerScore ?? duel.attacker };
-  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, face: duel.defender, score: duel.defenderScore ?? duel.defender };
+  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth, damage: duel.damageToAttacker };
+  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, rolls: duel.defenderRolls, health: duel.defenderHealth, maxHealth: duel.defenderMaxHealth, damage: duel.damageToDefender };
   for (const contender of [attacker, defender]) {
     const side = contender.player === 1 ? "one" : "two";
     document.querySelector(`#combat-${side}-name`).textContent = contender.name;
     document.querySelector(`#combat-${side}-image`).src = contender.image;
-    const die = document.querySelector(`#combat-${side}-die`);
-    die.textContent = contender.face;
-    die.classList.remove("is-roll");
-    void die.offsetWidth;
-    die.classList.add("is-roll");
+    document.querySelector(`#combat-${side}-hp`).textContent = `HP ${contender.health}/${contender.maxHealth} · -${contender.damage}`;
+    const dice = document.querySelector(`#combat-${side}-dice`);
+    dice.replaceChildren();
+    for (const roll of contender.rolls) {
+      const die = document.createElement("span");
+      die.className = `combat-die is-roll ${roll.canceled ? "is-canceled" : ""} ${roll.bonus ? "is-bonus" : ""}`;
+      die.textContent = dieLabel(roll.face);
+      die.title = `${roll.type}${roll.bonus ? " bonus" : ""}: ${roll.face}${roll.canceled ? ` (${roll.reason === "range" ? "out of range" : roll.reason === "miss" ? "miss" : `canceled by ${roll.reason}`})` : ""}`;
+      die.setAttribute("aria-label", die.title);
+      dice.append(die);
+    }
   }
-  const playerOne = attacker.player === 1 ? attacker : defender;
-  const playerTwo = attacker.player === 2 ? attacker : defender;
-  document.querySelector("#combat-result").textContent = `${playerOne.score} vs ${playerTwo.score} · ${duel.outcome ?? duel.result}`;
+  document.querySelector("#combat-result").textContent = duel.outcome;
   if (!elements.combatOverlay.open) elements.combatOverlay.showModal();
   positionCombatOverlay();
   clearTimeout(combatTimer);

@@ -2,6 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createGame, performAction } = require("../server");
 
+function rolls(indices) {
+  let index = 0;
+  return () => (indices[index++] ?? 5) / 6;
+}
+
 test("server validates turns and spawn positions", () => {
   const game = createGame("v2-1234abcd");
   const unit = game.units[0];
@@ -16,33 +21,34 @@ test("server attacks from an adjacent hex and prevents passing through opponents
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
-  attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.move = 2; attacker.faces = [6];
-  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.faces = [0];
+  attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.move = 2; attacker.dice = ["melee"];
+  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["defense"]; defender.health = 1;
   game.board[3][3] = attacker.id;
   game.board[3][4] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 5, y: 3 }), false);
-  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }), true);
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([0, 5, 5])), true);
   assert.equal(defender.alive, false);
   assert.equal(game.board[3][3], attacker.id);
   assert.equal(game.board[3][4], null);
-  assert.equal(game.lastDuel.attacker, 6);
-  assert.equal(game.lastDuel.defender, "×");
+  assert.equal(game.lastDuel.damageToDefender, 1);
+  assert.equal(game.lastDuel.defenderRolls.length, 2);
 });
 
-test("ties keep both units alive and reaching the opposing goal ends the game", () => {
+test("misses keep both units alive and reaching the opposing goal ends the game", () => {
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
-  attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.faces = [4];
-  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.faces = [4];
+  attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.dice = ["melee"];
+  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["melee"];
   game.board[3][3] = attacker.id;
   game.board[3][4] = defender.id;
-  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }), true);
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([5, 5, 5])), true);
   assert.equal(attacker.alive, true);
   assert.equal(defender.alive, true);
   assert.equal(game.board[3][3], attacker.id);
   assert.equal(game.board[3][4], defender.id);
-  assert.match(game.lastDuel.result, /tie/i);
+  assert.equal(game.lastDuel.damageToAttacker, 0);
+  assert.equal(game.lastDuel.damageToDefender, 0);
   const goalGame = createGame("1234abcd");
   const runner = goalGame.units[0];
   runner.x = 5; runner.y = 3; runner.location = "5,3";
@@ -51,16 +57,16 @@ test("ties keep both units alive and reaching the opposing goal ends the game", 
   assert.equal(goalGame.gameOver, true);
 });
 
-test("approaching attacker stays adjacent when winning, losing, or tying", () => {
-  for (const [attack, defense, attackerAlive, defenderAlive] of [[6, 1, true, false], [1, 6, false, true], [3, 3, true, true]]) {
+test("approaching attacker stays adjacent after simultaneous damage", () => {
+  for (const [indices, attackerAlive, defenderAlive] of [[[0, 5, 5], true, false], [[5, 0, 5], false, true], [[5, 5, 5], true, true]]) {
     const game = createGame("v2-1234abcd");
     const attacker = game.units[0];
     const defender = game.units[6];
-    attacker.x = 1; attacker.y = 3; attacker.location = "1,3"; attacker.move = 3; attacker.faces = [attack];
-    defender.x = 3; defender.y = 3; defender.location = "3,3"; defender.faces = [defense];
+    attacker.x = 1; attacker.y = 3; attacker.location = "1,3"; attacker.move = 3; attacker.dice = ["melee"]; attacker.health = 1;
+    defender.x = 3; defender.y = 3; defender.location = "3,3"; defender.dice = ["melee"]; defender.health = 1;
     game.board[3][1] = attacker.id;
     game.board[3][3] = defender.id;
-    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3 }), true);
+    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3 }, rolls(indices)), true);
     assert.equal(attacker.alive, attackerAlive);
     assert.equal(defender.alive, defenderAlive);
     assert.equal(game.board[3][2], attackerAlive ? attacker.id : null);
@@ -73,12 +79,47 @@ test("defeating a defender on the goal does not move the attacker onto it", () =
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
-  attacker.x = 5; attacker.y = 3; attacker.location = "5,3"; attacker.faces = [6];
-  defender.x = 6; defender.y = 3; defender.location = "6,3"; defender.faces = [1];
+  attacker.x = 5; attacker.y = 3; attacker.location = "5,3"; attacker.dice = ["melee"];
+  defender.x = 6; defender.y = 3; defender.location = "6,3"; defender.dice = ["defense"]; defender.health = 1;
   game.board[3][5] = attacker.id;
   game.board[3][6] = defender.id;
-  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 6, y: 3 }), true);
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 6, y: 3 }, rolls([0, 5, 5])), true);
   assert.equal(game.board[3][5], attacker.id);
   assert.equal(game.board[3][6], null);
   assert.equal(game.gameOver, false);
+});
+
+test("ranged combat from two hexes keeps position and disables close-range hits", () => {
+  const game = createGame("v2-1234abcd");
+  const attacker = game.units[0];
+  const defender = game.units[6];
+  attacker.x = 1; attacker.y = 3; attacker.location = "1,3"; attacker.dice = ["ranged", "melee", "magic"];
+  defender.x = 3; defender.y = 3; defender.location = "3,3"; defender.dice = ["melee"]; defender.health = 5;
+  game.board[3][1] = attacker.id;
+  game.board[3][3] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3, attackMode: "invalid" }), false);
+  attacker.dice = ["melee", "magic"];
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3, attackMode: "ranged" }), false);
+  attacker.dice = ["ranged", "melee", "magic"];
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3, attackMode: "ranged" }, rolls([0, 0, 0, 0, 5])), true);
+  assert.equal(attacker.location, "1,3");
+  assert.equal(defender.health, 4);
+  assert.equal(game.lastDuel.damageToAttacker, 0);
+  assert.equal(game.lastDuel.range, 2);
+});
+
+test("simultaneous defeat of both final Mythos is a draw", () => {
+  const game = createGame("v2-1234abcd");
+  const attacker = game.units[0];
+  const defender = game.units[6];
+  for (const unit of game.units) if (unit !== attacker && unit !== defender) unit.alive = false;
+  attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.dice = ["melee"]; attacker.health = 1;
+  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["melee"]; defender.health = 1;
+  game.board[3][3] = attacker.id;
+  game.board[3][4] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([0, 0, 5])), true);
+  assert.equal(game.gameOver, true);
+  assert.match(game.message, /draw/i);
+  assert.equal(attacker.alive, false);
+  assert.equal(defender.alive, false);
 });

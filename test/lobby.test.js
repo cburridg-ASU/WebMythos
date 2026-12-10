@@ -150,9 +150,12 @@ test("two clients share a room and only the active player can move", async () =>
     assert.ok(duel.lastDuel.id);
     assert.equal(duel.lastDuel.attackerPlayer, 1);
     assert.equal(duel.lastDuel.defenderPlayer, 2);
+    assert.equal(duel.lastDuel.attackerRolls.length, rematchAttacker.dice.length);
+    assert.equal(duel.lastDuel.defenderRolls.length, rematchDefender.dice.length + 1);
+    assert.equal(attackingUnit.health, Math.max(0, rematchAttacker.health - duel.lastDuel.damageToAttacker));
+    assert.equal(defendingUnit.health, Math.max(0, rematchDefender.health - duel.lastDuel.damageToDefender));
     assert.equal(duel.board[1][3], attackingUnit.alive ? attackingUnit.id : null);
     assert.equal(duel.board[1][4], defendingUnit.alive ? defendingUnit.id : null);
-    if (duel.lastDuel.attacker === duel.lastDuel.defender) assert.ok(attackingUnit.alive && defendingUnit.alive);
     guest.send({ type: "leave" });
     assert.match((await host.next("notice")).message, /left/i);
     const waiting = await host.next("room");

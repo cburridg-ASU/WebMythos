@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <script src="art.js" defer></script>
+    <script src="combat.js" defer></script>
     <script src="game.js" defer></script>
     <script src="online.js" defer></script>
   </head>
@@ -76,9 +77,9 @@
               <div class="combat-content">
                 <h2>DUEL</h2>
                 <div class="combat-contenders">
-                  <div class="combat-contender combat-player-one"><span>PLAYER ONE</span><img id="combat-one-image" alt=""><strong id="combat-one-name"></strong><div class="combat-die" id="combat-one-die"></div></div>
+                  <div class="combat-contender combat-player-one"><span>PLAYER ONE</span><img id="combat-one-image" alt=""><strong id="combat-one-name"></strong><span id="combat-one-hp"></span><div class="combat-dice" id="combat-one-dice"></div></div>
                   <span class="combat-versus">VS</span>
-                  <div class="combat-contender combat-player-two"><span>PLAYER TWO</span><img id="combat-two-image" alt=""><strong id="combat-two-name"></strong><div class="combat-die" id="combat-two-die"></div></div>
+                  <div class="combat-contender combat-player-two"><span>PLAYER TWO</span><img id="combat-two-image" alt=""><strong id="combat-two-name"></strong><span id="combat-two-hp"></span><div class="combat-dice" id="combat-two-dice"></div></div>
                 </div>
                 <p id="combat-result"></p>
               </div>
@@ -91,7 +92,7 @@
             <div class="inspector-details">
               <span class="inspector-team" id="inspector-team"></span>
               <strong class="inspector-name" id="inspector-name"></strong>
-              <div class="inspector-stats"><span id="inspector-move"></span><span class="inspector-faces" id="inspector-faces"></span></div>
+              <div class="inspector-stats"><span id="inspector-hp"></span><span id="inspector-move"></span><span class="inspector-faces" id="inspector-faces"></span></div>
             </div>
             <div class="inspector-actions">
               <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
@@ -135,7 +136,7 @@
           </section>
 
           <section class="panel-section duel-section">
-            <div class="section-heading"><h2>LAST DUEL</h2><span id="duel-caption">D6 VS D6</span></div>
+            <div class="section-heading"><h2>LAST DUEL</h2><span id="duel-caption">DAMAGE DEALT</span></div>
             <div class="dice-stage" id="dice-stage" aria-live="polite">
               <div class="die-wrap"><span id="attacker-label">—</span><div class="die" id="attacker-die">·</div></div>
               <span class="versus">VS</span>
@@ -159,6 +160,11 @@
           <fieldset class="avatar-field"><legend>Choose your character</legend><div class="avatar-options" id="avatar-options"></div></fieldset>
           <button class="squad-button account-submit" type="submit">Save profile</button>
         </form>
+      </dialog>
+
+      <dialog class="side-panel attack-choice" id="attack-choice" aria-labelledby="attack-choice-title">
+        <div class="squad-header"><div><span class="squad-kicker">ENGAGE</span><h2 id="attack-choice-title">Choose attack</h2></div><button class="icon-button" id="cancel-attack" type="button" aria-label="Cancel attack" title="Cancel attack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+        <div class="account-content attack-options"><button class="squad-button" id="attack-ranged" type="button">Ranged attack</button><button class="squad-button" id="attack-approach" type="button">Move closer and attack</button></div>
       </dialog>
 
       <dialog class="side-panel account-dialog" id="lobby-panel" aria-labelledby="lobby-title">

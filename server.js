@@ -4,6 +4,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
+const MythosCombat = require("./combat");
 
 const SIZE = 7;
 const BENCH_SIZE = 6;
@@ -17,7 +18,7 @@ const mythosRoster = fs.readdirSync(path.join(ART_ROOT, "Mythos"))
 
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "game.js", "styles.css", "online.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "game.js", "styles.css", "online.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
@@ -83,7 +84,7 @@ function createGame(seed) {
     player,
     id: `mythos-${player}-${index}`,
     move: crypto.randomInt(2, 4),
-    faces: [0, ...Array.from({ length: 5 }, () => crypto.randomInt(1, 7))],
+    ...MythosCombat.randomStats(() => crypto.randomInt(2 ** 24) / 2 ** 24),
     bobDuration: 2.4 + Math.random() * 2,
     bobDelay: -Math.random() * 4,
     alive: true,
@@ -124,15 +125,18 @@ function canReach(game, unit, x, y) {
   return null;
 }
 
-function performAction(game, player, action) {
+function performAction(game, player, action, random = () => crypto.randomInt(2 ** 24) / 2 ** 24) {
   if (game.gameOver || player !== game.currentPlayer || !Number.isInteger(action.x) || !Number.isInteger(action.y) || action.x < 0 || action.y < 0 || action.x >= SIZE || action.y >= SIZE) return false;
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
   if (!unit) return false;
-  const destination = canReach(game, unit, action.x, action.y);
-  if (!destination) return false;
   const target = occupant(game, action.x, action.y);
+  if (action.attackMode && !["approach", "ranged"].includes(action.attackMode)) return false;
+  const ranged = action.attackMode === "ranged";
+  const range = ranged && unit.location ? MythosCombat.hexDistance(unit, { x: action.x, y: action.y }) : 1;
+  if (ranged && (!target || target.player === player || !unit.location || !unit.dice.includes("ranged") || range < 1 || range > 2)) return false;
+  const destination = ranged ? { x: unit.x, y: unit.y } : canReach(game, unit, action.x, action.y);
+  if (!destination) return false;
   const wasDeployed = Boolean(unit.location);
-  let winner = null;
   if (wasDeployed) game.board[unit.y][unit.x] = null;
   unit.x = destination.x;
   unit.y = destination.y;
@@ -140,32 +144,33 @@ function performAction(game, player, action) {
   game.board[destination.y][destination.x] = unit.id;
   game.lastMove = { x: destination.x, y: destination.y };
   if (target) {
-    const attack = unit.faces[crypto.randomInt(unit.faces.length)];
-    const defense = target.faces[crypto.randomInt(target.faces.length)];
-    winner = attack === defense ? null : attack > defense ? unit : target;
-    if (winner) {
-      const loser = winner === unit ? target : unit;
-      game.board[loser.y][loser.x] = null;
-      loser.alive = false;
-      loser.x = null;
-      loser.y = null;
-      loser.location = null;
+    const combat = MythosCombat.resolve(unit.dice, target.dice, range, random);
+    const damage = MythosCombat.applyDamage(unit, target, combat);
+    for (const defeated of [unit, target]) {
+      if (defeated.health > 0) continue;
+      game.board[defeated.y][defeated.x] = null;
+      defeated.alive = false;
+      defeated.x = null;
+      defeated.y = null;
+      defeated.location = null;
     }
-    const outcome = !winner ? "The duel is a tie." : winner === unit ? `${unit.name} wins the duel.` : `${target.name} holds the lane.`;
-    game.lastDuel = { id: crypto.randomUUID(), attacker: attack === 0 ? "×" : attack, defender: defense === 0 ? "×" : defense, attackerScore: attack, defenderScore: defense, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome, result: `${attack} vs ${defense} · ${outcome}` };
-    game.message = `${unit.name} rolled ${game.lastDuel.attacker}; ${target.name} rolled ${game.lastDuel.defender}. ${outcome}`;
+    game.lastDuel = { id: crypto.randomUUID(), attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
+    game.message = damage.outcome;
   } else {
     game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys to Player ${player}'s spawn.`;
   }
   if (unit.alive && unit.x === (player === 1 ? SIZE - 1 : 0) && unit.y === Math.floor(SIZE / 2)) {
     game.gameOver = true;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
-  } else if (winner && !game.units.some((candidate) => candidate.player !== winner.player && candidate.alive)) {
-    game.gameOver = true;
-    game.message = `Player ${winner.player} wins. ${winner.name} defeats the final rival.`;
   } else {
-    if (player === 2) game.round += 1;
-    game.currentPlayer = player === 1 ? 2 : 1;
+    const remaining = [1, 2].filter((side) => game.units.some((candidate) => candidate.player === side && candidate.alive));
+    if (remaining.length < 2) {
+      game.gameOver = true;
+      game.message = remaining.length ? `Player ${remaining[0]} wins. The final rival is defeated.` : "Both sides are defeated. The match is a draw.";
+    } else {
+      if (player === 2) game.round += 1;
+      game.currentPlayer = player === 1 ? 2 : 1;
+    }
   }
   return true;
 }
