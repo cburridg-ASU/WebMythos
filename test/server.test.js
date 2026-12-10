@@ -123,3 +123,45 @@ test("simultaneous defeat of both final Mythos is a draw", () => {
   assert.equal(attacker.alive, false);
   assert.equal(defender.alive, false);
 });
+
+test("moving next to an enemy allows one attack or ending the turn", () => {
+  const game = createGame("v2-1234abcd");
+  const attacker = game.units[0];
+  const defender = game.units[6];
+  attacker.x = 0; attacker.y = 3; attacker.location = "0,3"; attacker.move = 2; attacker.dice = ["melee"]; attacker.health = 5;
+  defender.x = 3; defender.y = 3; defender.location = "3,3"; defender.dice = ["melee"]; defender.health = 5;
+  game.board[3][0] = attacker.id;
+  game.board[3][3] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 2, y: 3 }), true);
+  assert.equal(game.currentPlayer, 1);
+  assert.equal(game.pendingAttackUnitId, attacker.id);
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 1, y: 3 }), false);
+  assert.equal(performAction(game, 1, { unitId: game.units[1].id, x: 0, y: 1 }), false);
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3 }, rolls([0, 0, 5])), true);
+  assert.equal(attacker.location, "2,3");
+  assert.equal(game.pendingAttackUnitId, null);
+  assert.equal(game.currentPlayer, 2);
+  assert.equal(attacker.health, 4);
+  assert.equal(defender.health, 4);
+});
+
+test("post-move ranged attacks use the final position and may be skipped", () => {
+  for (const skip of [false, true]) {
+    const game = createGame("v2-1234abcd");
+    const attacker = game.units[0];
+    const defender = game.units[6];
+    attacker.x = 0; attacker.y = 3; attacker.location = "0,3"; attacker.move = 2; attacker.dice = ["ranged"]; attacker.health = 5;
+    defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["defense"]; defender.health = 5;
+    game.board[3][0] = attacker.id;
+    game.board[3][4] = defender.id;
+    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 2, y: 3 }), true);
+    assert.equal(game.pendingAttackUnitId, attacker.id);
+    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }), false);
+    const action = skip ? { unitId: attacker.id, endTurn: true } : { unitId: attacker.id, x: 4, y: 3, attackMode: "ranged" };
+    assert.equal(performAction(game, 1, action, rolls([0, 5, 5])), true);
+    assert.equal(attacker.location, "2,3");
+    assert.equal(defender.health, skip ? 5 : 4);
+    assert.equal(game.currentPlayer, 2);
+    assert.equal(game.pendingAttackUnitId, null);
+  }
+});

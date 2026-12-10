@@ -60,6 +60,7 @@ const state = {
   currentPlayer: 1,
   selectedId: null,
   inspectedId: null,
+  pendingAttackUnitId: null,
   reachable: new Map(),
   round: 1,
   gameOver: false,
@@ -75,6 +76,7 @@ const elements = {
   selectionState: document.querySelector("#selection-state"),
   promptText: document.querySelector("#prompt-text"),
   cancel: document.querySelector("#cancel-selection"),
+  finishTurn: document.querySelector("#finish-turn"),
   round: document.querySelector("#round-number"),
   log: document.querySelector("#field-log"),
   toast: document.querySelector("#toast"),
@@ -247,6 +249,7 @@ function setupGame() {
   state.currentPlayer = 1;
   state.selectedId = null;
   state.inspectedId = null;
+  state.pendingAttackUnitId = null;
   state.reachable = new Map();
   state.round = 1;
   state.moveCount = 0;
@@ -315,12 +318,33 @@ function collectReachable(unit) {
   return reachable;
 }
 
+function collectAttackTargets(unit) {
+  const targets = new Map();
+  if (!unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die))) return targets;
+  for (const opponent of state.units) {
+    if (!opponent.alive || !opponent.location || opponent.player === unit.player) continue;
+    const distance = MythosCombat.hexDistance(unit, opponent);
+    if (distance === 1 || (distance === 2 && unit.dice.includes("ranged"))) {
+      targets.set(keyFor(opponent.x, opponent.y), { x: opponent.x, y: opponent.y, occupant: opponent, approach: distance === 1 ? { x: unit.x, y: unit.y } : null, ranged: distance === 2 });
+    }
+  }
+  return targets;
+}
+
+function isOwnAttackPhase() {
+  return Boolean(state.pendingAttackUnitId && (!window.onlineSession?.inRoom || window.onlineSession.player === state.currentPlayer));
+}
+
 function inspectUnit(unit) {
   if (!unit || !unit.alive || state.gameOver) return;
+  if (isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId) {
+    showToast("Attack with the moved Mythos or end your turn.");
+    return;
+  }
   state.inspectedId = unit.id;
-  state.selectedId = null;
-  state.reachable = new Map();
-  elements.promptText.textContent = unit.player === state.currentPlayer
+  state.selectedId = isOwnAttackPhase() ? unit.id : null;
+  state.reachable = isOwnAttackPhase() ? collectAttackTargets(unit) : new Map();
+  elements.promptText.textContent = isOwnAttackPhase() ? "Choose a highlighted opponent to attack, or end your turn." : unit.player === state.currentPlayer
     ? `${unit.name} is ready.`
     : `${unit.name} belongs to Player ${unit.player}.`;
   elements.cancel.hidden = true;
@@ -345,14 +369,18 @@ function selectUnit(unit) {
     showToast("It is not that side's turn.");
     return;
   }
+  if (isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId) {
+    showToast("Attack with the moved Mythos or end your turn.");
+    return;
+  }
 
   state.selectedId = unit.id;
   state.inspectedId = unit.id;
-  state.reachable = collectReachable(unit);
-  elements.promptText.textContent = unit.location
+  state.reachable = isOwnAttackPhase() ? collectAttackTargets(unit) : collectReachable(unit);
+  elements.promptText.textContent = isOwnAttackPhase() ? "Choose a highlighted opponent to attack, or end your turn." : unit.location
     ? `${unit.name} can move to a connected space or strike a rival.`
     : `${unit.name} is in the bench. Choose an open spawn tile for your side.`;
-  elements.cancel.hidden = false;
+  elements.cancel.hidden = isOwnAttackPhase();
   elements.selectionState.textContent = `PLAYER ${unit.player}`;
   render();
   renderLegend(unit);
@@ -365,6 +393,8 @@ function render() {
   updateTurnStatus();
   const selected = getSelected();
   const inspected = getInspected();
+  const canFinishTurn = isOwnAttackPhase() && (!window.onlineSession?.inRoom || window.onlineSession.canControl(state.currentPlayer));
+  elements.finishTurn.hidden = !canFinishTurn;
   const selectedBiome = inspected?.location ? state.map.biomes[inspected.y][inspected.x] : null;
   elements.biomeBackdrops.forEach((backdrop) => backdrop.classList.toggle("is-visible", backdrop.dataset.biome === selectedBiome));
   elements.inspector.hidden = !inspected;
@@ -459,7 +489,7 @@ function renderRoster() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `roster-item ${state.inspectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
-    button.disabled = !unit.alive || state.gameOver;
+    button.disabled = !unit.alive || state.gameOver || Boolean(isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId);
     button.innerHTML = `
       <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}"><img src="${unit.image}" alt=""></span>
       <span class="roster-copy">
@@ -559,6 +589,11 @@ function onCellClick(x, y) {
     }
   }
 
+  if (isOwnAttackPhase()) {
+    if (occupant?.id === state.pendingAttackUnitId) inspectUnit(occupant);
+    else showToast("Choose a highlighted opponent or end your turn.");
+    return;
+  }
   if (occupant) {
     inspectUnit(occupant);
     return;
@@ -603,6 +638,20 @@ function moveUnit(unit, x, y) {
     return;
   }
 
+  const targets = collectAttackTargets(unit);
+  if (targets.size) {
+    state.pendingAttackUnitId = unit.id;
+    state.selectedId = unit.id;
+    state.inspectedId = unit.id;
+    state.reachable = targets;
+    elements.promptText.textContent = "Choose a highlighted opponent to attack, or end your turn.";
+    elements.cancel.hidden = true;
+    elements.selectionState.textContent = `PLAYER ${unit.player}`;
+    render();
+    renderLegend(unit);
+    elements.board.querySelector(".cell.is-duel")?.focus({ preventScroll: true });
+    return;
+  }
   endTurn();
 }
 
@@ -648,6 +697,7 @@ function endTurn() {
   state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
   state.selectedId = null;
   state.inspectedId = null;
+  state.pendingAttackUnitId = null;
   state.reachable = new Map();
   elements.round.textContent = String(state.round).padStart(2, "0");
   elements.promptText.textContent = `Player ${state.currentPlayer}, choose a unit from the bench or a highlighted tile.`;
@@ -660,6 +710,7 @@ function finishGame(player, message) {
   state.gameOver = true;
   state.selectedId = null;
   state.inspectedId = null;
+  state.pendingAttackUnitId = null;
   state.reachable = new Map();
   elements.promptText.textContent = player ? `Player ${player} wins. ${message}` : message;
   elements.cancel.hidden = true;
@@ -766,6 +817,11 @@ function showToast(message) {
 }
 
 function clearInspection() {
+  if (isOwnAttackPhase()) {
+    state.inspectedId = null;
+    render();
+    return;
+  }
   state.selectedId = null;
   state.inspectedId = null;
   state.reachable = new Map();
@@ -776,6 +832,11 @@ function clearInspection() {
 }
 
 elements.cancel.addEventListener("click", clearInspection);
+elements.finishTurn.addEventListener("click", () => {
+  if (!isOwnAttackPhase()) return;
+  if (window.onlineSession?.inRoom) window.onlineSession.finishTurn(state.pendingAttackUnitId);
+  else endTurn();
+});
 document.querySelector("#close-inspector").addEventListener("click", clearInspection);
 elements.moveInspected.addEventListener("click", () => selectUnit(getInspected()));
 

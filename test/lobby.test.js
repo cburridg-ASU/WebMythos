@@ -117,10 +117,16 @@ test("two clients share a room and only the active player can move", async () =>
     guest.send({ type: "sync" });
     assert.deepEqual((await guest.next("room")).connected, [true, true]);
     assert.deepEqual((await guest.next("game")).game, hostMove.game);
-    const play = async (side, unitId, x, y) => {
+    const play = async (side, unitId, x, y, keepAttackPhase = false) => {
       side.send({ type: "action", unitId, x, y });
       const [hostUpdate, guestUpdate] = await Promise.all([host.next("game"), guest.next("game")]);
       assert.deepEqual(hostUpdate.game, guestUpdate.game);
+      if (hostUpdate.game.pendingAttackUnitId && !keepAttackPhase) {
+        side.send({ type: "action", unitId, endTurn: true });
+        const [hostEnded, guestEnded] = await Promise.all([host.next("game"), guest.next("game")]);
+        assert.deepEqual(hostEnded.game, guestEnded.game);
+        return hostEnded.game;
+      }
       return hostUpdate.game;
     };
     await play(guest, guestUnit.id, 6, 5);
@@ -144,6 +150,19 @@ test("two clients share a room and only the active player can move", async () =>
     await play(guest, rematchDefender.id, 6, 1);
     await play(host, rematchAttacker.id, 2, 1);
     await play(guest, rematchDefender.id, 4, 1);
+    const readyToAttack = await play(host, rematchAttacker.id, 3, 1, true);
+    assert.equal(readyToAttack.pendingAttackUnitId, rematchAttacker.id);
+    assert.equal(readyToAttack.currentPlayer, 1);
+    guest.send({ type: "action", unitId: rematchDefender.id, endTurn: true });
+    assert.match((await guest.next("error")).message, /not allowed/i);
+    host.socket.terminate();
+    assert.deepEqual((await guest.next("room")).connected, [false, true]);
+    host = client(server.address().port);
+    await once(host.socket, "open");
+    host.send({ type: "resume", code: room.code, token: hostSeat.token });
+    assert.equal((await host.next("joined")).player, 1);
+    await Promise.all([host.next("room"), guest.next("room")]);
+    assert.deepEqual((await host.next("game")).game, readyToAttack);
     const duel = await play(host, rematchAttacker.id, 4, 1);
     const attackingUnit = duel.units.find((unit) => unit.id === rematchAttacker.id);
     const defendingUnit = duel.units.find((unit) => unit.id === rematchDefender.id);

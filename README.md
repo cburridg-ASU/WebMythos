@@ -19,8 +19,9 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 
 - Two players take alternating turns. Inspect any Mythos to view its stats, then choose Move or Deploy for one of your own Mythos and select a highlighted tile.
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
+- After moving, if an opponent is adjacent or within ranged-die range, the moved Mythos may attack or end the turn. It cannot move again during that decision.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
-- Each Mythos starts with 2 to 5 HP, 2 to 4 random dice, and movement of 2 or 3. Both sides roll all assigned dice; the defender rolls one extra defense die. Melee and magic dice only work adjacent, while ranged dice work at one or two hexes.
+- Each Mythos starts with 2 to 5 HP, 2 to 6 random dice, and movement of 2 or 3. Both sides roll all assigned dice; the defender rolls one extra defense die. Melee and magic dice only work adjacent, while ranged dice work at one or two hexes.
 - Each die has six faces: melee has four melee hits, one block, and one miss; ranged has three ranged hits, one block, and two misses; magic has three magic hits and three misses; defense has three blocks and three misses.
 - Opposing results cancel one-for-one in this order: magic against block, magic against ranged, ranged against melee, melee against magic, block against melee, then block against ranged. Misses and out-of-range dice are discarded. Each remaining attack deals one damage to the other side simultaneously.
 - A Mythos is removed when its HP reaches zero. If both sides lose their final Mythos in the same combat, the match is a draw.

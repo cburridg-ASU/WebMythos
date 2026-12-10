@@ -92,7 +92,7 @@ function createGame(seed) {
     y: null,
     location: null,
   })));
-  return { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  return { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
 }
 
 function neighbors(x, y) {
@@ -125,16 +125,42 @@ function canReach(game, unit, x, y) {
   return null;
 }
 
+function attackableFrom(game, unit) {
+  const canAttack = unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die));
+  return canAttack && game.units.some((target) => {
+    if (!target.alive || !target.location || target.player === unit.player) return false;
+    const distance = MythosCombat.hexDistance(unit, target);
+    return distance === 1 || (distance === 2 && unit.dice.includes("ranged"));
+  });
+}
+
+function advanceTurn(game, player) {
+  game.pendingAttackUnitId = null;
+  if (player === 2) game.round += 1;
+  game.currentPlayer = player === 1 ? 2 : 1;
+}
+
 function performAction(game, player, action, random = () => crypto.randomInt(2 ** 24) / 2 ** 24) {
-  if (game.gameOver || player !== game.currentPlayer || !Number.isInteger(action.x) || !Number.isInteger(action.y) || action.x < 0 || action.y < 0 || action.x >= SIZE || action.y >= SIZE) return false;
+  if (game.gameOver || player !== game.currentPlayer) return false;
+  if (action.endTurn === true) {
+    if (!game.pendingAttackUnitId || action.unitId !== game.pendingAttackUnitId) return false;
+    game.message = `Player ${player} ends their turn.`;
+    advanceTurn(game, player);
+    return true;
+  }
+  if (!Number.isInteger(action.x) || !Number.isInteger(action.y) || action.x < 0 || action.y < 0 || action.x >= SIZE || action.y >= SIZE) return false;
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
-  if (!unit) return false;
+  if (!unit || (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id)) return false;
   const target = occupant(game, action.x, action.y);
   if (action.attackMode && !["approach", "ranged"].includes(action.attackMode)) return false;
   const ranged = action.attackMode === "ranged";
   const range = ranged && unit.location ? MythosCombat.hexDistance(unit, { x: action.x, y: action.y }) : 1;
   if (ranged && (!target || target.player === player || !unit.location || !unit.dice.includes("ranged") || range < 1 || range > 2)) return false;
-  const destination = ranged ? { x: unit.x, y: unit.y } : canReach(game, unit, action.x, action.y);
+  if (game.pendingAttackUnitId) {
+    const distance = target && target.player !== player ? MythosCombat.hexDistance(unit, target) : 0;
+    if (distance !== 1 && !(distance === 2 && ranged)) return false;
+  }
+  const destination = ranged || game.pendingAttackUnitId ? { x: unit.x, y: unit.y } : canReach(game, unit, action.x, action.y);
   if (!destination) return false;
   const wasDeployed = Boolean(unit.location);
   if (wasDeployed) game.board[unit.y][unit.x] = null;
@@ -159,6 +185,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   } else {
     game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys to Player ${player}'s spawn.`;
   }
+  game.pendingAttackUnitId = null;
   if (unit.alive && unit.x === (player === 1 ? SIZE - 1 : 0) && unit.y === Math.floor(SIZE / 2)) {
     game.gameOver = true;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
@@ -167,9 +194,11 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     if (remaining.length < 2) {
       game.gameOver = true;
       game.message = remaining.length ? `Player ${remaining[0]} wins. The final rival is defeated.` : "Both sides are defeated. The match is a draw.";
+    } else if (wasDeployed && !target && attackableFrom(game, unit)) {
+      game.pendingAttackUnitId = unit.id;
+      game.message = `${unit.name} can attack or end the turn.`;
     } else {
-      if (player === 2) game.round += 1;
-      game.currentPlayer = player === 1 ? 2 : 1;
+      advanceTurn(game, player);
     }
   }
   return true;

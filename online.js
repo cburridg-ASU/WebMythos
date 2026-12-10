@@ -161,6 +161,11 @@ const onlineSession = {
     this.pending = true;
     connection.send(JSON.stringify({ type: "action", unitId, x, y, attackMode }));
   },
+  finishTurn(unitId) {
+    if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "action", unitId, endTurn: true }));
+  },
 };
 window.onlineSession = onlineSession;
 
@@ -202,10 +207,19 @@ function updateRoom(message) {
     startMap(state.map.seed);
     if (!lobbyPanel.open && !profilePanel.open && !elements.squadPanel.open) lobbyPanel.showModal();
   }
+  if (message.playing) restorePendingAttack();
   if (!message.playing) elements.promptText.textContent = "Waiting in the online lobby.";
   else if (!message.connected.every(Boolean)) elements.promptText.textContent = "Opponent disconnected. Waiting for them to reconnect.";
-  else if (onlineSession.hasSnapshot && !state.gameOver) elements.promptText.textContent = state.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
+  else if (onlineSession.hasSnapshot && !state.gameOver) elements.promptText.textContent = state.pendingAttackUnitId && state.currentPlayer === onlineSession.player ? "Choose a highlighted opponent to attack, or end your turn." : state.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
   render();
+}
+
+function restorePendingAttack() {
+  if (!state.pendingAttackUnitId || !onlineSession.hasSnapshot || !onlineSession.canControl(state.currentPlayer)) return;
+  const unit = state.units.find((candidate) => candidate.id === state.pendingAttackUnitId);
+  if (!unit) return;
+  state.selectedId = unit.id;
+  state.reachable = collectAttackTargets(unit);
 }
 
 function applyGame(game) {
@@ -213,7 +227,8 @@ function applyGame(game) {
   onlineSession.pending = false;
   const snapshot = JSON.stringify(game);
   if (onlineSession.hasSnapshot && onlineSession.lastSnapshot === snapshot) {
-    if (!game.gameOver) elements.promptText.textContent = onlineSession.connected.every(Boolean) ? (game.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.") : "Opponent disconnected. Waiting for them to reconnect.";
+    restorePendingAttack();
+    if (!game.gameOver) elements.promptText.textContent = onlineSession.connected.every(Boolean) ? (state.pendingAttackUnitId && game.currentPlayer === onlineSession.player ? "Choose a highlighted opponent to attack, or end your turn." : game.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.") : "Opponent disconnected. Waiting for them to reconnect.";
     render();
     return;
   }
@@ -230,13 +245,22 @@ function applyGame(game) {
   state.round = game.round;
   state.gameOver = game.gameOver;
   state.lastMove = game.lastMove;
+  state.pendingAttackUnitId = game.pendingAttackUnitId || null;
   state.selectedId = null;
   state.inspectedId = null;
   state.reachable = new Map();
+  if (state.pendingAttackUnitId && game.currentPlayer === onlineSession.player && onlineSession.connected.every(Boolean) && !game.gameOver) {
+    const unit = state.units.find((candidate) => candidate.id === state.pendingAttackUnitId);
+    if (unit) {
+      state.selectedId = unit.id;
+      state.inspectedId = unit.id;
+      state.reachable = collectAttackTargets(unit);
+    }
+  }
   elements.round.textContent = String(game.round).padStart(2, "0");
   elements.cancel.hidden = true;
   elements.selectionState.textContent = game.gameOver ? "GAME OVER" : "NO SELECTION";
-  elements.promptText.textContent = game.gameOver ? game.message : !onlineSession.connected.every(Boolean) ? "Opponent disconnected. Waiting for them to reconnect." : game.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
+  elements.promptText.textContent = game.gameOver ? game.message : !onlineSession.connected.every(Boolean) ? "Opponent disconnected. Waiting for them to reconnect." : state.selectedId && state.pendingAttackUnitId ? "Choose a highlighted opponent to attack, or end your turn." : game.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
   const duel = JSON.stringify(game.lastDuel);
   if (game.lastDuel && duel !== onlineSession.lastDuel) {
     const result = game.lastDuel;
@@ -246,6 +270,7 @@ function applyGame(game) {
   onlineSession.lastDuel = duel;
   addLog(game.message);
   render();
+  if (state.selectedId && state.pendingAttackUnitId) renderLegend(getSelected());
   if (game.gameOver && onlineSession.player === 1) {
     startRoom.disabled = !onlineSession.connected.every(Boolean);
     startRoom.textContent = "Rematch";

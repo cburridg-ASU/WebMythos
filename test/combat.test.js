@@ -45,12 +45,12 @@ test("ranged combat suppresses melee and magic hits but keeps defense", () => {
   assert.equal(result.damageToDefender, 0);
 });
 
-test("random stats assign 2 to 5 health and 2 to 4 dice with an attack", () => {
+test("random stats assign 2 to 5 health and 2 to 6 dice with an attack", () => {
   for (const value of [0, 0.25, 0.5, 0.999]) {
     const stats = combat.randomStats(() => value);
     assert.ok(stats.health >= 2 && stats.health <= 5);
     assert.equal(stats.health, stats.maxHealth);
-    assert.ok(stats.dice.length >= 2 && stats.dice.length <= 4);
+    assert.ok(stats.dice.length >= 2 && stats.dice.length <= 6);
     assert.ok(stats.dice.some((die) => die !== "defense"));
   }
 });
