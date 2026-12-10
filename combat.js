@@ -16,8 +16,8 @@ const MythosCombat = (() => {
   ];
 
   function randomStats(random = Math.random) {
-    const health = 2 + Math.floor(random() * 4);
-    const count = 2 + Math.floor(random() * 5);
+    const health = 2 + Math.floor(random() * 2);
+    const count = 3 + Math.floor(random() * 3);
     const dice = [DIE_TYPES[Math.floor(random() * 3)]];
     while (dice.length < count) dice.push(DIE_TYPES[Math.floor(random() * DIE_TYPES.length)]);
     return { health, maxHealth: health, dice };
