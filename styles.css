@@ -259,15 +259,16 @@ h1 { overflow-wrap: anywhere; }
 .player-two .player-marker { border-color: #75b8ed; background: #24629f; }
 .round-label strong { color: #57452b; font: 700 21px "Cinzel", serif; }
 .board-frame { position: relative; padding: 14px 14px 8px; border: 3px solid #8e653b; background: #6c5034; box-shadow: inset 0 0 0 2px #c3975c, 0 8px 18px #102e2d66; }
-.combat-overlay { position: fixed; inset: auto; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: #102b2bea; color: #fff0c8; }
+.combat-overlay { position: fixed; inset: auto; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background-color: #102b2b; background-position: center; background-repeat: no-repeat; background-size: auto; color: #fff0c8; }
 .combat-overlay[open] { display: grid; place-items: center; overflow: auto; }
 .combat-overlay::backdrop { background: #102b2b66; }
-.combat-content { width: min(100%, 470px); text-align: center; }
+.combat-content { width: min(100%, 470px); text-align: center; text-shadow: 0 1px 3px #102b2b, 0 1px 6px #102b2b; }
 .combat-content h2 { margin: 0 0 10px; color: #f5d477; font: 800 20px "Cinzel", serif; }
 .combat-contenders { display: grid; grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr); align-items: center; gap: 6px; }
 .combat-contender { display: grid; min-width: 0; justify-items: center; gap: 6px; }
 .combat-contender > span { font: 800 11px "Alegreya Sans", sans-serif; }
 .combat-contender img { width: 90px; height: 90px; max-width: 100%; object-fit: contain; }
+.combat-player-two img { transform: scaleX(-1); }
 .combat-contender strong { min-height: 34px; overflow-wrap: anywhere; font: 700 13px "Cinzel", serif; }
 .combat-dice { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .combat-roll-label { flex-basis: 100%; font: 800 11px "Alegreya Sans", sans-serif; }
@@ -442,6 +443,15 @@ kbd { border-color: #a2b7a3; background: #dce5ca; color: #34584b; }
 .team-card-body { display: grid; gap: 9px; padding: 10px; border-top: 1px solid #d5c293; }
 .team-card-body label { display: grid; gap: 3px; }
 .team-portrait { width: 72px; height: 72px; object-fit: contain; }
+.team-mythos { min-width: 0; margin: 0; padding: 8px; border: 1px solid #bba06c; }
+.team-mythos legend { color: #604d31; font: 800 13px "Alegreya Sans", sans-serif; }
+.team-mythos-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 240px; overflow-y: auto; }
+.team-mythos-options label { position: relative; cursor: pointer; }
+.team-mythos-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.team-mythos-options label > span { display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 100%; padding: 5px; border: 2px solid #d5c293; border-radius: 3px; text-align: center; overflow-wrap: anywhere; }
+.team-mythos-options img { width: 56px; height: 56px; max-width: 100%; object-fit: contain; }
+.team-mythos-options input:checked + span { border-color: #285d56; background: #d3e2be; }
+.team-mythos-options input:focus-visible + span { outline: 3px solid #a04332; outline-offset: -3px; }
 .team-stats, .team-dice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .team-dice { margin: 0; padding: 8px; border: 1px solid #bba06c; }
 .team-start { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid #bba06c; }

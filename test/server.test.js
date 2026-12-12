@@ -110,6 +110,7 @@ test("approaching attacker stays adjacent after the attack", () => {
     assert.equal(attacker.alive, true);
     assert.equal(defender.alive, defenderAlive);
     assert.equal(game.board[3][2], attacker.id);
+    assert.deepEqual(game.lastDuel.attackerPosition, { x: 2, y: 3 });
     assert.equal(game.board[3][3], defenderAlive ? defender.id : null);
     assert.equal(game.board[3][1], null);
   }
@@ -143,6 +144,7 @@ test("ranged combat from two hexes keeps position and disables close-range hits"
   attacker.dice = ["ranged", "melee", "magic"];
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3, attackMode: "ranged" }, rolls([0, 0, 0, 0, 5])), true);
   assert.equal(attacker.location, "1,3");
+  assert.deepEqual(game.lastDuel.attackerPosition, { x: 1, y: 3 });
   assert.equal(defender.health, 3);
   assert.equal(game.lastDuel.damageToAttacker, 0);
   assert.equal(game.lastDuel.range, 2);

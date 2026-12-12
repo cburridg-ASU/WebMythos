@@ -185,6 +185,7 @@ test("two clients share a room and only the active player can move", async () =>
     assert.ok(duel.lastDuel.id);
     assert.equal(duel.lastDuel.attackerPlayer, 1);
     assert.equal(duel.lastDuel.defenderPlayer, 2);
+    assert.deepEqual(duel.lastDuel.attackerPosition, { x: 3, y: 1 });
     assert.equal(duel.lastDuel.attackerRolls.length, rematchAttacker.dice.length);
     assert.equal(duel.lastDuel.defenderRolls.length, rematchDefender.defenseDice);
     assert.ok(duel.lastDuel.defenderRolls.every((roll) => roll.type === "defense"));

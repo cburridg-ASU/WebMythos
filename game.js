@@ -660,7 +660,7 @@ function resolveDuel(attacker, defender, approach, range = 1) {
     defeated.y = null;
     defeated.location = null;
   }
-  const duel = { attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
+  const duel = { attackerPosition: { x: approach.x, y: approach.y }, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
   setDuelDisplay(duel);
   showCombatOverlay(duel);
   addLog(damage.outcome);
@@ -758,6 +758,8 @@ function positionCombatOverlay() {
 }
 
 function showCombatOverlay(duel) {
+  const biome = state.map.biomes[duel.attackerPosition.y][duel.attackerPosition.x];
+  elements.combatOverlay.style.backgroundImage = `url("${artUrl("backgrounds", `${biome}.png`)}")`;
   const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth, damage: duel.damageToAttacker };
   const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, role: "Defense", rolls: duel.defenderRolls, health: duel.defenderHealth, maxHealth: duel.defenderMaxHealth, damage: duel.damageToDefender };
   for (const contender of [attacker, defender]) {

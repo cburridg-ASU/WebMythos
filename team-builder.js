@@ -49,7 +49,7 @@
       card.open = index === openIndex;
       card.innerHTML = `<summary></summary><div class="team-card-body">
         <img class="team-portrait" alt="">
-        <label>Mythos<select name="${prefix}-mythos"></select></label>
+        <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options"></div></fieldset>
         <div class="team-stats">
           <label>Attack dice<select name="${prefix}-count"></select></label>
           <label>Defense dice<select name="${prefix}-defense"></select></label>
@@ -61,9 +61,25 @@
         <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
-      const mythosSelect = field(`${prefix}-mythos`);
-      MythosData.catalog.forEach((mythos) => mythosSelect.add(new Option(mythos.name, mythos.id)));
-      mythosSelect.value = member.mythosId;
+      const mythosOptions = card.querySelector(".team-mythos-options");
+      MythosData.catalog.forEach((mythos) => {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = `${prefix}-mythos`;
+        input.value = mythos.id;
+        input.checked = mythos.id === member.mythosId;
+        const content = document.createElement("span");
+        const image = document.createElement("img");
+        image.src = mythos.image;
+        image.alt = "";
+        image.loading = "lazy";
+        const name = document.createElement("span");
+        name.textContent = mythos.name;
+        content.append(image, name);
+        label.append(input, content);
+        mythosOptions.append(label);
+      });
       for (const [suffix, min, max, value] of [
         ["count", ...MythosData.limits.attack, member.dice.length], ["defense", ...MythosData.limits.defense, member.defenseDice],
         ["health", ...MythosData.limits.health, member.health], ["move", ...MythosData.limits.move, member.move],
@@ -89,14 +105,14 @@
         diceFields.querySelectorAll("label").forEach((label, die) => { label.hidden = die >= count; });
       }
       function updateMythos() {
-        const mythos = MythosData.catalog.find((item) => item.id === mythosSelect.value);
+        const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
         card.querySelector("summary").textContent = `${index + 1}. ${mythos.name}`;
-        card.querySelector("img").src = mythos.image;
+        card.querySelector(".team-portrait").src = mythos.image;
         card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
       }
       field(`${prefix}-count`).addEventListener("change", updateCount);
-      mythosSelect.addEventListener("change", () => {
-        const mythos = MythosData.catalog.find((item) => item.id === mythosSelect.value);
+      mythosOptions.addEventListener("change", () => {
+        const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
         const base = mythos.baseStats;
         field(`${prefix}-count`).value = String(base.dice.length);
         field(`${prefix}-defense`).value = String(base.defenseDice);
@@ -105,6 +121,15 @@
         for (let die = 0; die < MythosData.limits.attack[1]; die += 1) field(`${prefix}-die-${die}`).value = base.dice[die] || "melee";
         updateCount();
         updateMythos();
+      });
+      card.addEventListener("toggle", () => {
+        if (!card.open) return;
+        const selected = mythosOptions.querySelector("input:checked").parentElement;
+        const listRect = mythosOptions.getBoundingClientRect();
+        const selectedRect = selected.getBoundingClientRect();
+        if (selectedRect.top < listRect.top || selectedRect.bottom > listRect.bottom) {
+          mythosOptions.scrollTop += selectedRect.top - listRect.top;
+        }
       });
       card.querySelector(".team-remove").addEventListener("click", () => {
         const draft = readDraft();

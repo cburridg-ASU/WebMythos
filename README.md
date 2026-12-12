@@ -9,7 +9,7 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 ## Profiles and online rooms
 
 - Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.
-- Use **Teams** (or **Build my team** in Profile) to build a team of six Mythos for each local player. Teams start empty; add Mythos and save incomplete drafts as needed. Pick each Mythos, attack dice and types, defense dice, health, speed (movement in hexes), and an optional ability name. Ability names are notes only and do not have effects yet. Duplicate Mythos are allowed.
+- Use **Teams** (or **Build my team** in Profile) to build a team of six Mythos for each local player. Teams start empty; add Mythos and save incomplete drafts as needed. Browse the illustrated Mythos list and pick each Mythos, attack dice and types, defense dice, health, speed (movement in hexes), and an optional ability name. Ability names are notes only and do not have effects yet. Duplicate Mythos are allowed.
 - In the team builder, choose **Random teams** or **Saved teams**, then **Start local match**. Saved-team matches require both local teams. Team edits apply to the next match; local profiles and teams remain in the browser.
 - For online rooms, each browser's Player 1 team is its owner's team. The host chooses random or saved teams when creating the room. Each player must save a complete six-Mythos team before creating or joining a saved-team room. Random rooms do not require a saved team.
 - Open **Lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map.
