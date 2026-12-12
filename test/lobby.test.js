@@ -212,6 +212,10 @@ test("two clients share a room and only the active player can move", async () =>
     const makeTeam = (mythosId, dice) => Array.from({ length: 6 }, () => ({ mythosId, dice, defenseDice: 5, health: 3, move: 3, ability: "Future" }));
     const hostTeam = makeTeam(MythosData.catalog[0].id, ["magic", "ranged", "melee"]);
     const guestTeam = makeTeam(MythosData.catalog[1].id, ["melee", "melee", "melee"]);
+    Object.assign(hostTeam[0], { dice: Array(8).fill("magic"), defenseDice: 8, health: 5, move: 1 });
+    guestTeam[0].dice = ["ranged", "melee"];
+    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom" });
+    assert.match((await customHost.next("error")).message, /save a complete.*team/i);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: [{ ...hostTeam[0], mythosId: "invalid" }, ...hostTeam.slice(1)] });
     assert.match((await customHost.next("error")).message, /invalid/i);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: hostTeam });
@@ -219,8 +223,14 @@ test("two clients share a room and only the active player can move", async () =>
     const customRoom = await customHost.next("room");
     assert.equal(customRoom.mode, "custom");
     customGuest.send({ type: "join", code: customRoom.code, profile: { name: "Custom guest", avatar: 1 } });
+    assert.match((await customGuest.next("error")).message, /save a complete.*team/i);
+    customGuest.send({ type: "join", code: customRoom.code, profile: { name: "Custom guest", avatar: 1 }, team: guestTeam });
     await customGuest.next("joined");
     await Promise.all([customHost.next("room"), customGuest.next("room")]);
+    customGuest.send({ type: "team", team: null });
+    const [hostUnready, guestUnready] = await Promise.all([customHost.next("room"), customGuest.next("room")]);
+    assert.deepEqual(hostUnready.teamReady, [true, false]);
+    assert.deepEqual(guestUnready.teamReady, [true, false]);
     customHost.send({ type: "start", seed: "v2-1234abcd" });
     assert.match((await customHost.next("error")).message, /both players/i);
     customGuest.send({ type: "team", team: guestTeam });

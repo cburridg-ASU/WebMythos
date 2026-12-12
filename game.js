@@ -831,8 +831,20 @@ elements.finishTurn.addEventListener("click", () => {
 document.querySelector("#close-inspector").addEventListener("click", clearInspection);
 elements.moveInspected.addEventListener("click", () => selectUnit(getInspected()));
 
+function readyLocalTeams() {
+  if (!localTeams) return true;
+  const teams = [window.onlineSession.getTeam(1), window.onlineSession.getTeam(2)];
+  if (teams.some((team) => !team)) {
+    showToast("Build and save a complete six-Mythos team for both players first.");
+    return false;
+  }
+  localTeams = teams;
+  return true;
+}
+
 document.querySelector("#new-game").addEventListener("click", () => {
   if (window.onlineSession?.inRoom) return showToast("Leave the room to start a new local game.");
+  if (!readyLocalTeams()) return;
   startMap(randomMapSeed());
 });
 document.querySelector("#map-form").addEventListener("submit", (event) => {
@@ -843,6 +855,7 @@ document.querySelector("#map-form").addEventListener("submit", (event) => {
     return;
   }
   if (window.onlineSession?.inRoom) return showToast("Leave the room to load another map.");
+  if (!readyLocalTeams()) return;
   startMap(seed);
   event.currentTarget.closest("details").open = false;
 });

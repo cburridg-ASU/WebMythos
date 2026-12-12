@@ -15,16 +15,22 @@ const MythosData = (() => {
     baseStats: { ...defaults, ...baseStats },
   }));
   const types = ["melee", "ranged", "magic"];
+  const teamSize = 6;
+  const limits = { attack: [2, 8], defense: [2, 8], health: [2, 5], move: [1, 3] };
 
-  function validTeam(team) {
-    return Array.isArray(team) && team.length === 6 && team.every((member) =>
+  function validDraft(team) {
+    return Array.isArray(team) && team.length <= teamSize && team.every((member) =>
       member && typeof member === "object" && catalog.some((item) => item.id === member.mythosId)
-      && Array.isArray(member.dice) && member.dice.length >= 3 && member.dice.length <= 6 && member.dice.every((type) => types.includes(type))
-      && Number.isInteger(member.defenseDice) && member.defenseDice >= 2 && member.defenseDice <= 5
-      && Number.isInteger(member.health) && member.health >= 2 && member.health <= 3
-      && Number.isInteger(member.move) && member.move >= 2 && member.move <= 3
+      && Array.isArray(member.dice) && member.dice.length >= limits.attack[0] && member.dice.length <= limits.attack[1] && member.dice.every((type) => types.includes(type))
+      && Number.isInteger(member.defenseDice) && member.defenseDice >= limits.defense[0] && member.defenseDice <= limits.defense[1]
+      && Number.isInteger(member.health) && member.health >= limits.health[0] && member.health <= limits.health[1]
+      && Number.isInteger(member.move) && member.move >= limits.move[0] && member.move <= limits.move[1]
       && typeof member.ability === "string" && member.ability.length <= 80
     );
+  }
+
+  function validTeam(team) {
+    return validDraft(team) && team.length === teamSize;
   }
 
   function makeUnit(member, player, index) {
@@ -39,7 +45,7 @@ const MythosData = (() => {
     };
   }
 
-  return { catalog, types, validTeam, makeUnit };
+  return { catalog, types, teamSize, limits, validDraft, validTeam, makeUnit };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;

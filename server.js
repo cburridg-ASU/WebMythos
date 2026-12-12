@@ -285,6 +285,7 @@ sockets.on("connection", (socket, request) => {
       const profile = { name: message.profile.name.trim(), avatar: message.profile.avatar };
       if (message.type === "create") {
         if (message.mode != null && !["random", "custom"].includes(message.mode)) return send(socket, { type: "error", message: "Invalid room mode." });
+        if (message.mode === "custom" && !MythosData.validTeam(message.team)) return send(socket, { type: "error", message: "Build and save a complete six-Mythos team before creating a saved-team room." });
         const code = roomCode();
         const token = crypto.randomBytes(32).toString("hex");
         const room = { code, mode: message.mode || "random", players: [{ socket, profile, token, team: message.team || null }, null], game: null };
@@ -296,6 +297,7 @@ sockets.on("connection", (socket, request) => {
       const room = typeof message.code === "string" ? rooms.get(message.code.trim().toUpperCase()) : null;
       if (!room) return send(socket, { type: "error", message: "Room not found." });
       if (room.players[1] || room.game) return send(socket, { type: "error", message: "This room is full or already playing." });
+      if (room.mode === "custom" && !MythosData.validTeam(message.team)) return send(socket, { type: "error", message: "Build and save a complete six-Mythos team before joining this room." });
       const token = crypto.randomBytes(32).toString("hex");
       room.players[1] = { socket, profile, token, team: message.team || null };
       socket.room = room;
@@ -307,7 +309,7 @@ sockets.on("connection", (socket, request) => {
     const player = room.players.findIndex((entry) => entry?.socket === socket) + 1;
     if (message.type === "team") {
       if (room.game && !room.game.gameOver) return send(socket, { type: "error", message: "Teams cannot be changed during a match." });
-      if (!MythosData.validTeam(message.team)) return send(socket, { type: "error", message: "Your saved team is invalid. Edit and save it again." });
+      if (message.team !== null && !MythosData.validTeam(message.team)) return send(socket, { type: "error", message: "Your saved team is invalid. Edit and save it again." });
       room.players[player - 1].team = message.team;
       return broadcast(room, roomInfo(room));
     }

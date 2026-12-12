@@ -3,17 +3,20 @@
   const playerSelect = document.querySelector("#team-player");
   const form = document.querySelector("#team-form");
   const slots = document.querySelector("#team-slots");
+  const countLabel = document.querySelector("#team-count");
+  const addButton = document.querySelector("#add-mythos");
   const status = document.querySelector("#team-status");
   const mode = document.querySelector("#local-mode");
   let editingPlayer = 1;
   let drafts = {};
   const dirty = { 1: false, 2: false };
 
-  function defaultTeam() {
-    return MythosData.catalog.slice(0, 6).map((mythos) => ({
+  function defaultMember() {
+    const mythos = MythosData.catalog[0];
+    return {
       mythosId: mythos.id, dice: [...mythos.baseStats.dice], defenseDice: mythos.baseStats.defenseDice,
       health: mythos.baseStats.health, move: mythos.baseStats.move, ability: "",
-    }));
+    };
   }
 
   function field(name) {
@@ -21,7 +24,7 @@
   }
 
   function readDraft() {
-    return Array.from({ length: 6 }, (_, index) => {
+    return Array.from({ length: slots.children.length }, (_, index) => {
       const prefix = `member-${index}`;
       const count = Number(field(`${prefix}-count`).value);
       return {
@@ -35,13 +38,15 @@
     });
   }
 
-  function renderTeam(team) {
+  function renderTeam(team, openIndex = 0) {
     slots.replaceChildren();
+    countLabel.textContent = `${team.length} / ${MythosData.teamSize} Mythos${team.length ? "" : " — add a Mythos to get started."}`;
+    addButton.disabled = team.length >= MythosData.teamSize;
     team.forEach((member, index) => {
       const prefix = `member-${index}`;
       const card = document.createElement("details");
       card.className = "team-card";
-      card.open = index === 0;
+      card.open = index === openIndex;
       card.innerHTML = `<summary></summary><div class="team-card-body">
         <img class="team-portrait" alt="">
         <label>Mythos<select name="${prefix}-mythos"></select></label>
@@ -53,21 +58,22 @@
         </div>
         <fieldset class="team-dice"><legend>Attack die types</legend></fieldset>
         <label>Ability name (no effect yet)<input name="${prefix}-ability" maxlength="80" autocomplete="off"></label>
+        <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
       const mythosSelect = field(`${prefix}-mythos`);
       MythosData.catalog.forEach((mythos) => mythosSelect.add(new Option(mythos.name, mythos.id)));
       mythosSelect.value = member.mythosId;
       for (const [suffix, min, max, value] of [
-        ["count", 3, 6, member.dice.length], ["defense", 2, 5, member.defenseDice],
-        ["health", 2, 3, member.health], ["move", 2, 3, member.move],
+        ["count", ...MythosData.limits.attack, member.dice.length], ["defense", ...MythosData.limits.defense, member.defenseDice],
+        ["health", ...MythosData.limits.health, member.health], ["move", ...MythosData.limits.move, member.move],
       ]) {
         const select = field(`${prefix}-${suffix}`);
         for (let number = min; number <= max; number += 1) select.add(new Option(number, number));
         select.value = String(value);
       }
       const diceFields = card.querySelector(".team-dice");
-      for (let die = 0; die < 6; die += 1) {
+      for (let die = 0; die < MythosData.limits.attack[1]; die += 1) {
         const label = document.createElement("label");
         label.textContent = `Die ${die + 1}`;
         const select = document.createElement("select");
@@ -86,6 +92,7 @@
         const mythos = MythosData.catalog.find((item) => item.id === mythosSelect.value);
         card.querySelector("summary").textContent = `${index + 1}. ${mythos.name}`;
         card.querySelector("img").src = mythos.image;
+        card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
       }
       field(`${prefix}-count`).addEventListener("change", updateCount);
       mythosSelect.addEventListener("change", () => {
@@ -95,9 +102,17 @@
         field(`${prefix}-defense`).value = String(base.defenseDice);
         field(`${prefix}-health`).value = String(base.health);
         field(`${prefix}-move`).value = String(base.move);
-        for (let die = 0; die < 6; die += 1) field(`${prefix}-die-${die}`).value = base.dice[die] || "melee";
+        for (let die = 0; die < MythosData.limits.attack[1]; die += 1) field(`${prefix}-die-${die}`).value = base.dice[die] || "melee";
         updateCount();
         updateMythos();
+      });
+      card.querySelector(".team-remove").addEventListener("click", () => {
+        const draft = readDraft();
+        draft.splice(index, 1);
+        drafts[editingPlayer] = draft;
+        markDirty();
+        renderTeam(draft, Math.min(index, draft.length - 1));
+        addButton.focus();
       });
       updateCount();
       updateMythos();
@@ -105,7 +120,7 @@
   }
 
   document.querySelector("#open-teams").addEventListener("click", () => {
-    if (!drafts[1]) drafts = { 1: window.onlineSession.getTeam(1) || defaultTeam(), 2: window.onlineSession.getTeam(2) || defaultTeam() };
+    if (!drafts[1]) drafts = { 1: window.onlineSession.getDraft(1) || [], 2: window.onlineSession.getDraft(2) || [] };
     editingPlayer = 1;
     playerSelect.value = "1";
     mode.value = localTeams ? "custom" : "random";
@@ -124,22 +139,32 @@
     editingPlayer = Number(playerSelect.value);
     renderTeam(drafts[editingPlayer]);
   });
-  form.addEventListener("input", () => {
+  function markDirty() {
     dirty[editingPlayer] = true;
     status.textContent = `Player ${editingPlayer} has unsaved changes.`;
+  }
+  form.addEventListener("input", markDirty);
+  addButton.addEventListener("click", () => {
+    const draft = readDraft();
+    if (draft.length >= MythosData.teamSize) return;
+    draft.push(defaultMember());
+    drafts[editingPlayer] = draft;
+    markDirty();
+    renderTeam(draft, draft.length - 1);
+    slots.lastElementChild.querySelector("summary").focus();
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const team = readDraft();
-    if (!MythosData.validTeam(team)) {
-      status.textContent = "Check that all six Mythos have valid stats and attack dice.";
+    if (!MythosData.validDraft(team)) {
+      status.textContent = "Check that each Mythos has valid stats and attack dice.";
       return;
     }
     if (window.onlineSession.saveTeam(editingPlayer, team)) {
       drafts[editingPlayer] = team;
       dirty[editingPlayer] = false;
-      if (localTeams) localTeams[editingPlayer - 1] = team;
-      status.textContent = `Player ${editingPlayer} team saved. Changes apply to the next match.`;
+      if (localTeams && MythosData.validTeam(team)) localTeams[editingPlayer - 1] = team;
+      status.textContent = MythosData.validTeam(team) ? `Player ${editingPlayer} team saved. Changes apply to the next match.` : `Player ${editingPlayer} draft saved. Add ${MythosData.teamSize - team.length} Mythos before playing.`;
     } else {
       status.textContent = "Could not save this team.";
     }
@@ -151,7 +176,7 @@
     }
     const teams = [window.onlineSession.getTeam(1), window.onlineSession.getTeam(2)];
     if (mode.value === "custom" && teams.some((team) => !team)) {
-      status.textContent = "Save a valid team for both local players first.";
+      status.textContent = "Build and save a complete six-Mythos team for both local players first.";
       return;
     }
     if (mode.value === "custom" && (dirty[1] || dirty[2])) {

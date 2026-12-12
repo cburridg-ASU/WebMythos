@@ -142,16 +142,20 @@ const onlineSession = {
   mode: "random",
   teamReady: [false, false],
   pendingTeamSync: false,
-  getTeam(player) {
+  getDraft(player) {
     const team = profile.teams?.[player];
+    return MythosData.validDraft(team) ? team : null;
+  },
+  getTeam(player) {
+    const team = this.getDraft(player);
     return MythosData.validTeam(team) ? team : null;
   },
   teamInvalid(player) {
     const team = profile.teams?.[player];
-    return team != null && !MythosData.validTeam(team);
+    return team != null && !MythosData.validDraft(team);
   },
   saveTeam(player, team) {
-    if (!MythosData.validTeam(team)) return false;
+    if (!MythosData.validDraft(team)) return false;
     const updated = { ...profile, teams: { ...profile.teams, [player]: team } };
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
@@ -184,7 +188,7 @@ window.onlineSession = onlineSession;
 
 function syncSavedTeam(allowed) {
   const team = onlineSession.getTeam(1);
-  if (!allowed || !onlineSession.pendingTeamSync || !team || connection?.readyState !== WebSocket.OPEN) return;
+  if (!allowed || !onlineSession.pendingTeamSync || connection?.readyState !== WebSocket.OPEN) return;
   connection.send(JSON.stringify({ type: "team", team }));
   onlineSession.pendingTeamSync = false;
 }
@@ -223,7 +227,7 @@ function updateRoom(message) {
   startRoom.hidden = onlineSession.player !== 1;
   startRoom.disabled = !message.connected.every(Boolean) || (message.mode === "custom" && !message.teamReady.every(Boolean)) || (message.playing && !state.gameOver);
   startRoom.textContent = message.playing && state.gameOver ? "Rematch" : "Start match";
-  lobbyStatus.textContent = message.players.some((player, index) => player && !message.connected[index]) ? "A player disconnected. Waiting for them to reconnect." : message.playing ? "Match in progress" : message.players[1] ? "Both players are ready" : "Waiting for another player";
+  lobbyStatus.textContent = message.players.some((player, index) => player && !message.connected[index]) ? "A player disconnected. Waiting for them to reconnect." : message.playing ? "Match in progress" : message.mode === "custom" && message.players.some((player, index) => player && !message.teamReady[index]) ? "Both players need a complete saved team." : message.players[1] ? "Both players are ready" : "Waiting for another player";
   if (wasPlaying && !message.playing) {
     onlineSession.hasSnapshot = false;
     onlineSession.pending = false;
@@ -320,7 +324,13 @@ function resetConnection(message) {
   lobbyRoom.hidden = true;
   lobbyStatus.textContent = message || "Not connected";
   localSlots();
-  if (wasInRoom) startMap(state.map.seed);
+  if (wasInRoom) {
+    if (localTeams && (!onlineSession.getTeam(1) || !onlineSession.getTeam(2))) {
+      localTeams = null;
+      showToast("Saved local teams are incomplete. Switched to random local play.");
+    }
+    startMap(state.map.seed);
+  }
 }
 
 function scheduleReconnect(immediate = false) {
@@ -347,6 +357,11 @@ function connectToRoom(type, code = "") {
     if (lobbyPanel.open) lobbyPanel.close();
     returnToLobby = true;
     openProfile();
+    return;
+  }
+  if (type === "create" && document.querySelector("#room-mode").value === "custom" && !onlineSession.getTeam(1)) {
+    lobbyStatus.textContent = "Build and save a complete six-Mythos team before creating a saved-team room.";
+    showToast(lobbyStatus.textContent);
     return;
   }
   if (location.protocol !== "http:" && location.protocol !== "https:") {
@@ -419,6 +434,7 @@ function connectToRoom(type, code = "") {
 
 document.querySelector("#open-lobby").addEventListener("click", () => { if (!lobbyPanel.open) lobbyPanel.showModal(); });
 document.querySelector("#lobby-team").addEventListener("click", () => { lobbyPanel.close(); document.querySelector("#open-teams").click(); });
+document.querySelector("#lobby-build-team").addEventListener("click", () => { lobbyPanel.close(); document.querySelector("#open-teams").click(); });
 document.querySelector("#close-lobby").addEventListener("click", () => lobbyPanel.close());
 document.querySelector("#create-room").addEventListener("click", () => connectToRoom("create"));
 document.querySelector("#join-form").addEventListener("submit", (event) => {

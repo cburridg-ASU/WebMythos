@@ -175,7 +175,9 @@
           <label for="team-player">Editing</label>
           <select id="team-player"><option value="1">Player 1 / Your online team</option><option value="2">Player 2 (local)</option></select>
           <form id="team-form">
+            <p id="team-count" aria-live="polite"></p>
             <div id="team-slots"></div>
+            <button class="room-leave" id="add-mythos" type="button">Add Mythos</button>
             <button class="squad-button" type="submit">Save team</button>
           </form>
           <div class="team-start">
@@ -200,6 +202,7 @@
             <label for="room-mode">New room mode</label>
             <select id="room-mode"><option value="random">Random teams</option><option value="custom">Saved teams</option></select>
             <button class="squad-button lobby-create" id="create-room" type="button">Create room</button>
+            <button class="room-leave" id="lobby-build-team" type="button">Build my team</button>
             <form class="join-form" id="join-form"><label for="room-code-input">Room code</label><div class="join-row"><input id="room-code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required><button class="squad-button" type="submit">Join</button></div></form>
           </div>
           <div id="lobby-room" hidden>

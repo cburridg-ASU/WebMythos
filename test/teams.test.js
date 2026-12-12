@@ -18,10 +18,17 @@ test("validates complete teams, duplicates, types, limits and ability text", () 
   const team = Array.from({ length: 6 }, () => member(data.catalog[0].id));
   assert.equal(data.validTeam(team), true);
   assert.equal(data.validTeam(team.slice(1)), false);
+  assert.equal(data.validDraft([]), true);
+  assert.equal(data.validDraft(team.slice(1)), true);
+  assert.equal(data.validTeam([]), false);
+  assert.equal(data.validDraft([...team, team[0]]), false);
+  const min = { ...team[0], dice: Array(2).fill("melee"), defenseDice: 2, health: 2, move: 1 };
+  const max = { ...team[0], dice: Array(8).fill("magic"), defenseDice: 8, health: 5, move: 3 };
+  assert.equal(data.validTeam([min, max, ...team.slice(2)]), true);
   for (const change of [
     { mythosId: "not-in-catalog" }, { dice: ["defense", "melee", "melee"] },
-    { dice: ["melee", "melee"] }, { dice: Array(7).fill("magic") },
-    { defenseDice: 6 }, { health: 4 }, { move: 1 }, { ability: "x".repeat(81) },
+    { dice: ["melee"] }, { dice: Array(9).fill("magic") },
+    { defenseDice: 1 }, { defenseDice: 9 }, { health: 1 }, { health: 6 }, { move: 0 }, { move: 4 }, { ability: "x".repeat(81) },
   ]) {
     assert.equal(data.validTeam([{ ...team[0], ...change }, ...team.slice(1)]), false);
   }
