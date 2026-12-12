@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 const MythosCombat = require("./combat");
+const CHARACTER_FILES = require("./characters");
 
 const SIZE = 7;
 const BENCH_SIZE = 6;
@@ -18,7 +19,7 @@ const mythosRoster = fs.readdirSync(path.join(ART_ROOT, "Mythos"))
 
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "game.js", "styles.css", "online.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "game.js", "styles.css", "characters.js", "online.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
@@ -61,7 +62,7 @@ function roomInfo(room) {
 }
 
 function validProfile(profile) {
-  return profile && typeof profile.name === "string" && profile.name.trim().length > 0 && profile.name.trim().length <= 24 && Number.isInteger(profile.avatar) && profile.avatar >= 0 && profile.avatar < 7;
+  return profile && typeof profile.name === "string" && profile.name.trim().length > 0 && profile.name.trim().length <= 24 && Number.isInteger(profile.avatar) && profile.avatar >= 0 && profile.avatar < CHARACTER_FILES.length;
 }
 
 function roomCode() {
@@ -170,7 +171,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   game.board[destination.y][destination.x] = unit.id;
   game.lastMove = { x: destination.x, y: destination.y };
   if (target) {
-    const combat = MythosCombat.resolve(unit.dice, target.dice, range, random);
+    const combat = MythosCombat.resolve(unit, target, range, random);
     const damage = MythosCombat.applyDamage(unit, target, combat);
     for (const defeated of [unit, target]) {
       if (defeated.health > 0) continue;

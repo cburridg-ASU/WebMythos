@@ -13,7 +13,7 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 - Both players must use the same hosted server. The server validates turns and resolves duels. If a player disconnects, the match pauses and their browser automatically attempts to reconnect using a private local seat token. A seat is reserved for 15 minutes; intentionally leaving or letting that reservation expire ends the match. Rooms are held in memory and do not survive server restarts.
 - Profiles and saved map seeds are stored separately for each browser and site address. A profile saved while opening the file locally does not automatically transfer to the hosted site.
 - Artwork is maintained in `.github/workflows/Assets/2D`: use `Characters` for portraits, `Mythos` for units, `Board` for tiles, `Background` for biome scenes, and `Web` for the cardback and site logo. Opening the HTML directly and running the server both use these originals. GitHub Pages copies them into the public asset folders during deployment. Refresh the browser after editing an image, and deploy changes to update the hosted site.
-- Keep existing image filenames when replacing artwork. Adding or removing selectable portraits or Mythos also requires updating the corresponding lists in the game code.
+- Keep existing image filenames when replacing artwork. Update `characters.js` when adding or removing selectable portraits; adding or removing Mythos requires updating the corresponding list in the game code.
 
 ## Rules in this prototype
 
@@ -21,10 +21,10 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
 - After moving, if an opponent is adjacent or within ranged-die range, the moved Mythos may attack or end the turn. It cannot move again during that decision.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
-- Each Mythos starts with 2 to 5 HP, 2 to 6 random dice, and movement of 2 or 3. Both sides roll all assigned dice; the defender rolls one extra defense die. Melee and magic dice only work adjacent, while ranged dice work at one or two hexes.
-- Each die has six faces: melee has four melee hits, one block, and one miss; ranged has three ranged hits, one block, and two misses; magic has three magic hits and three misses; defense has three blocks and three misses.
-- Opposing results cancel one-for-one in this order: magic against block, magic against ranged, ranged against melee, melee against magic, block against melee, then block against ranged. Misses and out-of-range dice are discarded. Each remaining attack deals one damage to the other side simultaneously.
-- A Mythos is removed when its HP reaches zero. If both sides lose their final Mythos in the same combat, the match is a draw.
+- Each Mythos starts with 2 or 3 HP, 3 to 8 attack dice, 2 to 7 defense dice, and movement of 2 or 3. Attack dice share one randomly chosen type, with a 5% chance that a random minority use a different type. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.
+- Melee faces are two misses, three 1-damage hits and one 2-damage hit. Ranged faces are two misses, two half hits, one 1-damage hit and one 2-damage hit. Magic faces are three misses and three 1-damage hits. Defense faces are three misses and three blocks.
+- Each block cancels one opposing melee or ranged hit die, highest potential damage first; magic ignores blocks. After blocks, each pair of ranged half hits deals 1 damage, with an unpaired half dealing none. Ranged damage doubles against a Mythos with any melee attack dice, and melee damage doubles against one with any magic attack dice; the ranged half hits are paired before doubling. Magic has no extra damage against ranged.
+- A Mythos is removed when its HP reaches zero.
 - Reach the opposing gate or remove all opposing legends to win.
 - Use the circular-arrow button to restart the match.
 

@@ -1,6 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGame, performAction } = require("../server");
+const { createGame: createServerGame, performAction } = require("../server");
+
+function createGame(seed) {
+  const game = createServerGame(seed);
+  for (const unit of game.units) unit.defenseDice = 0;
+  return game;
+}
 
 function rolls(indices) {
   let index = 0;
@@ -22,7 +28,7 @@ test("server attacks from an adjacent hex and prevents passing through opponents
   const attacker = game.units[0];
   const defender = game.units[6];
   attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.move = 2; attacker.dice = ["melee"];
-  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["defense"]; defender.health = 1;
+  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = []; defender.health = 1;
   game.board[3][3] = attacker.id;
   game.board[3][4] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 5, y: 3 }), false);
@@ -31,7 +37,25 @@ test("server attacks from an adjacent hex and prevents passing through opponents
   assert.equal(game.board[3][3], attacker.id);
   assert.equal(game.board[3][4], null);
   assert.equal(game.lastDuel.damageToDefender, 1);
-  assert.equal(game.lastDuel.defenderRolls.length, 2);
+  assert.equal(game.lastDuel.defenderRolls.length, 0);
+});
+
+test("server rolls only attack dice for the attacker and defense dice for the defender", () => {
+  const game = createGame("v2-1234abcd");
+  const attacker = game.units[0];
+  const defender = game.units[6];
+  attacker.x = 3; attacker.y = 3; attacker.location = "3,3"; attacker.dice = ["melee"]; attacker.defenseDice = 1; attacker.health = 5;
+  defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["magic"]; defender.defenseDice = 1; defender.health = 5;
+  game.board[3][3] = attacker.id;
+  game.board[3][4] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([0, 0, 0, 0])), true);
+  assert.equal(attacker.health, 5);
+  assert.equal(defender.health, 5);
+  assert.deepEqual(game.lastDuel.attackerRolls.map((roll) => roll.type), ["melee"]);
+  assert.deepEqual(game.lastDuel.defenderRolls.map((roll) => roll.type), ["defense"]);
+  assert.equal(game.lastDuel.defenderRolls[0].reason, "blocked attack");
+  assert.equal(game.lastDuel.attackerRolls[0].reason, "block");
+  assert.equal(game.lastDuel.damageToAttacker, 0);
 });
 
 test("misses keep both units alive and reaching the opposing goal ends the game", () => {
@@ -57,8 +81,8 @@ test("misses keep both units alive and reaching the opposing goal ends the game"
   assert.equal(goalGame.gameOver, true);
 });
 
-test("approaching attacker stays adjacent after simultaneous damage", () => {
-  for (const [indices, attackerAlive, defenderAlive] of [[[0, 5, 5], true, false], [[5, 0, 5], false, true], [[5, 5, 5], true, true]]) {
+test("approaching attacker stays adjacent after the attack", () => {
+  for (const [indices, defenderAlive] of [[[0], false], [[5], true]]) {
     const game = createGame("v2-1234abcd");
     const attacker = game.units[0];
     const defender = game.units[6];
@@ -67,9 +91,9 @@ test("approaching attacker stays adjacent after simultaneous damage", () => {
     game.board[3][1] = attacker.id;
     game.board[3][3] = defender.id;
     assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3 }, rolls(indices)), true);
-    assert.equal(attacker.alive, attackerAlive);
+    assert.equal(attacker.alive, true);
     assert.equal(defender.alive, defenderAlive);
-    assert.equal(game.board[3][2], attackerAlive ? attacker.id : null);
+    assert.equal(game.board[3][2], attacker.id);
     assert.equal(game.board[3][3], defenderAlive ? defender.id : null);
     assert.equal(game.board[3][1], null);
   }
@@ -80,7 +104,7 @@ test("defeating a defender on the goal does not move the attacker onto it", () =
   const attacker = game.units[0];
   const defender = game.units[6];
   attacker.x = 5; attacker.y = 3; attacker.location = "5,3"; attacker.dice = ["melee"];
-  defender.x = 6; defender.y = 3; defender.location = "6,3"; defender.dice = ["defense"]; defender.health = 1;
+  defender.x = 6; defender.y = 3; defender.location = "6,3"; defender.dice = []; defender.health = 1;
   game.board[3][5] = attacker.id;
   game.board[3][6] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 6, y: 3 }, rolls([0, 5, 5])), true);
@@ -103,12 +127,12 @@ test("ranged combat from two hexes keeps position and disables close-range hits"
   attacker.dice = ["ranged", "melee", "magic"];
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3, attackMode: "ranged" }, rolls([0, 0, 0, 0, 5])), true);
   assert.equal(attacker.location, "1,3");
-  assert.equal(defender.health, 4);
+  assert.equal(defender.health, 3);
   assert.equal(game.lastDuel.damageToAttacker, 0);
   assert.equal(game.lastDuel.range, 2);
 });
 
-test("simultaneous defeat of both final Mythos is a draw", () => {
+test("defeating the final defender wins without a counterattack", () => {
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
@@ -119,8 +143,8 @@ test("simultaneous defeat of both final Mythos is a draw", () => {
   game.board[3][4] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([0, 0, 5])), true);
   assert.equal(game.gameOver, true);
-  assert.match(game.message, /draw/i);
-  assert.equal(attacker.alive, false);
+  assert.match(game.message, /Player 1 wins/);
+  assert.equal(attacker.alive, true);
   assert.equal(defender.alive, false);
 });
 
@@ -141,7 +165,7 @@ test("moving next to an enemy allows one attack or ending the turn", () => {
   assert.equal(attacker.location, "2,3");
   assert.equal(game.pendingAttackUnitId, null);
   assert.equal(game.currentPlayer, 2);
-  assert.equal(attacker.health, 4);
+  assert.equal(attacker.health, 5);
   assert.equal(defender.health, 4);
 });
 
@@ -151,7 +175,7 @@ test("post-move ranged attacks use the final position and may be skipped", () =>
     const attacker = game.units[0];
     const defender = game.units[6];
     attacker.x = 0; attacker.y = 3; attacker.location = "0,3"; attacker.move = 2; attacker.dice = ["ranged"]; attacker.health = 5;
-    defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = ["defense"]; defender.health = 5;
+    defender.x = 4; defender.y = 3; defender.location = "4,3"; defender.dice = []; defender.health = 5;
     game.board[3][0] = attacker.id;
     game.board[3][4] = defender.id;
     assert.equal(performAction(game, 1, { unitId: attacker.id, x: 2, y: 3 }), true);

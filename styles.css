@@ -115,7 +115,7 @@ h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 42px;
 .legend-stats { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 11px; padding-top: 10px; border-top: 1px solid #e8e5dc; color: #626c63; font-size: 9px; }
 .stat { display: flex; align-items: center; gap: 4px; }
 .stat b { color: var(--ink); font-size: 11px; font-weight: 500; }
-.mini-die { display: flex; gap: 2px; margin-top: 10px; }
+.mini-die { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 10px; }
 .mini-face { display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid #d8d5ca; background: #f8f6ee; color: #526357; font: 9px "DM Mono", monospace; }
 .mini-face.is-miss { color: #b5ada0; }
 
@@ -260,7 +260,7 @@ h1 { overflow-wrap: anywhere; }
 .round-label strong { color: #57452b; font: 700 21px "Cinzel", serif; }
 .board-frame { position: relative; padding: 14px 14px 8px; border: 3px solid #8e653b; background: #6c5034; box-shadow: inset 0 0 0 2px #c3975c, 0 8px 18px #102e2d66; }
 .combat-overlay { position: fixed; inset: auto; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: #102b2bea; color: #fff0c8; }
-.combat-overlay[open] { display: grid; place-items: center; }
+.combat-overlay[open] { display: grid; place-items: center; overflow: auto; }
 .combat-overlay::backdrop { background: #102b2b66; }
 .combat-content { width: min(100%, 470px); text-align: center; }
 .combat-content h2 { margin: 0 0 10px; color: #f5d477; font: 800 20px "Cinzel", serif; }
@@ -270,6 +270,7 @@ h1 { overflow-wrap: anywhere; }
 .combat-contender img { width: 90px; height: 90px; max-width: 100%; object-fit: contain; }
 .combat-contender strong { min-height: 34px; overflow-wrap: anywhere; font: 700 13px "Cinzel", serif; }
 .combat-dice { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.combat-roll-label { flex-basis: 100%; font: 800 11px "Alegreya Sans", sans-serif; }
 .combat-die { position: relative; display: grid; width: 42px; height: 42px; place-items: center; border: 2px solid #ffc5a4; border-radius: 5px; background: #a52e32; color: white; font: 800 11px "Alegreya Sans", sans-serif; box-shadow: 0 3px 0 #581c24; }
 .combat-player-two .combat-die { border-color: #b4e3ff; background: #24629f; box-shadow: 0 4px 0 #183a62; }
 .combat-die.is-canceled { opacity: .48; text-decoration: line-through; text-decoration-thickness: 2px; }

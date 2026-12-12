@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const WebSocket = require("ws");
 const { server } = require("../server");
+const CHARACTER_FILES = require("../characters");
 
 function client(port) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -55,18 +56,26 @@ test("two clients share a room and only the active player can move", async () =>
       assert.equal(response.headers.get("cache-control"), "no-cache");
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "Assets", "2D", folder, filename)));
     }
+    const charactersScript = await fetch(`http://127.0.0.1:${server.address().port}/characters.js`);
+    assert.equal(charactersScript.status, 200);
+    assert.equal(await charactersScript.text(), fs.readFileSync(path.join(__dirname, "..", "characters.js"), "utf8"));
     host = client(server.address().port);
     guest = client(server.address().port);
     await Promise.all([once(host.socket, "open"), once(guest.socket, "open")]);
-    host.send({ type: "create", profile: { name: "Host", avatar: 0 } });
+    host.send({ type: "create", profile: { name: "Host", avatar: CHARACTER_FILES.length } });
+    assert.match((await host.next("error")).message, /valid profile/i);
+    host.send({ type: "create", profile: { name: "Host", avatar: CHARACTER_FILES.length - 1 } });
     const hostSeat = await host.next("joined");
     assert.equal(hostSeat.player, 1);
     const room = await host.next("room");
+    assert.equal(room.players[0].avatar, CHARACTER_FILES.length - 1);
     assert.equal(JSON.stringify(room).includes(hostSeat.token), false);
-    guest.send({ type: "join", code: room.code, profile: { name: "Guest", avatar: 1 } });
+    guest.send({ type: "join", code: room.code, profile: { name: "Guest", avatar: 7 } });
     const guestSeat = await guest.next("joined");
     assert.equal(guestSeat.player, 2);
-    assert.equal((await host.next("room")).players[1].name, "Guest");
+    const joinedRoom = await host.next("room");
+    assert.equal(joinedRoom.players[1].name, "Guest");
+    assert.equal(joinedRoom.players[1].avatar, 7);
     await guest.next("room");
     guest.send({ type: "start", seed: "v2-1234abcd" });
     assert.match((await guest.next("error")).message, /host/i);
@@ -170,7 +179,9 @@ test("two clients share a room and only the active player can move", async () =>
     assert.equal(duel.lastDuel.attackerPlayer, 1);
     assert.equal(duel.lastDuel.defenderPlayer, 2);
     assert.equal(duel.lastDuel.attackerRolls.length, rematchAttacker.dice.length);
-    assert.equal(duel.lastDuel.defenderRolls.length, rematchDefender.dice.length + 1);
+    assert.equal(duel.lastDuel.defenderRolls.length, rematchDefender.defenseDice);
+    assert.ok(duel.lastDuel.defenderRolls.every((roll) => roll.type === "defense"));
+    assert.equal(duel.lastDuel.damageToAttacker, 0);
     assert.equal(attackingUnit.health, Math.max(0, rematchAttacker.health - duel.lastDuel.damageToAttacker));
     assert.equal(defendingUnit.health, Math.max(0, rematchDefender.health - duel.lastDuel.damageToDefender));
     assert.equal(duel.board[1][3], attackingUnit.alive ? attackingUnit.id : null);

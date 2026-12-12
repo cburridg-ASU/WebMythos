@@ -404,7 +404,7 @@ function render() {
     elements.inspectorName.textContent = inspected.name;
     elements.inspectorHp.textContent = `HP ${inspected.health}/${inspected.maxHealth}`;
     elements.inspectorMove.textContent = `MOVE ${inspected.move}`;
-    elements.inspectorFaces.textContent = `DICE ${inspected.dice.map((die) => die[0].toUpperCase() + die.slice(1)).join(", ")}`;
+    elements.inspectorFaces.textContent = `ATTACK ${inspected.dice.map((die) => die[0].toUpperCase() + die.slice(1)).join(", ")} · DEFENSE ${inspected.defenseDice}`;
     elements.moveInspected.hidden = inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
@@ -514,14 +514,14 @@ function renderLegend(unit) {
   const portraitClass = unit.player === 2 ? "legend-portrait player-two" : "legend-portrait";
   elements.legendCard.innerHTML = `<div class="${portraitClass}"><img src="${unit.image}" alt=""></div><div class="legend-info"><p class="legend-name">${unit.name}</p><p class="legend-description">${unit.location ? "On board" : "In bench"}</p></div>`;
   elements.legendStats.hidden = false;
-  elements.legendStats.innerHTML = `<span class="stat">HP <b>${unit.health}/${unit.maxHealth}</b></span><span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">DICE <b>${unit.dice.length}</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
+  elements.legendStats.innerHTML = `<span class="stat">HP <b>${unit.health}/${unit.maxHealth}</b></span><span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">ATK <b>${unit.dice.length}</b></span><span class="stat">DEF <b>${unit.defenseDice}</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
 
   const dice = unit.dice.map((type) => `<span class="mini-face" title="${type}">${dieLabel(type)}</span>`).join("");
   elements.legendStats.insertAdjacentHTML("afterend", `<div class="mini-die" aria-label="${unit.name}'s dice">${dice}</div>`);
 }
 
 function dieLabel(type) {
-  return { melee: "MEL", ranged: "RNG", magic: "MAG", defense: "DEF", miss: "×" }[type];
+  return { melee: "MEL", ranged: "RNG", magic: "MAG", defense: "DEF", block: "BLK", half: "½", "1": "1", "2": "2", miss: "×" }[type];
 }
 
 let pendingAttack = null;
@@ -663,7 +663,7 @@ function resolveDuel(attacker, defender, approach, range = 1) {
   state.board[approach.y][approach.x] = attacker.id;
   state.lastMove = { x: approach.x, y: approach.y };
 
-  const combat = MythosCombat.resolve(attacker.dice, defender.dice, range);
+  const combat = MythosCombat.resolve(attacker, defender, range);
   const damage = MythosCombat.applyDamage(attacker, defender, combat);
   for (const defeated of [attacker, defender]) {
     if (defeated.health > 0) continue;
@@ -771,8 +771,8 @@ function positionCombatOverlay() {
 }
 
 function showCombatOverlay(duel) {
-  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth, damage: duel.damageToAttacker };
-  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, rolls: duel.defenderRolls, health: duel.defenderHealth, maxHealth: duel.defenderMaxHealth, damage: duel.damageToDefender };
+  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth, damage: duel.damageToAttacker };
+  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, role: "Defense", rolls: duel.defenderRolls, health: duel.defenderHealth, maxHealth: duel.defenderMaxHealth, damage: duel.damageToDefender };
   for (const contender of [attacker, defender]) {
     const side = contender.player === 1 ? "one" : "two";
     document.querySelector(`#combat-${side}-name`).textContent = contender.name;
@@ -780,11 +780,15 @@ function showCombatOverlay(duel) {
     document.querySelector(`#combat-${side}-hp`).textContent = `HP ${contender.health}/${contender.maxHealth} · -${contender.damage}`;
     const dice = document.querySelector(`#combat-${side}-dice`);
     dice.replaceChildren();
+    const label = document.createElement("span");
+    label.className = "combat-roll-label";
+    label.textContent = `${contender.role} dice`;
+    dice.append(label);
     for (const roll of contender.rolls) {
       const die = document.createElement("span");
-      die.className = `combat-die is-roll ${roll.canceled ? "is-canceled" : ""} ${roll.bonus ? "is-bonus" : ""}`;
-      die.textContent = dieLabel(roll.face);
-      die.title = `${roll.type}${roll.bonus ? " bonus" : ""}: ${roll.face}${roll.canceled ? ` (${roll.reason === "range" ? "out of range" : roll.reason === "miss" ? "miss" : `canceled by ${roll.reason}`})` : ""}`;
+      die.className = `combat-die is-roll ${roll.canceled ? "is-canceled" : ""}`;
+      die.textContent = `${dieLabel(roll.type)} ${dieLabel(roll.face)}`;
+      die.title = `${roll.type}: ${roll.face}${roll.canceled ? ` (${roll.reason === "range" ? "out of range" : roll.reason === "miss" ? "miss" : `canceled by ${roll.reason}`})` : roll.reason ? ` (${roll.reason})` : ""}`;
       die.setAttribute("aria-label", die.title);
       dice.append(die);
     }
