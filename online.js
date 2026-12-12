@@ -47,9 +47,9 @@ function avatarPath(index) {
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
-    if (saved && typeof saved.name === "string" && saved.name.trim().length <= 24 && Number.isInteger(saved.avatar) && saved.avatar >= 0 && saved.avatar < CHARACTER_FILES.length) return { name: saved.name.trim(), avatar: saved.avatar };
+    if (saved && typeof saved.name === "string" && saved.name.trim().length <= 24 && Number.isInteger(saved.avatar) && saved.avatar >= 0 && saved.avatar < CHARACTER_FILES.length) return { name: saved.name.trim(), avatar: saved.avatar, teams: saved.teams || {} };
   } catch {}
-  return { name: "", avatar: 0 };
+  return { name: "", avatar: 0, teams: {} };
 }
 
 function renderAvatars() {
@@ -108,7 +108,7 @@ document.querySelector("#profile-form").addEventListener("submit", (event) => {
     profileName.reportValidity();
     return;
   }
-  const updated = { name, avatar: selectedAvatar };
+  const updated = { ...profile, name, avatar: selectedAvatar };
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
   } catch {
@@ -139,6 +139,33 @@ const onlineSession = {
   lastSnapshot: "",
   reconnecting: false,
   connected: [false, false],
+  mode: "random",
+  teamReady: [false, false],
+  pendingTeamSync: false,
+  getTeam(player) {
+    const team = profile.teams?.[player];
+    return MythosData.validTeam(team) ? team : null;
+  },
+  teamInvalid(player) {
+    const team = profile.teams?.[player];
+    return team != null && !MythosData.validTeam(team);
+  },
+  saveTeam(player, team) {
+    if (!MythosData.validTeam(team)) return false;
+    const updated = { ...profile, teams: { ...profile.teams, [player]: team } };
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+    } catch {
+      showToast("Could not save your team in this browser.");
+      return false;
+    }
+    profile = updated;
+    if (player === 1 && this.inRoom) {
+      this.pendingTeamSync = true;
+      syncSavedTeam(!this.playing || state.gameOver);
+    }
+    return true;
+  },
   canControl(player) {
     return this.inRoom && this.playing && this.hasSnapshot && !this.reconnecting && this.connected.every(Boolean) && connection?.readyState === WebSocket.OPEN && !this.pending && this.player === player && state.currentPlayer === player && !state.gameOver;
   },
@@ -155,12 +182,22 @@ const onlineSession = {
 };
 window.onlineSession = onlineSession;
 
+function syncSavedTeam(allowed) {
+  const team = onlineSession.getTeam(1);
+  if (!allowed || !onlineSession.pendingTeamSync || !team || connection?.readyState !== WebSocket.OPEN) return;
+  connection.send(JSON.stringify({ type: "team", team }));
+  onlineSession.pendingTeamSync = false;
+}
+
 function updateRoom(message) {
   const wasPlaying = onlineSession.playing;
   onlineSession.playing = message.playing;
   onlineSession.connected = message.connected;
+  onlineSession.mode = message.mode;
+  onlineSession.teamReady = message.teamReady;
   onlineSession.reconnecting = false;
   document.querySelector("#room-code").textContent = message.code;
+  document.querySelector("#room-mode-status").textContent = message.mode === "custom" ? "Saved teams: both players must save a team." : "Random teams";
   lobbyEntry.hidden = true;
   lobbyRoom.hidden = false;
   roomPlayers.replaceChildren();
@@ -179,12 +216,12 @@ function updateRoom(message) {
       row.append(placeholder);
     }
     const name = document.createElement("strong");
-    name.textContent = player ? `${player.name}${index + 1 === onlineSession.player ? " (you)" : ""}${message.connected[index] ? "" : " (disconnected)"}` : "Waiting for Player Two";
+    name.textContent = player ? `${player.name}${index + 1 === onlineSession.player ? " (you)" : ""}${message.connected[index] ? "" : " (disconnected)"}${message.mode === "custom" ? message.teamReady[index] ? " · team ready" : " · team needed" : ""}` : "Waiting for Player Two";
     row.append(name);
     roomPlayers.append(row);
   });
   startRoom.hidden = onlineSession.player !== 1;
-  startRoom.disabled = !message.connected.every(Boolean) || (message.playing && !state.gameOver);
+  startRoom.disabled = !message.connected.every(Boolean) || (message.mode === "custom" && !message.teamReady.every(Boolean)) || (message.playing && !state.gameOver);
   startRoom.textContent = message.playing && state.gameOver ? "Rematch" : "Start match";
   lobbyStatus.textContent = message.players.some((player, index) => player && !message.connected[index]) ? "A player disconnected. Waiting for them to reconnect." : message.playing ? "Match in progress" : message.players[1] ? "Both players are ready" : "Waiting for another player";
   if (wasPlaying && !message.playing) {
@@ -194,6 +231,7 @@ function updateRoom(message) {
     if (!lobbyPanel.open && !profilePanel.open && !elements.squadPanel.open) lobbyPanel.showModal();
   }
   if (message.playing) restorePendingAttack();
+  syncSavedTeam(!message.playing);
   if (!message.playing) elements.promptText.textContent = "Waiting in the online lobby.";
   else if (!message.connected.every(Boolean)) elements.promptText.textContent = "Opponent disconnected. Waiting for them to reconnect.";
   else if (onlineSession.hasSnapshot && !state.gameOver) elements.promptText.textContent = state.pendingAttackUnitId && state.currentPlayer === onlineSession.player ? "Choose a highlighted opponent to attack, or end your turn." : state.currentPlayer === onlineSession.player ? "Your turn. Choose a Mythos." : "Waiting for your opponent.";
@@ -258,10 +296,11 @@ function applyGame(game) {
   render();
   if (state.selectedId && state.pendingAttackUnitId) renderLegend(getSelected());
   if (game.gameOver && onlineSession.player === 1) {
-    startRoom.disabled = !onlineSession.connected.every(Boolean);
+    startRoom.disabled = !onlineSession.connected.every(Boolean) || (onlineSession.mode === "custom" && !onlineSession.teamReady.every(Boolean));
     startRoom.textContent = "Rematch";
     lobbyStatus.textContent = "Match ended";
   }
+  if (game.gameOver) syncSavedTeam(true);
   if (lobbyPanel.open && !game.gameOver) lobbyPanel.close();
 }
 
@@ -276,6 +315,7 @@ function resetConnection(message) {
   onlineSession.lastSnapshot = "";
   onlineSession.reconnecting = false;
   onlineSession.connected = [false, false];
+  onlineSession.pendingTeamSync = false;
   lobbyEntry.hidden = false;
   lobbyRoom.hidden = true;
   lobbyStatus.textContent = message || "Not connected";
@@ -320,7 +360,7 @@ function connectToRoom(type, code = "") {
   const connectTimer = setTimeout(() => { if (socket.readyState === WebSocket.CONNECTING) socket.close(); }, 10000);
   socket.addEventListener("open", () => {
     clearTimeout(connectTimer);
-    socket.send(JSON.stringify(type === "resume" ? { type, ...resumeTicket } : { type, code, profile }));
+    socket.send(JSON.stringify(type === "resume" ? { type, ...resumeTicket } : { type, code, profile: { name: profile.name, avatar: profile.avatar }, team: onlineSession.getTeam(1), mode: document.querySelector("#room-mode").value }));
   });
   socket.addEventListener("message", (event) => {
     clearTimeout(syncTimer);
@@ -333,6 +373,7 @@ function connectToRoom(type, code = "") {
       onlineSession.reconnecting = false;
       reconnectAttempts = 0;
       saveRoomSession({ code: message.code, token: message.token });
+      if (type === "resume") onlineSession.pendingTeamSync = true;
     } else if (message.type === "room") {
       updateRoom(message);
     } else if (message.type === "game") {
@@ -377,6 +418,7 @@ function connectToRoom(type, code = "") {
 }
 
 document.querySelector("#open-lobby").addEventListener("click", () => { if (!lobbyPanel.open) lobbyPanel.showModal(); });
+document.querySelector("#lobby-team").addEventListener("click", () => { lobbyPanel.close(); document.querySelector("#open-teams").click(); });
 document.querySelector("#close-lobby").addEventListener("click", () => lobbyPanel.close());
 document.querySelector("#create-room").addEventListener("click", () => connectToRoom("create"));
 document.querySelector("#join-form").addEventListener("submit", (event) => {

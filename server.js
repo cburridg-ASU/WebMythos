@@ -1,10 +1,10 @@
 const express = require("express");
 const http = require("node:http");
 const path = require("node:path");
-const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 const MythosCombat = require("./combat");
+const MythosData = require("./mythos-data");
 const CHARACTER_FILES = require("./characters");
 
 const SIZE = 7;
@@ -12,14 +12,9 @@ const BENCH_SIZE = 6;
 const RECONNECT_GRACE_MS = 15 * 60 * 1000;
 const SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
-const mythosRoster = fs.readdirSync(path.join(ART_ROOT, "Mythos"))
-  .map((file) => ({ file, match: file.match(/^\d+(.+)_Idle\.png$/) }))
-  .filter((entry) => entry.match)
-  .map((entry) => ({ name: entry.match[1], image: `assets/monsters/${entry.file}` }));
-
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "game.js", "styles.css", "characters.js", "online.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "mythos-data.js", "game.js", "styles.css", "characters.js", "online.js", "team-builder.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
@@ -58,7 +53,7 @@ function broadcast(room, message) {
 }
 
 function roomInfo(room) {
-  return { type: "room", code: room.code, players: room.players.map((player) => player ? player.profile : null), connected: room.players.map((player) => Boolean(player?.socket)), playing: Boolean(room.game) };
+  return { type: "room", code: room.code, players: room.players.map((player) => player ? player.profile : null), connected: room.players.map((player) => Boolean(player?.socket)), teamReady: room.players.map((player) => Boolean(player && MythosData.validTeam(player.team))), mode: room.mode, playing: Boolean(room.game) };
 }
 
 function validProfile(profile) {
@@ -74,14 +69,14 @@ function roomCode() {
   return code;
 }
 
-function createGame(seed) {
-  const pool = [...mythosRoster];
+function createGame(seed, teams = null) {
+  const pool = [...MythosData.catalog];
   for (let index = pool.length - 1; index > 0; index -= 1) {
     const randomIndex = crypto.randomInt(index + 1);
     [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
   }
-  const units = [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
-    ...mythos,
+  const units = teams ? teams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index))) : [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
+    name: mythos.name, image: mythos.image, mythosId: mythos.id,
     player,
     id: `mythos-${player}-${index}`,
     move: crypto.randomInt(2, 4),
@@ -286,11 +281,13 @@ sockets.on("connection", (socket, request) => {
     }
     if (message.type === "create" || message.type === "join") {
       if (socket.room || !validProfile(message.profile)) return send(socket, { type: "error", message: "Enter a valid profile first." });
+      if (message.team != null && !MythosData.validTeam(message.team)) return send(socket, { type: "error", message: "Your saved team is invalid. Edit and save it again." });
       const profile = { name: message.profile.name.trim(), avatar: message.profile.avatar };
       if (message.type === "create") {
+        if (message.mode != null && !["random", "custom"].includes(message.mode)) return send(socket, { type: "error", message: "Invalid room mode." });
         const code = roomCode();
         const token = crypto.randomBytes(32).toString("hex");
-        const room = { code, players: [{ socket, profile, token }, null], game: null };
+        const room = { code, mode: message.mode || "random", players: [{ socket, profile, token, team: message.team || null }, null], game: null };
         rooms.set(code, room);
         socket.room = room;
         send(socket, { type: "joined", player: 1, code, token });
@@ -300,7 +297,7 @@ sockets.on("connection", (socket, request) => {
       if (!room) return send(socket, { type: "error", message: "Room not found." });
       if (room.players[1] || room.game) return send(socket, { type: "error", message: "This room is full or already playing." });
       const token = crypto.randomBytes(32).toString("hex");
-      room.players[1] = { socket, profile, token };
+      room.players[1] = { socket, profile, token, team: message.team || null };
       socket.room = room;
       send(socket, { type: "joined", player: 2, code: room.code, token });
       return broadcast(room, roomInfo(room));
@@ -308,6 +305,12 @@ sockets.on("connection", (socket, request) => {
     const room = socket.room;
     if (!room) return send(socket, { type: "error", message: "Join a room first." });
     const player = room.players.findIndex((entry) => entry?.socket === socket) + 1;
+    if (message.type === "team") {
+      if (room.game && !room.game.gameOver) return send(socket, { type: "error", message: "Teams cannot be changed during a match." });
+      if (!MythosData.validTeam(message.team)) return send(socket, { type: "error", message: "Your saved team is invalid. Edit and save it again." });
+      room.players[player - 1].team = message.team;
+      return broadcast(room, roomInfo(room));
+    }
     if (message.type === "sync") {
       send(socket, roomInfo(room));
       if (room.game) send(socket, { type: "game", game: room.game });
@@ -315,7 +318,8 @@ sockets.on("connection", (socket, request) => {
     }
     if (message.type === "start") {
       if (player !== 1 || !room.players[1]?.socket || (room.game && !room.game.gameOver) || typeof message.seed !== "string" || !SEED_PATTERN.test(message.seed)) return send(socket, { type: "error", message: "The host can start when both players have joined." });
-      room.game = createGame(message.seed);
+      if (room.mode === "custom" && !room.players.every((entry) => MythosData.validTeam(entry.team))) return send(socket, { type: "error", message: "Both players must save a valid team before starting." });
+      room.game = createGame(message.seed, room.mode === "custom" ? room.players.map((entry) => entry.team) : null);
       broadcast(room, roomInfo(room));
       return broadcast(room, { type: "game", game: room.game });
     }

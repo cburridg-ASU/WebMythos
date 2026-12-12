@@ -13,9 +13,11 @@
     <link rel="stylesheet" href="styles.css">
     <script src="art.js" defer></script>
     <script src="combat.js" defer></script>
+    <script src="mythos-data.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
     <script src="online.js" defer></script>
+    <script src="team-builder.js" defer></script>
   </head>
   <body>
     <div class="world-backdrop" aria-hidden="true">
@@ -33,6 +35,7 @@
           <span>MYTHOS</span>
         </a>
         <div class="top-actions">
+          <button class="top-action" id="open-teams" type="button" aria-label="Teams" aria-haspopup="dialog" aria-controls="team-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h8M8 17h4"/></svg><span>Teams</span></button>
           <button class="top-action" id="open-profile" type="button" title="Profile" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/></svg><span>Profile</span></button>
           <button class="top-action" id="open-lobby" type="button" title="Online lobby" aria-label="Online lobby"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Lobby</span></button>
           <button class="icon-button" id="new-game" type="button" title="Start a new game on a new map" aria-label="Start a new game on a new map">
@@ -161,7 +164,27 @@
           <input id="profile-name" name="name" type="text" maxlength="24" autocomplete="nickname" required>
           <fieldset class="avatar-field"><legend>Choose your character</legend><div class="avatar-options" id="avatar-options"></div></fieldset>
           <button class="squad-button account-submit" type="submit">Save profile</button>
+          <button class="room-leave" id="profile-teams" type="button">Build my team</button>
         </form>
+      </dialog>
+
+      <dialog class="side-panel team-panel" id="team-panel" aria-labelledby="team-title">
+        <div class="squad-header"><div><span class="squad-kicker">TEAM BUILDER</span><h2 id="team-title">Your teams</h2></div><button class="icon-button" id="close-teams" type="button" aria-label="Close team builder">×</button></div>
+        <div class="team-content">
+          <p>Save a team for each local player. Your Player 1 team is used for online rooms. Changing a Mythos resets its stats to its baseline.</p>
+          <label for="team-player">Editing</label>
+          <select id="team-player"><option value="1">Player 1 / Your online team</option><option value="2">Player 2 (local)</option></select>
+          <form id="team-form">
+            <div id="team-slots"></div>
+            <button class="squad-button" type="submit">Save team</button>
+          </form>
+          <div class="team-start">
+            <label for="local-mode">Local match mode</label>
+            <select id="local-mode"><option value="random">Random teams</option><option value="custom">Saved teams</option></select>
+            <button class="squad-button" id="start-local" type="button">Start local match</button>
+          </div>
+          <p id="team-status" role="status"></p>
+        </div>
       </dialog>
 
       <dialog class="side-panel attack-choice" id="attack-choice" aria-labelledby="attack-choice-title">
@@ -174,12 +197,16 @@
         <div class="account-content">
           <p class="lobby-status" id="lobby-status" role="status">Not connected</p>
           <div id="lobby-entry">
+            <label for="room-mode">New room mode</label>
+            <select id="room-mode"><option value="random">Random teams</option><option value="custom">Saved teams</option></select>
             <button class="squad-button lobby-create" id="create-room" type="button">Create room</button>
             <form class="join-form" id="join-form"><label for="room-code-input">Room code</label><div class="join-row"><input id="room-code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required><button class="squad-button" type="submit">Join</button></div></form>
           </div>
           <div id="lobby-room" hidden>
             <div class="room-heading"><span>ROOM CODE</span><strong id="room-code"></strong></div>
+            <p id="room-mode-status"></p>
             <div class="room-players" id="room-players"></div>
+            <button class="room-leave" id="lobby-team" type="button">Edit my saved team</button>
             <div class="room-actions"><button class="squad-button" id="start-room" type="button">Start match</button><button class="room-leave" id="leave-room" type="button">Leave room</button></div>
           </div>
         </div>

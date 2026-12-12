@@ -19,7 +19,7 @@ test("dice have the requested six faces", () => {
 });
 
 test("random stats reach both inclusive dice limits and contain only attack types", () => {
-  for (const [value, attack, defense] of [[0, 3, 2], [0.999, 8, 7]]) {
+  for (const [value, attack, defense] of [[0, 3, 2], [0.999, 6, 5]]) {
     const stats = combat.randomStats(() => value);
     assert.equal(stats.health, stats.maxHealth);
     assert.equal(stats.dice.length, attack);
@@ -37,11 +37,11 @@ test("mixed attack types occur at the 5% threshold with a strict minority second
   }
   assert.equal(mixed, 50);
 
-  for (let count = 3; count <= 8; count += 1) {
+  for (let count = 3; count <= 6; count += 1) {
     for (let primary = 0; primary < 3; primary += 1) {
       for (const secondaryChoice of [0, 0.999]) {
         for (const countChoice of [0, 0.999]) {
-          const values = [0.5, (count - 3) / 6, 0.5, primary / 3, 0, secondaryChoice, countChoice];
+          const values = [0.5, (count - 3) / 4, 0.5, primary / 3, 0, secondaryChoice, countChoice];
           let index = 0;
           const { dice } = combat.randomStats(() => values[index++]);
           const types = [...new Set(dice)];

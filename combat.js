@@ -9,8 +9,8 @@ const MythosCombat = (() => {
 
   function randomStats(random = Math.random) {
     const health = 2 + Math.floor(random() * 2);
-    const count = 3 + Math.floor(random() * 6);
-    const defenseDice = 2 + Math.floor(random() * 6);
+    const count = 3 + Math.floor(random() * 4);
+    const defenseDice = 2 + Math.floor(random() * 4);
     const primary = DIE_TYPES[Math.floor(random() * DIE_TYPES.length)];
     const dice = Array(count).fill(primary);
     if (random() < 0.05) {

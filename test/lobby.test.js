@@ -6,6 +6,7 @@ const path = require("node:path");
 const WebSocket = require("ws");
 const { server } = require("../server");
 const CHARACTER_FILES = require("../characters");
+const MythosData = require("../mythos-data");
 
 function client(port) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -41,6 +42,8 @@ test("two clients share a room and only the active player can move", async () =>
   let host;
   let guest;
   let replacement;
+  let customHost;
+  let customGuest;
   try {
     const artwork = [
       ["characters", "Characters", "Screenshot 2026-12-09 143330.png"],
@@ -59,6 +62,10 @@ test("two clients share a room and only the active player can move", async () =>
     const charactersScript = await fetch(`http://127.0.0.1:${server.address().port}/characters.js`);
     assert.equal(charactersScript.status, 200);
     assert.equal(await charactersScript.text(), fs.readFileSync(path.join(__dirname, "..", "characters.js"), "utf8"));
+    const usedImage = MythosData.catalog[0].image;
+    const usedResponse = await fetch(`http://127.0.0.1:${server.address().port}/${encodeURI(usedImage)}`);
+    assert.equal(usedResponse.status, 200);
+    assert.deepEqual(Buffer.from(await usedResponse.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", usedImage)));
     host = client(server.address().port);
     guest = client(server.address().port);
     await Promise.all([once(host.socket, "open"), once(guest.socket, "open")]);
@@ -198,10 +205,49 @@ test("two clients share a room and only the active player can move", async () =>
     await replacement.next("room");
     host.send({ type: "leave" });
     assert.match((await replacement.next("closed")).message, /host left/i);
+
+    customHost = client(server.address().port);
+    customGuest = client(server.address().port);
+    await Promise.all([once(customHost.socket, "open"), once(customGuest.socket, "open")]);
+    const makeTeam = (mythosId, dice) => Array.from({ length: 6 }, () => ({ mythosId, dice, defenseDice: 5, health: 3, move: 3, ability: "Future" }));
+    const hostTeam = makeTeam(MythosData.catalog[0].id, ["magic", "ranged", "melee"]);
+    const guestTeam = makeTeam(MythosData.catalog[1].id, ["melee", "melee", "melee"]);
+    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: [{ ...hostTeam[0], mythosId: "invalid" }, ...hostTeam.slice(1)] });
+    assert.match((await customHost.next("error")).message, /invalid/i);
+    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: hostTeam });
+    await customHost.next("joined");
+    const customRoom = await customHost.next("room");
+    assert.equal(customRoom.mode, "custom");
+    customGuest.send({ type: "join", code: customRoom.code, profile: { name: "Custom guest", avatar: 1 } });
+    await customGuest.next("joined");
+    await Promise.all([customHost.next("room"), customGuest.next("room")]);
+    customHost.send({ type: "start", seed: "v2-1234abcd" });
+    assert.match((await customHost.next("error")).message, /both players/i);
+    customGuest.send({ type: "team", team: guestTeam });
+    const [hostReady, guestReady] = await Promise.all([customHost.next("room"), customGuest.next("room")]);
+    assert.deepEqual(hostReady.teamReady, [true, true]);
+    assert.deepEqual(guestReady.teamReady, [true, true]);
+    customHost.send({ type: "start", seed: "v2-1234abcd" });
+    await Promise.all([customHost.next("room"), customGuest.next("room")]);
+    const [customGame, otherGame] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
+    assert.deepEqual(customGame.game, otherGame.game);
+    assert.equal(customGame.game.units.length, 12);
+    for (const [unit, expected] of [[customGame.game.units[0], hostTeam[0]], [customGame.game.units[6], guestTeam[0]]]) {
+      assert.equal(unit.mythosId, expected.mythosId);
+      assert.deepEqual(unit.dice, expected.dice);
+      assert.equal(unit.defenseDice, expected.defenseDice);
+      assert.equal(unit.maxHealth, expected.health);
+      assert.equal(unit.move, expected.move);
+      assert.equal(unit.ability, expected.ability);
+    }
+    customGuest.send({ type: "team", team: guestTeam });
+    assert.match((await customGuest.next("error")).message, /during a match/i);
   } finally {
     host?.socket.terminate();
     guest?.socket.terminate();
     replacement?.socket.terminate();
+    customHost?.socket.terminate();
+    customGuest?.socket.terminate();
     await new Promise((resolve) => server.close(resolve));
   }
 });

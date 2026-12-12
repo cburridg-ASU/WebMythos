@@ -1,20 +1,7 @@
 const SIZE = 7;
 const BENCH_SIZE = 6;
 
-const MYTHOS_NAMES = [
-  "Dum Roc", "Hyemire", "Tatsu", "Stagger", "Leawi", "Workabee", "Hivory", "Crystoderm", "Guish", "Golouper",
-  "Runactanid", "Bullush", "Gnatini", "Willowidow", "Shroomling", "Shroom Brute", "Sherm", "Devouworm", "Barbearian", "Treecoy",
-  "Grimic", "Orcaboom", "Primed Orcaboom", "Rotten Dullberry", "Vermis The Foul", "Dusk Howl", "Foliodile", "Ramberg", "Styx", "Potatoad",
-  "Tomatoad", "Suraxu", "Armordillo", "Rodenizen", "Boanoko", "Percula", "Geckodon", "Shiverine", "Ogrinn", "Enlightened Ogrinn",
-  "Pawnguin", "Queenguin", "Emporice", "Turborus", "Iglortoise", "Stratoise", "Topaz", "Day Boris", "Night Boris", "Spine",
-  "Denferno", "Membrain", "Mastermind", "Polyp", "Static Imp", "Necross", "Scourgeon", "Eggling", "Theagle", "Flariot",
-  "Iceopod", "Snolipoli", "Layer 118", "Gillblin", "Commander Shork", "Fluffle", "Nix", "Belloom", "Belloss", "Bellorum",
-  "Fiasco", "Yaga", "Clawoseum", "Slab", "King Krill", "Porque", "Tormand", "Acolite", "Pyrage", "Wizzap",
-  "Shamud", "Chillock", "Icicle Imp", "Frenzied Icicle Imp", "Saber Stegosaur", "Baroosa", "Glastreorb", "Sirius", "Mantark", "Roachen",
-  "Grimbly", "Pharoar", "Skoul", "Graviter", "Shimmering Welp", "Dragoon Magi", "Elcian", "Bwobble", "Loch", "Hydrake",
-  "Raptear", "Warrex", "Kash", "Glizzard", "Greyvern", "Daxagon", "Akontista", "Uriah", "Limbo", "Tsunamitan",
-  "Eclipsitan", "Oakitan", "Territan", "Frostitan", "Magmitan", "Oblivitan",
-];
+let localTeams = null;
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -190,10 +177,8 @@ function makeBoard() {
 }
 
 function createUnits() {
-  const mythosRoster = MYTHOS_NAMES.map((name, index) => ({
-    name,
-    image: artUrl("monsters", `${index + 1}${name}_Idle.png`),
-  }));
+  if (localTeams) return localTeams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index)));
+  const mythosRoster = [...MythosData.catalog];
 
   for (let index = mythosRoster.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(Math.random() * (index + 1));
@@ -202,7 +187,9 @@ function createUnits() {
 
   return [1, 2].flatMap((player) =>
     mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
-      ...mythos,
+      name: mythos.name,
+      image: mythos.image,
+      mythosId: mythos.id,
       player,
       id: `mythos-${player}-${index}`,
       move: 2 + Math.floor(Math.random() * 2),

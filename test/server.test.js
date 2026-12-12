@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createGame: createServerGame, performAction } = require("../server");
+const MythosData = require("../mythos-data");
 
 function createGame(seed) {
   const game = createServerGame(seed);
@@ -21,6 +22,21 @@ test("server validates turns and spawn positions", () => {
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
   assert.equal(game.board[1][0], unit.id);
   assert.equal(game.currentPlayer, 2);
+});
+
+test("saved teams produce playable units with their chosen speed", () => {
+  const member = (id) => ({ mythosId: id, dice: ["magic", "ranged", "melee"], defenseDice: 5, health: 3, move: 3, ability: "Future ability" });
+  const teams = [0, 1].map((index) => Array.from({ length: 6 }, () => member(MythosData.catalog[index].id)));
+  const game = createServerGame("v2-1234abcd", teams);
+  const unit = game.units[0];
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
+  assert.equal(performAction(game, 2, { unitId: game.units[6].id, x: 6, y: 5 }), true);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 3, y: 1 }), true);
+  assert.equal(unit.location, "3,1");
+  assert.equal(unit.health, 3);
+  assert.deepEqual(unit.dice, ["magic", "ranged", "melee"]);
+  assert.equal(unit.defenseDice, 5);
+  assert.equal(unit.ability, "Future ability");
 });
 
 test("server attacks from an adjacent hex and prevents passing through opponents", () => {
