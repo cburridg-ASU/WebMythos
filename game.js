@@ -772,14 +772,15 @@ function takeAITurn() {
   }
 
   const bench = mine.filter((unit) => !unit.location);
-  if (bench.length && (!inPlay.length || aiShouldReinforce())) {
-    const spawns = [...collectReachable(bench[0]).values()];
-    if (spawns.length) {
-      const spawn = aiPickSpawn(spawns);
-      deployUnit(bench[0], spawn.x, spawn.y);
-      return;
-    }
+  const openSpawns = bench.length ? [...collectReachable(bench[0]).values()] : [];
+  const reinforce = bench.length && (!inPlay.length || aiShouldReinforce());
+  if (reinforce && openSpawns.length) {
+    const spawn = aiPickSpawn(openSpawns);
+    deployUnit(bench[0], spawn.x, spawn.y);
+    return;
   }
+  // Both spawns are filled: clear one so a reinforcement can deploy next turn.
+  const clearing = reinforce && inPlay.length ? inPlay.filter((unit) => isSpawnTile(unit.x, unit.y, 2)) : [];
   if (!inPlay.length) {
     endTurn();
     return;
@@ -797,6 +798,7 @@ function takeAITurn() {
         continue;
       }
       if (option.x === goal.x && option.y === goal.y) winning = { unit, option };
+      if (clearing.length && !clearing.includes(unit)) continue;
       const distance = MythosCombat.hexDistance(option, goal);
       if (!advance || distance < advance.distance) advance = { unit, option, distance };
     }
