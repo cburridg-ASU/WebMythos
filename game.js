@@ -5,7 +5,7 @@ let localTeams = null;
 let localAI = false;
 let localAITeam = null;
 let aiTimer = null;
-let aiMemory = { front: null, stalled: 0 };
+let aiMemory = newAIMemory();
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -163,7 +163,7 @@ function renderSavedMaps(selectedSeed = "") {
 
 function startMap(seed) {
   clearTimeout(aiTimer);
-  aiMemory = { front: null, stalled: 0 };
+  aiMemory = newAIMemory();
   state.map = generateMap(seed);
   elements.mapName.textContent = state.map.name;
   elements.mapSeed.value = seed;
@@ -707,6 +707,20 @@ function endTurn() {
   scheduleAI();
 }
 
+// Each match the AI randomly favors setting up defenses first or rushing Player 1's base.
+function newAIMemory() {
+  return { front: null, stalled: 0, style: Math.random() < 0.5 ? "defensive" : "aggressive" };
+}
+
+// Positive tilt means slow and bulky (defender); negative means fast and hard-hitting (attacker).
+function aiTilt(unit) {
+  return (unit.health * 2 + unit.defenseDice) - (unit.move * 2 + unit.dice.length);
+}
+
+function aiPickBench(bench, preferDefender) {
+  return bench.reduce((best, unit) => ((preferDefender ? aiTilt(unit) > aiTilt(best) : aiTilt(unit) < aiTilt(best)) ? unit : best));
+}
+
 function aiTurnActive() {
   return localAI && !window.onlineSession?.inRoom && state.currentPlayer === 2 && !state.gameOver;
 }
@@ -779,19 +793,23 @@ function takeAITurn() {
   const home = GOAL_POSITIONS[1];
   const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && unit.move >= 2 && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
   const blocker = inPlay.find((unit) => unit.x === home.x && unit.y === home.y);
+  const defensive = aiMemory.style === "defensive";
+  const defenders = inPlay.filter((unit) => aiTilt(unit) > 0);
+  const wantBase = !blocker && (rushers.length > 0 || defensive || defenders.length > 0);
 
-  // A fast rival is closing in: put a Mythos on the home base so it can't be taken.
-  if (rushers.length && !blocker) {
-    for (const unit of inPlay) {
-      if (collectReachable(unit).has(keyFor(home.x, home.y))) {
-        moveUnit(unit, home.x, home.y);
-        if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
-        return;
-      }
+  // Put a Mythos on the home base so it can't be taken; bulky ones are preferred.
+  if (wantBase) {
+    const holders = (rushers.length || defensive ? inPlay : defenders)
+      .filter((unit) => collectReachable(unit).has(keyFor(home.x, home.y)))
+      .sort((first, second) => aiTilt(second) - aiTilt(first));
+    if (holders.length) {
+      moveUnit(holders[0], home.x, home.y);
+      if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
+      return;
     }
-    if (openSpawns.length) {
+    if (rushers.length && openSpawns.length) {
       const spawn = aiPickSpawn(openSpawns);
-      deployUnit(bench[0], spawn.x, spawn.y);
+      deployUnit(aiPickBench(bench, true), spawn.x, spawn.y);
       return;
     }
   }
@@ -799,14 +817,14 @@ function takeAITurn() {
   const reinforce = bench.length && (!inPlay.length || aiShouldReinforce());
   if (reinforce && openSpawns.length) {
     const spawn = aiPickSpawn(openSpawns);
-    deployUnit(bench[0], spawn.x, spawn.y);
+    deployUnit(aiPickBench(bench, defensive), spawn.x, spawn.y);
     return;
   }
   // Both spawns are filled: clear one so a reinforcement can deploy next turn.
   const clearing = reinforce && inPlay.length ? inPlay.filter((unit) => isSpawnTile(unit.x, unit.y, 2)) : [];
 
-  // The base blocker holds its tile while threatened, but still strikes from it.
-  const holding = rushers.length && blocker ? blocker : null;
+  // The base blocker holds its tile while threatened or when built for defense, but still strikes from it.
+  const holding = blocker && (rushers.length || defensive || aiTilt(blocker) > 0) ? blocker : null;
   if (holding) {
     const target = bestAITarget(holding, collectAttackTargets(holding));
     if (target) {
@@ -835,7 +853,8 @@ function takeAITurn() {
       if (option.x === goal.x && option.y === goal.y) winning = { unit, option };
       if (clearing.length && !clearing.includes(unit)) continue;
       if (isSpawnTile(option.x, option.y, 1)) blockDeploy ??= { unit, option };
-      const distance = MythosCombat.hexDistance(option, goal);
+      const destination = wantBase && aiTilt(unit) > 0 ? home : goal;
+      const distance = MythosCombat.hexDistance(option, destination);
       if (!advance || distance < advance.distance) advance = { unit, option, distance };
     }
   }
