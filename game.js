@@ -453,15 +453,17 @@ function renderBoard() {
 
       const objective = MythosObjectives.objectiveAt(state, x, y);
       if (objective) {
-        const one = MythosObjectives.points(state, objective, 1);
-        const two = MythosObjectives.points(state, objective, 2);
         cell.classList.add("is-objective", `owner-${objective.owner}`);
-        cell.setAttribute("aria-label", `${cell.getAttribute("aria-label")}, objective ${objective.owner ? `controlled by Player ${objective.owner}` : "uncontrolled"}, points ${one} to ${two}`);
-        const score = document.createElement("span");
-        score.className = "obj-score";
-        score.setAttribute("aria-hidden", "true");
-        score.textContent = `${one}·${two}`;
-        cell.append(score);
+        if (!objective.home) {
+          const one = MythosObjectives.points(state, objective, 1);
+          const two = MythosObjectives.points(state, objective, 2);
+          cell.setAttribute("aria-label", `${cell.getAttribute("aria-label")}, objective ${objective.owner ? `controlled by Player ${objective.owner}` : "uncontrolled"}, points ${one} to ${two}`);
+          const score = document.createElement("span");
+          score.className = "obj-score";
+          score.setAttribute("aria-hidden", "true");
+          score.textContent = `${one}·${two}`;
+          cell.append(score);
+        }
       }
 
       if (cell.classList.contains("is-spawn") || cell.classList.contains("is-goal") || objective) {
@@ -836,6 +838,13 @@ function takeAITurn() {
     const target = unit && bestAITarget(unit, collectAttackTargets(unit));
     if (target) aiStrike(unit, target);
     else endTurn();
+    return;
+  }
+
+  // Taking the opponent's goal wins outright, so it beats everything else.
+  const finisher = inPlay.find((unit) => collectReachable(unit).has(keyFor(goal.x, goal.y)));
+  if (finisher) {
+    moveUnit(finisher, goal.x, goal.y);
     return;
   }
 
