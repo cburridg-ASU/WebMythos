@@ -2,6 +2,8 @@ const SIZE = 7;
 const BENCH_SIZE = 6;
 
 let localTeams = null;
+let localAI = false;
+let aiTimer = null;
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -158,6 +160,7 @@ function renderSavedMaps(selectedSeed = "") {
 }
 
 function startMap(seed) {
+  clearTimeout(aiTimer);
   state.map = generateMap(seed);
   elements.mapName.textContent = state.map.name;
   elements.mapSeed.value = seed;
@@ -348,6 +351,7 @@ function focusInspector() {
 
 function selectUnit(unit) {
   if (!unit || !unit.alive || state.gameOver) return;
+  if (aiTurnActive()) return;
   if (window.onlineSession?.inRoom && !window.onlineSession.canControl(unit.player)) {
     showToast("Wait for your turn.");
     return;
@@ -534,6 +538,10 @@ elements.attackChoice.addEventListener("close", () => { pendingAttack = null; })
 
 function onCellClick(x, y) {
   if (state.gameOver) return;
+  if (aiTurnActive()) {
+    showToast("The AI is taking its turn.");
+    return;
+  }
 
   const key = keyFor(x, y);
   const occupant = getOccupant(x, y);
@@ -691,6 +699,87 @@ function endTurn() {
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   render();
+  scheduleAI();
+}
+
+function aiTurnActive() {
+  return localAI && !window.onlineSession?.inRoom && state.currentPlayer === 2 && !state.gameOver;
+}
+
+function scheduleAI() {
+  clearTimeout(aiTimer);
+  if (!aiTurnActive()) return;
+  aiTimer = setTimeout(takeAITurn, 900);
+}
+
+function aiAttackScore(unit, target) {
+  return (target.occupant.health <= 1 ? 100 : 0) - target.occupant.health * 10 + unit.health;
+}
+
+function bestAITarget(unit, targets) {
+  let best = null;
+  for (const target of targets.values()) {
+    if (!target.occupant || target.occupant.player === unit.player) continue;
+    if (!best || aiAttackScore(unit, target) > aiAttackScore(unit, best)) best = target;
+  }
+  return best;
+}
+
+function aiStrike(unit, target) {
+  const ranged = target.ranged;
+  resolveDuel(unit, target.occupant, ranged ? { x: unit.x, y: unit.y } : target.approach, ranged ? MythosCombat.hexDistance(unit, target.occupant) : 1);
+}
+
+function takeAITurn() {
+  if (!aiTurnActive()) return;
+  const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
+  const inPlay = mine.filter((unit) => unit.location);
+  const goal = GOAL_POSITIONS[2];
+
+  // Finish a pending attack after moving.
+  if (state.pendingAttackUnitId) {
+    const unit = state.units.find((item) => item.id === state.pendingAttackUnitId);
+    const target = unit && bestAITarget(unit, collectAttackTargets(unit));
+    if (target) aiStrike(unit, target);
+    else endTurn();
+    return;
+  }
+
+  // Deploy when no Mythos are in play.
+  if (!inPlay.length) {
+    const bench = mine.filter((unit) => !unit.location);
+    const spawns = bench.length ? [...collectReachable(bench[0]).values()] : [];
+    if (!spawns.length) {
+      endTurn();
+      return;
+    }
+    const spawn = spawns[Math.floor(Math.random() * spawns.length)];
+    deployUnit(bench[0], spawn.x, spawn.y);
+    return;
+  }
+
+  let winning = null;
+  let attack = null;
+  let advance = null;
+  for (const unit of inPlay) {
+    const reachable = collectReachable(unit);
+    for (const option of reachable.values()) {
+      if (option.occupant) {
+        const picked = bestAITarget(unit, new Map([[0, option]]));
+        if (picked && (!attack || aiAttackScore(unit, picked) > aiAttackScore(attack.unit, attack.target))) attack = { unit, target: picked };
+        continue;
+      }
+      if (option.x === goal.x && option.y === goal.y) winning = { unit, option };
+      const distance = MythosCombat.hexDistance(option, goal);
+      if (!advance || distance < advance.distance) advance = { unit, option, distance };
+    }
+  }
+
+  if (winning) moveUnit(winning.unit, winning.option.x, winning.option.y);
+  else if (attack) aiStrike(attack.unit, attack.target);
+  else if (advance) moveUnit(advance.unit, advance.option.x, advance.option.y);
+  else endTurn();
+  if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
 }
 
 function finishGame(player, message) {
@@ -826,7 +915,7 @@ function clearInspection() {
 
 elements.cancel.addEventListener("click", clearInspection);
 elements.finishTurn.addEventListener("click", () => {
-  if (!isOwnAttackPhase()) return;
+  if (!isOwnAttackPhase() || aiTurnActive()) return;
   if (window.onlineSession?.inRoom) window.onlineSession.finishTurn(state.pendingAttackUnitId);
   else endTurn();
 });
