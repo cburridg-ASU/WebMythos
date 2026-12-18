@@ -942,7 +942,7 @@ function updateTurnStatus() {
   two.classList.toggle("is-current", state.currentPlayer === 2 && !state.gameOver);
   for (const [player, id] of [[1, "#player-one-status"], [2, "#player-two-status"]]) {
     const meter = document.querySelector(`#player-${player === 1 ? "one" : "two"}-mana`);
-    meter.replaceChildren(Object.assign(document.createElement("b"), { textContent: state.mana[player - 1] }), ` / ${MythosObjectives.WIN_MANA} MANA`);
+    meter.replaceChildren(Object.assign(document.createElement("b"), { textContent: state.mana[player - 1] }), Object.assign(document.createElement("i"), { textContent: `/ ${MythosObjectives.WIN_MANA} MANA` }));
     meter.style.setProperty("--mana", `${Math.min(100, state.mana[player - 1] / MythosObjectives.WIN_MANA * 100)}%`);
     let status = state.gameOver ? "Match ended" : state.currentPlayer === player ? "Your turn" : "Waiting";
     if (window.onlineSession?.inRoom && !state.gameOver) {

@@ -467,7 +467,7 @@ kbd { border-color: #a2b7a3; background: #dce5ca; color: #34584b; }
 .roster-move { display: none; }
 .toast { z-index: 4; bottom: 20px; pointer-events: none; }
 @media (min-width: 701px) {
-  .board-column { width: min(100%, 880px, max(360px, calc(118.09dvh - 450px))); }
+  .board-column { width: min(100%, 880px, max(360px, calc(118.09dvh - 420px))); }
 }
 @media (max-width: 700px) {
   .game-shell { width: min(100% - 16px, 560px); }
@@ -493,14 +493,33 @@ kbd { border-color: #a2b7a3; background: #dce5ca; color: #34584b; }
 .cell.is-objective .hex-marker { background: #5b4a8fe8; border-color: #d9ccff; }
 .cell.is-objective.owner-1 .hex-marker { background: #a52e32; border-color: #ffc5a4; }
 .cell.is-objective.owner-2 .hex-marker { background: #245b55e8; border-color: #f6e2a2; }
-.obj-score { position: absolute; z-index: 1; top: 14%; padding: 0 5px; border-radius: 8px; background: #1d2a2fd9; color: #fff3cc; font: 800 10px "Alegreya Sans", sans-serif; pointer-events: none; }
-.player-chip .mana { margin-top: 2px; }
-
-.player-chip .mana { position: relative; display: block; min-width: 130px; margin-top: 4px; padding: 3px 8px 6px; overflow: hidden; border-radius: 6px; background: #1d2a2f; color: #fff3cc; font: 800 11px "Alegreya Sans", sans-serif; letter-spacing: .08em; }
-.player-chip .mana b { font: 700 22px "Cinzel", serif; letter-spacing: 0; }
-.player-chip .mana::after { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: linear-gradient(90deg, #ffd35a var(--mana), #ffffff33 var(--mana)); content: ""; }
+.cell.is-objective .hex-marker { right: auto; bottom: 8%; left: 50%; z-index: 3; width: 17px; height: 17px; margin-left: -26%; font-size: 9px; }
+.obj-score { position: absolute; z-index: 3; top: 3%; left: 50%; padding: 0 5px; border-radius: 8px; background: #1d2a2fe6; color: #fff3cc; font: 800 10px "Alegreya Sans", sans-serif; line-height: 14px; transform: translateX(-50%); pointer-events: none; }
+.player-chip { flex: 1 1 0; min-width: 0; gap: 8px; }
+.player-chip.player-two { justify-content: flex-end; text-align: right; }
+.player-chip .mana { position: relative; display: grid; flex: none; min-width: 84px; padding: 3px 8px 7px; overflow: hidden; border-radius: 6px; background: #1d2a2f; color: #fff3cc; text-align: center; }
+.player-chip .mana b { font: 700 24px/1.1 "Cinzel", serif; }
+.player-chip .mana i { font: 800 9px "Alegreya Sans", sans-serif; font-style: normal; letter-spacing: .08em; }
+.player-chip .mana::after { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; content: ""; }
 .player-one .mana::after { background: linear-gradient(90deg, #e0524f var(--mana), #ffffff33 var(--mana)); }
 .player-two .mana::after { background: linear-gradient(90deg, #4aa3e0 var(--mana), #ffffff33 var(--mana)); }
-.win-conditions { max-width: 320px; }
-.win-conditions ul { margin: 4px 0 0; padding-left: 18px; }
-.win-conditions li { margin: 2px 0; }
+.player-chip.is-current .mana { box-shadow: 0 0 0 2px var(--sun); }
+.win-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; padding: 6px 10px; border: 2px solid #8e653b; border-radius: 6px; background: #f1ddb0cc; color: #3b3322; font: 700 12px "Alegreya Sans", sans-serif; }
+.win-strip strong { color: #146b68; letter-spacing: .08em; }
+.win-strip small { flex-basis: 100%; color: #6b5a39; font-size: 11px; font-weight: 600; }
+.intro { padding-top: 8px; padding-bottom: 10px; }
+@media (max-width: 700px) {
+  .matchbar { gap: 4px; padding: 6px; }
+  .player-chip { gap: 4px; }
+  .player-chip .player-marker { display: none; }
+  .player-chip .mana { min-width: 64px; padding: 2px 4px 6px; }
+  .player-chip .mana b { font-size: 18px; }
+  .player-chip .mana i { font-size: 7px; letter-spacing: 0; }
+  .win-strip { font-size: 11px; }
+}
+@media (max-width: 520px) {
+  .wordmark { min-width: 0; font-size: 14px; }
+  .top-action { min-width: 0; padding: 0 9px; }
+  .top-action span { display: none; }
+  .top-actions { gap: 4px; }
+}
