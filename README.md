@@ -6,6 +6,13 @@ Mythos is a browser game prototype with a tactical board-game loop built around 
 
 Open `index.html` in a browser for local two-player play. For online rooms, install Node.js 20 or newer, run `npm ci`, then run `npm start` and open `http://localhost:3000`.
 
+## Objectives and mana
+
+- The four deploy tiles and the center tile are objectives. A player's points at an objective are their Mythos on or adjacent to it plus permanent points earned by damaging it (objectives have 3 defense dice). The player with the most points controls it; ties keep the current controller.
+- At the start of your turn you gain 1 mana per controlled objective, unless you have no Mythos on the board. Player 2 starts with 1 mana. Reaching 25 mana wins; reaching the opposing goal or defeating every rival still wins.
+- You can always deploy to your own side's two tiles; other objectives (including the center) need your control, and occupied tiles cannot be deployed to.
+- After moving, a Mythos can attack an empty objective in range. Any damage adds a permanent point there.
+
 ## Profiles and online rooms
 
 - Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.

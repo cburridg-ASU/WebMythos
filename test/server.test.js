@@ -207,3 +207,52 @@ test("post-move ranged attacks use the final position and may be skipped", () =>
     assert.equal(game.pendingAttackUnitId, null);
   }
 });
+test("objectives: home tiles are always deployable, center needs control, mana accrues per turn", () => {
+  const MythosObjectives = require("../objectives");
+  const game = createGame("v2-1234abcd");
+  assert.deepEqual(game.mana, [0, 1]);
+  assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 3, y: 3 }), false);
+  assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 6, y: 1 }), false);
+  assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 0, y: 1 }), true);
+  assert.deepEqual(game.mana, [0, 1]);
+  assert.equal(performAction(game, 2, { unitId: game.units[6].id, x: 6, y: 1 }), true);
+  assert.deepEqual(game.mana, [2, 1]);
+  assert.equal(MythosObjectives.objectiveAt(game, 3, 3).owner, 0);
+});
+
+test("objectives: adjacent Mythos take control and can deploy there; leaving gives it up", () => {
+  const MythosObjectives = require("../objectives");
+  const game = createGame("v2-1234abcd");
+  const center = MythosObjectives.objectiveAt(game, 3, 3);
+  const one = game.units[0];
+  Object.assign(one, { x: 3, y: 2, location: "3,2" });
+  game.board[2][3] = one.id;
+  MythosObjectives.updateControl(game);
+  assert.equal(center.owner, 1);
+  assert.equal(MythosObjectives.canDeployAt(game, 1, 3, 3), true);
+  assert.equal(MythosObjectives.canDeployAt(game, 2, 3, 3), false);
+  game.board[2][3] = null;
+  Object.assign(one, { x: null, y: null, location: null });
+  MythosObjectives.updateControl(game);
+  assert.equal(center.owner, 1);
+  const two = game.units[6];
+  Object.assign(two, { x: 4, y: 3, location: "4,3" });
+  MythosObjectives.updateControl(game);
+  assert.equal(center.owner, 2);
+});
+
+test("objectives: damaging one adds a permanent point and 25 mana wins", () => {
+  const MythosObjectives = require("../objectives");
+  const MythosCombat = require("../combat");
+  const game = createGame("v2-1234abcd");
+  const unit = game.units[0];
+  Object.assign(unit, { x: 3, y: 2, location: "3,2", dice: ["melee", "melee", "melee"] });
+  const center = MythosObjectives.objectiveAt(game, 3, 3);
+  const result = MythosObjectives.attack(game, MythosCombat, unit, center, rolls([3, 3, 3, 5, 5, 5]));
+  assert.equal(result.hit, true);
+  assert.equal(center.bonus[0], 1);
+  unit.x = 0; unit.y = 0;
+  assert.equal(MythosObjectives.points(game, center, 1), 1);
+  game.mana = [24, 0];
+  assert.equal(MythosObjectives.startTurn(game, 1), 1);
+});

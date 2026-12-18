@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#183e42">
-    <meta name="description" content="Mythos is a tactical board game of movement, characters, and dice duels.">
-    <title>Mythos | A game of paths and chance</title>
+    <meta name="description" content="Mythos Realms, the monster summoning conquest strategy game.">
+    <title>Mythos Realms, the monster summoning conquest strategy game.</title>
     <link rel="icon" type="image/png" href="assets/ui/Token%20Back.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="styles.css">
     <script src="art.js" defer></script>
     <script src="combat.js" defer></script>
+    <script src="objectives.js" defer></script>
     <script src="mythos-data.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
@@ -30,9 +31,9 @@
     </div>
     <main class="game-shell">
       <header class="topbar">
-        <a class="wordmark" href="./" aria-label="Mythos home">
+        <a class="wordmark" href="./" aria-label="Mythos Realms home">
           <img class="wordmark-mark" src="assets/ui/Token%20Back.png" alt="">
-          <span>MYTHOS</span>
+          <span>MYTHOS REALMS</span>
         </a>
         <div class="top-actions">
           <button class="top-action" id="open-teams" type="button" aria-label="Teams" aria-haspopup="dialog" aria-controls="team-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h8M8 17h4"/></svg><span>Teams</span></button>
@@ -57,7 +58,7 @@
             </form>
           </details>
         </div>
-        <p class="intro-copy">Deploy from your bench, thread the lane, and reach the opposing goal before your rival does.</p>
+        <div class="intro-copy win-conditions"><strong>HOW TO WIN</strong><ul><li>Reach <b>25 mana</b> by controlling objectives.</li><li>Reach the opposing goal ★.</li><li>Defeat every rival Mythos.</li></ul></div>
       </section>
 
       <section class="game-layout" aria-label="Mythos game">
@@ -65,11 +66,11 @@
           <div class="matchbar">
             <div class="player-chip player-one" id="player-one-chip">
               <span class="player-marker" id="player-one-avatar">I</span>
-              <span><small id="player-one-name">PLAYER ONE</small><strong id="player-one-status">Your turn</strong></span>
+              <span><small id="player-one-name">PLAYER ONE</small><strong id="player-one-status">Your turn</strong><span class="mana" id="player-one-mana" style="--mana:0%"><b>0</b>/25 MANA</span></span>
             </div>
             <div class="round-label"><small>ROUND</small><strong id="round-number">01</strong></div>
             <div class="player-chip player-two" id="player-two-chip">
-              <span><small id="player-two-name">PLAYER TWO</small><strong id="player-two-status">Waiting</strong></span>
+              <span><small id="player-two-name">PLAYER TWO</small><strong id="player-two-status">Waiting</strong><span class="mana" id="player-two-mana" style="--mana:4%"><b>1</b>/25 MANA</span></span>
               <span class="player-marker" id="player-two-avatar">II</span>
             </div>
           </div>

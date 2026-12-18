@@ -273,6 +273,8 @@ function applyGame(game) {
   state.round = game.round;
   state.gameOver = game.gameOver;
   state.lastMove = game.lastMove;
+  state.objectives = game.objectives;
+  state.mana = game.mana;
   state.pendingAttackUnitId = game.pendingAttackUnitId || null;
   state.selectedId = null;
   state.inspectedId = null;

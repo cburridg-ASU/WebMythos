@@ -489,3 +489,18 @@ kbd { border-color: #a2b7a3; background: #dce5ca; color: #34584b; }
   .top-actions { gap: 4px; }
   .player-chip small { max-width: 75px; }
 }
+
+.cell.is-objective .hex-marker { background: #5b4a8fe8; border-color: #d9ccff; }
+.cell.is-objective.owner-1 .hex-marker { background: #a52e32; border-color: #ffc5a4; }
+.cell.is-objective.owner-2 .hex-marker { background: #245b55e8; border-color: #f6e2a2; }
+.obj-score { position: absolute; z-index: 1; top: 14%; padding: 0 5px; border-radius: 8px; background: #1d2a2fd9; color: #fff3cc; font: 800 10px "Alegreya Sans", sans-serif; pointer-events: none; }
+.player-chip .mana { margin-top: 2px; }
+
+.player-chip .mana { position: relative; display: block; min-width: 130px; margin-top: 4px; padding: 3px 8px 6px; overflow: hidden; border-radius: 6px; background: #1d2a2f; color: #fff3cc; font: 800 11px "Alegreya Sans", sans-serif; letter-spacing: .08em; }
+.player-chip .mana b { font: 700 22px "Cinzel", serif; letter-spacing: 0; }
+.player-chip .mana::after { position: absolute; right: 0; bottom: 0; left: 0; height: 4px; background: linear-gradient(90deg, #ffd35a var(--mana), #ffffff33 var(--mana)); content: ""; }
+.player-one .mana::after { background: linear-gradient(90deg, #e0524f var(--mana), #ffffff33 var(--mana)); }
+.player-two .mana::after { background: linear-gradient(90deg, #4aa3e0 var(--mana), #ffffff33 var(--mana)); }
+.win-conditions { max-width: 320px; }
+.win-conditions ul { margin: 4px 0 0; padding-left: 18px; }
+.win-conditions li { margin: 2px 0; }

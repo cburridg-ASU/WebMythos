@@ -1,0 +1,104 @@
+const MythosObjectives = (() => {
+  const SIZE = 7;
+  const WIN_MANA = 25;
+  const DEFENSE_DICE = 3;
+  const START_MANA = [0, 1];
+
+  function hexDistance(first, second) {
+    const firstColumn = first.x - (first.y - (first.y & 1)) / 2;
+    const secondColumn = second.x - (second.y - (second.y & 1)) / 2;
+    const columnDifference = firstColumn - secondColumn;
+    const rowDifference = first.y - second.y;
+    return (Math.abs(columnDifference) + Math.abs(rowDifference) + Math.abs(columnDifference + rowDifference)) / 2;
+  }
+
+  // owner is the controlling player (0 = nobody); bonus holds permanent points earned by damaging the objective.
+  function createObjectives() {
+    const middle = Math.floor(SIZE / 2);
+    return [
+      { x: 0, y: 1, home: 1, owner: 1, bonus: [0, 0] },
+      { x: 0, y: 5, home: 1, owner: 1, bonus: [0, 0] },
+      { x: SIZE - 1, y: 1, home: 2, owner: 2, bonus: [0, 0] },
+      { x: SIZE - 1, y: 5, home: 2, owner: 2, bonus: [0, 0] },
+      { x: middle, y: middle, home: 0, owner: 0, bonus: [0, 0] },
+    ];
+  }
+
+  function startMana() {
+    return [...START_MANA];
+  }
+
+  function objectiveAt(game, x, y) {
+    return game.objectives.find((objective) => objective.x === x && objective.y === y) || null;
+  }
+
+  function unitAt(game, x, y) {
+    return game.units.find((unit) => unit.alive && unit.location && unit.x === x && unit.y === y) || null;
+  }
+
+  function points(game, objective, player) {
+    const present = game.units.filter((unit) => unit.player === player && unit.alive && unit.location && hexDistance(unit, objective) <= 1).length;
+    return present + objective.bonus[player - 1];
+  }
+
+  // The player with strictly the most points controls an objective; ties keep the current controller.
+  function updateControl(game) {
+    for (const objective of game.objectives) {
+      const one = points(game, objective, 1);
+      const two = points(game, objective, 2);
+      if (one > two) objective.owner = 1;
+      else if (two > one) objective.owner = 2;
+    }
+  }
+
+  function controlled(game, player) {
+    return game.objectives.filter((objective) => objective.owner === player);
+  }
+
+  function canDeployAt(game, player, x, y) {
+    if (x < 0 || y < 0 || x >= SIZE || y >= SIZE || unitAt(game, x, y)) return false;
+    const objective = objectiveAt(game, x, y);
+    return Boolean(objective && (objective.home === player || objective.owner === player));
+  }
+
+  function deploySpots(game, player) {
+    return game.objectives.filter((objective) => canDeployAt(game, player, objective.x, objective.y));
+  }
+
+  // One mana per controlled objective, but nothing for a player with no Mythos on the board.
+  function manaGain(game, player) {
+    const inPlay = game.units.some((unit) => unit.player === player && unit.alive && unit.location);
+    return inPlay ? controlled(game, player).length : 0;
+  }
+
+  // Called when a player's turn begins. Returns the winner, if any.
+  function startTurn(game, player) {
+    updateControl(game);
+    game.mana[player - 1] += manaGain(game, player);
+    return game.mana[player - 1] >= WIN_MANA ? player : null;
+  }
+
+  // Objectives not held by an enemy Mythos can be attacked from range 1, or range 2 with a ranged die.
+  function attackableObjectives(game, unit) {
+    if (!unit.location || !unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die))) return [];
+    return game.objectives.filter((objective) => {
+      if (unitAt(game, objective.x, objective.y)) return false;
+      const distance = hexDistance(unit, objective);
+      return distance === 1 || (distance === 2 && unit.dice.includes("ranged"));
+    });
+  }
+
+  // Damage to an objective adds a permanent point for the attacker.
+  function attack(game, MythosCombat, unit, objective, random = Math.random) {
+    const range = hexDistance(unit, objective);
+    const result = MythosCombat.resolve(unit, { defenseDice: DEFENSE_DICE, dice: [] }, range, random);
+    const hit = result.damageToDefender > 0;
+    if (hit) objective.bonus[unit.player - 1] += 1;
+    updateControl(game);
+    return { ...result, range, hit };
+  }
+
+  return { SIZE, WIN_MANA, DEFENSE_DICE, createObjectives, startMana, objectiveAt, unitAt, points, updateControl, controlled, manaGain, canDeployAt, deploySpots, startTurn, attackableObjectives, attack };
+})();
+
+if (typeof module !== "undefined") module.exports = MythosObjectives;
