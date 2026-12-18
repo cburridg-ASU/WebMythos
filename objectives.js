@@ -1,6 +1,6 @@
 const MythosObjectives = (() => {
   const SIZE = 7;
-  const WIN_MANA = 25;
+  const WIN_MANA = 30;
   const DEFENSE_DICE = 3;
   const START_MANA = [0, 1];
 

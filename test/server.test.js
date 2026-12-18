@@ -17,10 +17,69 @@ function rolls(indices) {
 test("server validates turns and spawn positions", () => {
   const game = createGame("v2-1234abcd");
   const unit = game.units[0];
+  unit.move = 2;
   assert.equal(performAction(game, 2, { unitId: unit.id, x: 0, y: 1 }), false);
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 2, y: 1 }), false);
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
   assert.equal(game.board[1][0], unit.id);
+  assert.equal(game.currentPlayer, 2);
+});
+
+test("deployment stays on an open eligible objective regardless of speed", () => {
+  for (const speed of [1, 2, 3]) {
+    const game = createGame("v2-1234abcd");
+    const unit = game.units[0];
+    unit.move = speed;
+    assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 1 }), false);
+    assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
+    assert.equal(unit.location, "0,1");
+  }
+});
+
+test("occupied objectives cannot be used for deployment", () => {
+  const game = createGame("v2-1234abcd");
+  const unit = game.units[0];
+  unit.move = 3;
+  for (const [blocker, y] of [[game.units[6], 1], [game.units[1], 5]]) {
+    Object.assign(blocker, { x: 0, y, location: `0,${y}` });
+    game.board[y][0] = blocker.id;
+  }
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 5 }), false);
+  assert.equal(unit.location, null);
+});
+
+test("deployment can use a controlled objective and attack from the landing space", () => {
+  for (const skip of [false, true]) {
+    const game = createGame("v2-1234abcd");
+    const attacker = game.units[0];
+    const defender = game.units[6];
+    Object.assign(attacker, { move: 2, dice: ["ranged"] });
+    Object.assign(defender, { x: 5, y: 3, location: "5,3", health: 5, dice: [] });
+    game.board[3][5] = defender.id;
+    game.objectives.find((objective) => objective.x === 3 && objective.y === 3).owner = 1;
+    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 3, y: 3 }), true);
+    assert.equal(game.pendingAttackUnitId, attacker.id);
+    assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }), false);
+    const action = skip ? { unitId: attacker.id, endTurn: true } : { unitId: attacker.id, x: 5, y: 3, attackMode: "ranged" };
+    assert.equal(performAction(game, 1, action, rolls([0])), true);
+    assert.equal(attacker.location, "3,3");
+    assert.equal(defender.health, skip ? 5 : 4);
+    assert.equal(game.currentPlayer, 2);
+  }
+});
+
+test("speed-one deployment may attack an adjacent enemy", () => {
+  const game = createGame("v2-1234abcd");
+  const attacker = game.units[0];
+  const defender = game.units[6];
+  Object.assign(attacker, { move: 1, dice: ["magic"] });
+  Object.assign(defender, { x: 1, y: 1, location: "1,1", health: 5, dice: [] });
+  game.board[1][1] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 0, y: 1 }), true);
+  assert.equal(game.pendingAttackUnitId, attacker.id);
+  assert.equal(performAction(game, 1, { unitId: attacker.id, x: 1, y: 1 }, rolls([0])), true);
+  assert.equal(defender.health, 4);
   assert.equal(game.currentPlayer, 2);
 });
 

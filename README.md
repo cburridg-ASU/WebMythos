@@ -11,7 +11,7 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 - The four deploy tiles and the center tile are objectives. A player's points at an objective are their Mythos on or adjacent to it plus permanent points earned by damaging it (objectives have 3 defense dice). The player with the most points controls it; ties keep the current controller.
 - At the start of your turn you gain 1 mana while at least one of your two home objectives is not occupied by an opposing Mythos, plus 1 more if you control the center objective. You gain nothing while you have no Mythos on the board. Player 2 starts with 1 mana. Reaching 25 mana wins; reaching the opposing goal or defeating every rival still wins.
 - You can always deploy to your own side's two tiles; other objectives (including the center) need your control, and occupied tiles cannot be deployed to.
-- After moving, a Mythos can attack an empty objective in range. Any damage adds a permanent point there.
+- After moving or deploying, a Mythos can attack an empty objective in range. Any damage adds a permanent point there.
 
 ## Profiles and online rooms
 
@@ -30,7 +30,7 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 
 - Two players take alternating turns. Inspect any Mythos to view its stats, then choose Move or Deploy for one of your own Mythos and select a highlighted tile.
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
-- After moving, if an opponent is adjacent or within ranged-die range, the moved Mythos may attack or end the turn. It cannot move again during that decision.
+- After moving or deploying, if an opponent is adjacent or within ranged-die range, the Mythos may attack or end the turn. It cannot move again during that decision.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
 - In random mode each Mythos starts with 2 or 3 HP, 3 to 6 attack dice, 2 to 5 defense dice, and movement of 2 or 3. Attack dice share one randomly chosen type, with a 5% chance that a random minority use a different type. Built teams may choose 2–5 HP, 2–8 attack dice, 2–8 defense dice and 1–3 movement, as well as each die's type. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.
 - Melee faces are two misses, three 1-damage hits and one 2-damage hit. Ranged faces are two misses, two half hits, one 1-damage hit and one 2-damage hit. Magic faces are three misses and three 1-damage hits. Defense faces are three misses and three blocks.

@@ -381,7 +381,7 @@ function selectUnit(unit) {
   state.reachable = isOwnAttackPhase() ? collectAttackTargets(unit) : collectReachable(unit);
   elements.promptText.textContent = isOwnAttackPhase() ? "Choose a highlighted opponent to attack, or end your turn." : unit.location
     ? `${unit.name} can move to a connected space or strike a rival.`
-    : `${unit.name} is in the bench. Choose an open spawn tile for your side.`;
+    : `${unit.name} is in the bench. Choose a highlighted open deployment objective.`;
   elements.cancel.hidden = isOwnAttackPhase();
   elements.selectionState.textContent = `PLAYER ${unit.player}`;
   render();
@@ -649,8 +649,8 @@ function deployUnit(unit, x, y) {
   unit.location = keyFor(x, y);
   unit.alive = true;
   state.lastMove = { x, y };
-  addLog(`${unit.name} deploys to an objective.`);
-  endTurn();
+  addLog(`${unit.name} deploys onto the field.`);
+  finishMovement(unit);
 }
 
 function moveUnit(unit, x, y) {
@@ -664,7 +664,11 @@ function moveUnit(unit, x, y) {
   state.lastMove = { x, y };
   addLog(`${unit.name} advances along the lane.`);
 
-  if (isGoalTile(x, y, unit.player)) {
+  finishMovement(unit);
+}
+
+function finishMovement(unit) {
+  if (isGoalTile(unit.x, unit.y, unit.player)) {
     finishGame(unit.player, `${unit.name} reaches the opposing goal.`);
     return;
   }
@@ -820,10 +824,15 @@ function aiShouldReinforce() {
 }
 
 function aiPickSpawn(spawns) {
-  const base = GOAL_POSITIONS[1];
   const rivals = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
   const score = (spot) => rivals.length ? Math.min(...rivals.map((unit) => MythosCombat.hexDistance(unit, spot))) : 0;
   return spawns.reduce((best, spot) => (score(spot) < score(best) ? spot : best));
+}
+
+function aiDeploy(unit, spawns) {
+  const spawn = aiPickSpawn(spawns);
+  deployUnit(unit, spawn.x, spawn.y);
+  if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
 }
 
 function takeAITurn() {
@@ -852,7 +861,7 @@ function takeAITurn() {
   }
 
   const bench = mine.filter((unit) => !unit.location);
-  const openSpawns = bench.length ? [...collectReachable(bench[0]).values()] : [];
+  const openSpawns = bench.length ? MythosObjectives.deploySpots(state, 2) : [];
   const home = GOAL_POSITIONS[1];
   const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && unit.move >= 2 && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
   const blocker = inPlay.find((unit) => unit.x === home.x && unit.y === home.y);
@@ -874,8 +883,7 @@ function takeAITurn() {
       return;
     }
     if (rushers.length && openSpawns.length) {
-      const spawn = aiPickSpawn(openSpawns);
-      deployUnit(aiPickBench(bench, true), spawn.x, spawn.y);
+      aiDeploy(aiPickBench(bench, true), openSpawns);
       return;
     }
   }
@@ -884,8 +892,7 @@ function takeAITurn() {
   const baseSet = blocker && inPlay.length === 1;
   const reinforce = bench.length && (!inPlay.length || baseSet || aiShouldReinforce());
   if (reinforce && openSpawns.length) {
-    const spawn = aiPickSpawn(openSpawns);
-    deployUnit(aiPickBench(bench, defensive && !blocker), spawn.x, spawn.y);
+    aiDeploy(aiPickBench(bench, defensive && !blocker), openSpawns);
     return;
   }
   // Both spawns are filled: clear one so a reinforcement can deploy next turn.

@@ -195,7 +195,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
     game.message = damage.outcome;
   } else {
-    game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys to Player ${player}'s spawn.`;
+    game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys onto the field.`;
   }
   game.pendingAttackUnitId = null;
   MythosObjectives.updateControl(game);
@@ -207,7 +207,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     if (remaining.length < 2) {
       game.gameOver = true;
       game.message = remaining.length ? `Player ${remaining[0]} wins. The final rival is defeated.` : "Both sides are defeated. The match is a draw.";
-    } else if (wasDeployed && !target && attackableFrom(game, unit)) {
+    } else if (!target && attackableFrom(game, unit)) {
       game.pendingAttackUnitId = unit.id;
       game.message = `${unit.name} can attack or end the turn.`;
     } else {
