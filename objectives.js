@@ -82,10 +82,11 @@ const MythosObjectives = (() => {
     return game.mana[player - 1] >= WIN_MANA ? player : null;
   }
 
-  // Objectives not held by an enemy Mythos can be attacked from range 1, or range 2 with a ranged die.
+  // Only the center objective can be attacked, and not while a Mythos stands on it; it can be attacked from range 1, or range 2 with a ranged die.
   function attackableObjectives(game, unit) {
     if (!unit.location || !unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die))) return [];
     return game.objectives.filter((objective) => {
+      if (objective.home) return false;
       if (unitAt(game, objective.x, objective.y)) return false;
       const distance = hexDistance(unit, objective);
       return distance === 1 || (distance === 2 && unit.dice.includes("ranged"));

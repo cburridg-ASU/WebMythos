@@ -271,3 +271,11 @@ test("objectives: blocked home objectives stop base mana; center control adds on
   MythosObjectives.updateControl(game);
   assert.equal(MythosObjectives.manaGain(game, 1), 1);
 });
+
+test("objectives: home objectives cannot be attacked", () => {
+  const MythosObjectives = require("../objectives");
+  const game = createGame("v2-1234abcd");
+  const unit = game.units[0];
+  Object.assign(unit, { x: 1, y: 1, location: "1,1", dice: ["melee", "melee", "melee"] });
+  assert.deepEqual(MythosObjectives.attackableObjectives(game, unit), []);
+});
