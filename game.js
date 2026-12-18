@@ -170,7 +170,7 @@ function startMap(seed) {
   elements.mapName.textContent = state.map.name;
   elements.mapSeed.value = seed;
   elements.seedLabel.textContent = seed;
-  document.title = `Mythos | ${state.map.name}`;
+  document.title = "Mythos Realms, the monster summoning conquest strategy game.";
   const url = new URL(location.href);
   url.searchParams.set("map", seed);
   try {
@@ -941,7 +941,9 @@ function updateTurnStatus() {
   one.classList.toggle("is-current", state.currentPlayer === 1 && !state.gameOver);
   two.classList.toggle("is-current", state.currentPlayer === 2 && !state.gameOver);
   for (const [player, id] of [[1, "#player-one-status"], [2, "#player-two-status"]]) {
-    document.querySelector(`#player-${player === 1 ? "one" : "two"}-mana`).textContent = `Mana ${state.mana[player - 1]}/${MythosObjectives.WIN_MANA}`;
+    const meter = document.querySelector(`#player-${player === 1 ? "one" : "two"}-mana`);
+    meter.replaceChildren(Object.assign(document.createElement("b"), { textContent: state.mana[player - 1] }), ` / ${MythosObjectives.WIN_MANA} MANA`);
+    meter.style.setProperty("--mana", `${Math.min(100, state.mana[player - 1] / MythosObjectives.WIN_MANA * 100)}%`);
     let status = state.gameOver ? "Match ended" : state.currentPlayer === player ? "Your turn" : "Waiting";
     if (window.onlineSession?.inRoom && !state.gameOver) {
       status = window.onlineSession.reconnecting ? "Reconnecting" : !window.onlineSession.playing ? "In lobby" : !window.onlineSession.connected.every(Boolean) ? "Paused" : state.currentPlayer !== player ? "Waiting" : player === window.onlineSession.player ? "Your turn" : "Their turn";
