@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 const MythosCombat = require("./combat");
 const MythosData = require("./mythos-data");
+const MythosObjectives = require("./objectives");
 const CHARACTER_FILES = require("./characters");
 
 const SIZE = 7;
@@ -14,7 +15,7 @@ const SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "mythos-data.js", "game.js", "styles.css", "characters.js", "online.js", "team-builder.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "mythos-data.js", "game.js", "styles.css", "characters.js", "online.js", "team-builder.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
@@ -88,7 +89,9 @@ function createGame(seed, teams = null) {
     y: null,
     location: null,
   })));
-  return { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, objectives: MythosObjectives.createObjectives(), mana: MythosObjectives.startMana(), round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  MythosObjectives.startTurn(game, 1);
+  return game;
 }
 
 function neighbors(x, y) {
@@ -103,7 +106,7 @@ function occupant(game, x, y) {
 }
 
 function canReach(game, unit, x, y) {
-  if (!unit.location) return x === (unit.player === 1 ? 0 : SIZE - 1) && (y === 1 || y === 5) && !occupant(game, x, y) ? { x, y } : null;
+  if (!unit.location) return MythosObjectives.canDeployAt(game, unit.player, x, y) ? { x, y } : null;
   const queue = [{ x: unit.x, y: unit.y, steps: 0 }];
   const visited = new Set([`${unit.x},${unit.y}`]);
   while (queue.length) {
@@ -123,17 +126,22 @@ function canReach(game, unit, x, y) {
 
 function attackableFrom(game, unit) {
   const canAttack = unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die));
-  return canAttack && game.units.some((target) => {
+  return canAttack && (MythosObjectives.attackableObjectives(game, unit).length > 0 || game.units.some((target) => {
     if (!target.alive || !target.location || target.player === unit.player) return false;
     const distance = MythosCombat.hexDistance(unit, target);
     return distance === 1 || (distance === 2 && unit.dice.includes("ranged"));
-  });
+  }));
 }
 
 function advanceTurn(game, player) {
   game.pendingAttackUnitId = null;
   if (player === 2) game.round += 1;
   game.currentPlayer = player === 1 ? 2 : 1;
+  const winner = MythosObjectives.startTurn(game, game.currentPlayer);
+  if (winner) {
+    game.gameOver = true;
+    game.message = `Player ${winner} wins. They reached ${MythosObjectives.WIN_MANA} mana.`;
+  }
 }
 
 function performAction(game, player, action, random = () => crypto.randomInt(2 ** 24) / 2 ** 24) {
@@ -148,6 +156,14 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
   if (!unit || (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id)) return false;
   const target = occupant(game, action.x, action.y);
+  if (game.pendingAttackUnitId === unit.id && !target) {
+    const objective = MythosObjectives.objectiveAt(game, action.x, action.y);
+    if (!objective || !MythosObjectives.attackableObjectives(game, unit).includes(objective)) return false;
+    const result = MythosObjectives.attack(game, MythosCombat, unit, objective, random);
+    game.message = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
+    advanceTurn(game, player);
+    return true;
+  }
   if (action.attackMode && !["approach", "ranged"].includes(action.attackMode)) return false;
   const ranged = action.attackMode === "ranged";
   const range = ranged && unit.location ? MythosCombat.hexDistance(unit, { x: action.x, y: action.y }) : 1;
@@ -182,6 +198,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys to Player ${player}'s spawn.`;
   }
   game.pendingAttackUnitId = null;
+  MythosObjectives.updateControl(game);
   if (unit.alive && unit.x === (player === 1 ? SIZE - 1 : 0) && unit.y === Math.floor(SIZE / 2)) {
     game.gameOver = true;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;

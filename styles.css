@@ -489,3 +489,9 @@ kbd { border-color: #a2b7a3; background: #dce5ca; color: #34584b; }
   .top-actions { gap: 4px; }
   .player-chip small { max-width: 75px; }
 }
+
+.cell.is-objective .hex-marker { background: #5b4a8fe8; border-color: #d9ccff; }
+.cell.is-objective.owner-1 .hex-marker { background: #a52e32; border-color: #ffc5a4; }
+.cell.is-objective.owner-2 .hex-marker { background: #245b55e8; border-color: #f6e2a2; }
+.obj-score { position: absolute; z-index: 1; top: 14%; padding: 0 5px; border-radius: 8px; background: #1d2a2fd9; color: #fff3cc; font: 800 10px "Alegreya Sans", sans-serif; pointer-events: none; }
+.player-chip .mana { margin-top: 2px; }

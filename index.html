@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="styles.css">
     <script src="art.js" defer></script>
     <script src="combat.js" defer></script>
+    <script src="objectives.js" defer></script>
     <script src="mythos-data.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
@@ -65,11 +66,11 @@
           <div class="matchbar">
             <div class="player-chip player-one" id="player-one-chip">
               <span class="player-marker" id="player-one-avatar">I</span>
-              <span><small id="player-one-name">PLAYER ONE</small><strong id="player-one-status">Your turn</strong></span>
+              <span><small id="player-one-name">PLAYER ONE</small><strong id="player-one-status">Your turn</strong><small class="mana" id="player-one-mana">Mana 0/25</small></span>
             </div>
             <div class="round-label"><small>ROUND</small><strong id="round-number">01</strong></div>
             <div class="player-chip player-two" id="player-two-chip">
-              <span><small id="player-two-name">PLAYER TWO</small><strong id="player-two-status">Waiting</strong></span>
+              <span><small id="player-two-name">PLAYER TWO</small><strong id="player-two-status">Waiting</strong><small class="mana" id="player-two-mana">Mana 1/25</small></span>
               <span class="player-marker" id="player-two-avatar">II</span>
             </div>
           </div>

@@ -57,6 +57,8 @@ const state = {
   gameOver: false,
   lastMove: null,
   moveCount: 0,
+  objectives: [],
+  mana: [0, 0],
 };
 
 const elements = {
@@ -250,6 +252,9 @@ function setupGame() {
   state.moveCount = 0;
   state.gameOver = false;
   state.lastMove = null;
+  state.objectives = MythosObjectives.createObjectives();
+  state.mana = MythosObjectives.startMana();
+  MythosObjectives.startTurn(state, 1);
 
   elements.log.replaceChildren();
   elements.round.textContent = "01";
@@ -266,10 +271,8 @@ function collectReachable(unit) {
   const reachable = new Map();
 
   if (!unit.location) {
-    for (const spawn of SPAWN_POSITIONS[unit.player]) {
-      if (!getOccupant(spawn.x, spawn.y)) {
-        reachable.set(keyFor(spawn.x, spawn.y), { x: spawn.x, y: spawn.y, occupant: null });
-      }
+    for (const spot of MythosObjectives.deploySpots(state, unit.player)) {
+      reachable.set(keyFor(spot.x, spot.y), { x: spot.x, y: spot.y, occupant: null });
     }
     return reachable;
   }
@@ -322,6 +325,9 @@ function collectAttackTargets(unit) {
     if (distance === 1 || (distance === 2 && unit.dice.includes("ranged"))) {
       targets.set(keyFor(opponent.x, opponent.y), { x: opponent.x, y: opponent.y, occupant: opponent, approach: distance === 1 ? { x: unit.x, y: unit.y } : null, ranged: distance === 2 });
     }
+  }
+  for (const objective of MythosObjectives.attackableObjectives(state, unit)) {
+    targets.set(keyFor(objective.x, objective.y), { x: objective.x, y: objective.y, occupant: null, objective: true, approach: null, ranged: MythosCombat.hexDistance(unit, objective) === 2 });
   }
   return targets;
 }
@@ -384,6 +390,7 @@ function selectUnit(unit) {
 }
 
 function render() {
+  MythosObjectives.updateControl(state);
   renderBoard();
   renderRoster();
   updateTurnStatus();
@@ -440,15 +447,28 @@ function renderBoard() {
       if (isSpawnTile(x, y, 1)) cell.classList.add("is-spawn-one");
       if (isSpawnTile(x, y, 2)) cell.classList.add("is-spawn-two");
       if (isGoalTile(x, y, 1) || isGoalTile(x, y, 2)) cell.classList.add("is-goal");
-      if (target) cell.classList.add(target.occupant ? "is-duel" : "is-move");
+      if (target) cell.classList.add(target.occupant || target.objective ? "is-duel" : "is-move");
       if (isSelected) cell.classList.add("is-selected");
       if (lastMove) cell.classList.add("is-last-move");
 
-      if (cell.classList.contains("is-spawn") || cell.classList.contains("is-goal")) {
+      const objective = MythosObjectives.objectiveAt(state, x, y);
+      if (objective) {
+        const one = MythosObjectives.points(state, objective, 1);
+        const two = MythosObjectives.points(state, objective, 2);
+        cell.classList.add("is-objective", `owner-${objective.owner}`);
+        cell.setAttribute("aria-label", `${cell.getAttribute("aria-label")}, objective ${objective.owner ? `controlled by Player ${objective.owner}` : "uncontrolled"}, points ${one} to ${two}`);
+        const score = document.createElement("span");
+        score.className = "obj-score";
+        score.setAttribute("aria-hidden", "true");
+        score.textContent = `${one}·${two}`;
+        cell.append(score);
+      }
+
+      if (cell.classList.contains("is-spawn") || cell.classList.contains("is-goal") || objective) {
         const marker = document.createElement("span");
         marker.className = "hex-marker";
         marker.setAttribute("aria-hidden", "true");
-        marker.textContent = cell.classList.contains("is-goal") ? "★" : x === 0 ? "I" : "II";
+        marker.textContent = cell.classList.contains("is-goal") ? "★" : !cell.classList.contains("is-spawn") ? "◆" : x === 0 ? "I" : "II";
         cell.append(marker);
       }
 
@@ -522,6 +542,11 @@ function dieLabel(type) {
 
 let pendingAttack = null;
 function attackTarget(unit, target, attackMode) {
+  if (target.objective) {
+    if (window.onlineSession?.inRoom) window.onlineSession.performAction(unit.id, target.x, target.y);
+    else resolveObjectiveAttack(unit, target);
+    return;
+  }
   if (window.onlineSession?.inRoom) {
     window.onlineSession.performAction(unit.id, target.x, target.y, attackMode);
   } else {
@@ -563,6 +588,10 @@ function onCellClick(x, y) {
   }
 
   if (target) {
+    if (target.objective) {
+      attackTarget(selected, target, "ranged");
+      return;
+    }
     if (target.occupant && target.occupant.player !== selected.player) {
       if (target.ranged && target.approach) {
         pendingAttack = { unit: selected, target };
@@ -578,7 +607,7 @@ function onCellClick(x, y) {
       return;
     }
 
-    if (!selected.location && isSpawnTile(x, y, selected.player)) {
+    if (!selected.location && MythosObjectives.canDeployAt(state, selected.player, x, y)) {
       deployUnit(selected, x, y);
       return;
     }
@@ -610,7 +639,7 @@ function onCellClick(x, y) {
 
 function deployUnit(unit, x, y) {
   if (getOccupant(x, y)) return;
-  if (!isSpawnTile(x, y, unit.player)) return;
+  if (!MythosObjectives.canDeployAt(state, unit.player, x, y)) return;
 
   state.board[y][x] = unit.id;
   unit.x = x;
@@ -618,7 +647,7 @@ function deployUnit(unit, x, y) {
   unit.location = keyFor(x, y);
   unit.alive = true;
   state.lastMove = { x, y };
-  addLog(`${unit.name} deploys to the ${unit.player === 1 ? "Player One" : "Player Two"} spawn.`);
+  addLog(`${unit.name} deploys to an objective.`);
   endTurn();
 }
 
@@ -652,6 +681,16 @@ function moveUnit(unit, x, y) {
     elements.board.querySelector(".cell.is-duel")?.focus({ preventScroll: true });
     return;
   }
+  endTurn();
+}
+
+function resolveObjectiveAttack(unit, target) {
+  const objective = MythosObjectives.objectiveAt(state, target.x, target.y);
+  const result = MythosObjectives.attack(state, MythosCombat, unit, objective);
+  const outcome = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
+  setDuelDisplay({ damageToDefender: result.damageToDefender, damageToAttacker: 0, attackerName: unit.name, defenderName: "Objective", outcome });
+  addLog(outcome);
+  showToast(outcome);
   endTurn();
 }
 
@@ -695,6 +734,13 @@ function endTurn() {
   state.moveCount += 1;
   if (state.currentPlayer === 2) state.round += 1;
   state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
+  const winner = MythosObjectives.startTurn(state, state.currentPlayer);
+  const gained = MythosObjectives.controlled(state, state.currentPlayer).length;
+  if (gained) addLog(`Player ${state.currentPlayer} gains ${gained} mana.`);
+  if (winner) {
+    finishGame(winner, `They reached ${MythosObjectives.WIN_MANA} mana.`);
+    return;
+  }
   state.selectedId = null;
   state.inspectedId = null;
   state.pendingAttackUnitId = null;
@@ -732,19 +778,24 @@ function scheduleAI() {
 }
 
 function aiAttackScore(unit, target) {
+  if (target.objective) return MythosObjectives.objectiveAt(state, target.x, target.y).owner === 2 ? -50 : 5;
   return (target.occupant.health <= 1 ? 100 : 0) - target.occupant.health * 10 + unit.health;
 }
 
 function bestAITarget(unit, targets) {
   let best = null;
   for (const target of targets.values()) {
-    if (!target.occupant || target.occupant.player === unit.player) continue;
+    if (target.occupant?.player === unit.player || (!target.occupant && !target.objective)) continue;
     if (!best || aiAttackScore(unit, target) > aiAttackScore(unit, best)) best = target;
   }
   return best;
 }
 
 function aiStrike(unit, target) {
+  if (target.objective) {
+    resolveObjectiveAttack(unit, target);
+    return;
+  }
   const ranged = target.ranged;
   resolveDuel(unit, target.occupant, ranged ? { x: unit.x, y: unit.y } : target.approach, ranged ? MythosCombat.hexDistance(unit, target.occupant) : 1);
 }
@@ -856,7 +907,8 @@ function takeAITurn() {
       if (clearing.length && !clearing.includes(unit)) continue;
       if (isSpawnTile(option.x, option.y, 1)) blockDeploy ??= { unit, option };
       const destination = wantBase && aiTilt(unit) > 0 ? home : goal;
-      const distance = MythosCombat.hexDistance(option, destination);
+      const wanted = state.objectives.some((objective) => objective.owner !== 2 && MythosCombat.hexDistance(option, objective) <= 1);
+      const distance = MythosCombat.hexDistance(option, destination) - (wanted ? 3 : 0);
       if (!advance || distance < advance.distance) advance = { unit, option, distance };
     }
   }
@@ -889,6 +941,7 @@ function updateTurnStatus() {
   one.classList.toggle("is-current", state.currentPlayer === 1 && !state.gameOver);
   two.classList.toggle("is-current", state.currentPlayer === 2 && !state.gameOver);
   for (const [player, id] of [[1, "#player-one-status"], [2, "#player-two-status"]]) {
+    document.querySelector(`#player-${player === 1 ? "one" : "two"}-mana`).textContent = `Mana ${state.mana[player - 1]}/${MythosObjectives.WIN_MANA}`;
     let status = state.gameOver ? "Match ended" : state.currentPlayer === player ? "Your turn" : "Waiting";
     if (window.onlineSession?.inRoom && !state.gameOver) {
       status = window.onlineSession.reconnecting ? "Reconnecting" : !window.onlineSession.playing ? "In lobby" : !window.onlineSession.connected.every(Boolean) ? "Paused" : state.currentPlayer !== player ? "Waiting" : player === window.onlineSession.player ? "Your turn" : "Their turn";
