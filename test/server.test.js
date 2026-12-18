@@ -210,11 +210,13 @@ test("post-move ranged attacks use the final position and may be skipped", () =>
 test("objectives: home tiles are always deployable, center needs control, mana accrues per turn", () => {
   const MythosObjectives = require("../objectives");
   const game = createGame("v2-1234abcd");
-  assert.deepEqual(game.mana, [2, 1]);
+  assert.deepEqual(game.mana, [0, 1]);
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 3, y: 3 }), false);
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 6, y: 1 }), false);
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 0, y: 1 }), true);
-  assert.deepEqual(game.mana, [2, 3]);
+  assert.deepEqual(game.mana, [0, 1]);
+  assert.equal(performAction(game, 2, { unitId: game.units[6].id, x: 6, y: 1 }), true);
+  assert.deepEqual(game.mana, [2, 1]);
   assert.equal(MythosObjectives.objectiveAt(game, 3, 3).owner, 0);
 });
 

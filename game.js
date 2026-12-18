@@ -735,7 +735,7 @@ function endTurn() {
   if (state.currentPlayer === 2) state.round += 1;
   state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
   const winner = MythosObjectives.startTurn(state, state.currentPlayer);
-  const gained = MythosObjectives.controlled(state, state.currentPlayer).length;
+  const gained = MythosObjectives.manaGain(state, state.currentPlayer);
   if (gained) addLog(`Player ${state.currentPlayer} gains ${gained} mana.`);
   if (winner) {
     finishGame(winner, `They reached ${MythosObjectives.WIN_MANA} mana.`);

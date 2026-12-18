@@ -65,10 +65,16 @@ const MythosObjectives = (() => {
     return game.objectives.filter((objective) => canDeployAt(game, player, objective.x, objective.y));
   }
 
-  // Called when a player's turn begins: one mana per controlled objective. Returns the winner, if any.
+  // One mana per controlled objective, but nothing for a player with no Mythos on the board.
+  function manaGain(game, player) {
+    const inPlay = game.units.some((unit) => unit.player === player && unit.alive && unit.location);
+    return inPlay ? controlled(game, player).length : 0;
+  }
+
+  // Called when a player's turn begins. Returns the winner, if any.
   function startTurn(game, player) {
     updateControl(game);
-    game.mana[player - 1] += controlled(game, player).length;
+    game.mana[player - 1] += manaGain(game, player);
     return game.mana[player - 1] >= WIN_MANA ? player : null;
   }
 
@@ -92,7 +98,7 @@ const MythosObjectives = (() => {
     return { ...result, range, hit };
   }
 
-  return { SIZE, WIN_MANA, DEFENSE_DICE, createObjectives, startMana, objectiveAt, unitAt, points, updateControl, controlled, canDeployAt, deploySpots, startTurn, attackableObjectives, attack };
+  return { SIZE, WIN_MANA, DEFENSE_DICE, createObjectives, startMana, objectiveAt, unitAt, points, updateControl, controlled, manaGain, canDeployAt, deploySpots, startTurn, attackableObjectives, attack };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosObjectives;
