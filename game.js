@@ -776,6 +776,26 @@ function takeAITurn() {
 
   const bench = mine.filter((unit) => !unit.location);
   const openSpawns = bench.length ? [...collectReachable(bench[0]).values()] : [];
+  const home = GOAL_POSITIONS[1];
+  const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && unit.move >= 2 && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
+  const blocker = inPlay.find((unit) => unit.x === home.x && unit.y === home.y);
+
+  // A fast rival is closing in: put a Mythos on the home base so it can't be taken.
+  if (rushers.length && !blocker) {
+    for (const unit of inPlay) {
+      if (collectReachable(unit).has(keyFor(home.x, home.y))) {
+        moveUnit(unit, home.x, home.y);
+        if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
+        return;
+      }
+    }
+    if (openSpawns.length) {
+      const spawn = aiPickSpawn(openSpawns);
+      deployUnit(bench[0], spawn.x, spawn.y);
+      return;
+    }
+  }
+
   const reinforce = bench.length && (!inPlay.length || aiShouldReinforce());
   if (reinforce && openSpawns.length) {
     const spawn = aiPickSpawn(openSpawns);
@@ -784,15 +804,27 @@ function takeAITurn() {
   }
   // Both spawns are filled: clear one so a reinforcement can deploy next turn.
   const clearing = reinforce && inPlay.length ? inPlay.filter((unit) => isSpawnTile(unit.x, unit.y, 2)) : [];
-  if (!inPlay.length) {
+
+  // The base blocker holds its tile while threatened, but still strikes from it.
+  const holding = rushers.length && blocker ? blocker : null;
+  if (holding) {
+    const target = bestAITarget(holding, collectAttackTargets(holding));
+    if (target) {
+      aiStrike(holding, target);
+      return;
+    }
+  }
+  const movers = inPlay.filter((unit) => unit !== holding);
+  if (!movers.length) {
     endTurn();
     return;
   }
 
   let winning = null;
   let attack = null;
+  let blockDeploy = null;
   let advance = null;
-  for (const unit of inPlay) {
+  for (const unit of movers) {
     const reachable = collectReachable(unit);
     for (const option of reachable.values()) {
       if (option.occupant) {
@@ -802,6 +834,7 @@ function takeAITurn() {
       }
       if (option.x === goal.x && option.y === goal.y) winning = { unit, option };
       if (clearing.length && !clearing.includes(unit)) continue;
+      if (isSpawnTile(option.x, option.y, 1)) blockDeploy ??= { unit, option };
       const distance = MythosCombat.hexDistance(option, goal);
       if (!advance || distance < advance.distance) advance = { unit, option, distance };
     }
@@ -809,6 +842,7 @@ function takeAITurn() {
 
   if (winning) moveUnit(winning.unit, winning.option.x, winning.option.y);
   else if (attack) aiStrike(attack.unit, attack.target);
+  else if (blockDeploy && state.units.some((unit) => unit.player === 1 && unit.alive && !unit.location)) moveUnit(blockDeploy.unit, blockDeploy.option.x, blockDeploy.option.y);
   else if (advance) moveUnit(advance.unit, advance.option.x, advance.option.y);
   else endTurn();
   if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
