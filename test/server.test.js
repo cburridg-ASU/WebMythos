@@ -14,6 +14,85 @@ function rolls(indices) {
   return () => (indices[index++] ?? 5) / 6;
 }
 
+test("server rejects removed spaces and paths through gaps", () => {
+  const game = createGame("v3-00000003");
+  const unit = game.units[0];
+  Object.assign(unit, { x: 0, y: 1, location: "0,1", move: 3 });
+  game.board[1][0] = unit.id;
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 2 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 2 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 3 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 1 }), true);
+});
+
+test("server enforces the new map shapes", () => {
+  const game = createGame("v4-00000004");
+  const unit = game.units[0];
+  Object.assign(unit, { x: 0, y: 1, location: "0,1", move: 1 });
+  game.board[1][0] = unit.id;
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 0 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 2 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 1 }), true);
+});
+
+test("varied deployment and goal positions are enforced for both players", () => {
+  const seed = "v5-00000020";
+  const deployed = createGame(seed);
+  const unit = deployed.units[0];
+  assert.equal(performAction(deployed, 1, { unitId: unit.id, x: 0, y: 1 }), false);
+  assert.equal(performAction(deployed, 1, { unitId: unit.id, x: 0, y: 3 }), true);
+  for (const player of [1, 2]) {
+    const game = createGame(seed);
+    const runner = game.units[(player - 1) * 6];
+    const x = player === 1 ? 5 : 1;
+    Object.assign(runner, { x, y: 1, location: `${x},1`, move: 1 });
+    game.board[1][x] = runner.id;
+    game.currentPlayer = player;
+    assert.equal(performAction(game, player, { unitId: runner.id, x: player === 1 ? 6 : 0, y: 1 }), true);
+    assert.equal(game.gameOver, true);
+  }
+  const oldGoal = createGame(seed);
+  const runner = oldGoal.units[0];
+  Object.assign(runner, { x: 5, y: 3, location: "5,3", move: 1 });
+  oldGoal.board[3][5] = runner.id;
+  assert.equal(performAction(oldGoal, 1, { unitId: runner.id, x: 6, y: 3 }), true);
+  assert.equal(oldGoal.gameOver, false);
+});
+
+test("the relocated center objective can be attacked after moving", () => {
+  const game = createGame("v5-00000020");
+  const unit = game.units[0];
+  Object.assign(unit, { x: 3, y: 3, location: "3,3", move: 1, dice: ["magic"] });
+  game.board[3][3] = unit.id;
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 3, y: 2 }), true);
+  assert.equal(game.pendingAttackUnitId, unit.id);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 3, y: 1 }, rolls([0, 5, 5, 5])), true);
+  assert.equal(game.objectives.find((objective) => objective.home === 0).bonus[0], 1);
+});
+
+test("corner maps deploy on both adjoining edges and win at the opposite base", () => {
+  const seed = "v6-00000048";
+  for (const [player, spawns, approach, goal] of [
+    [1, [[2, 0], [0, 1]], [5, 6], [6, 6]],
+    [2, [[5, 6], [6, 5]], [2, 0], [1, 0]],
+  ]) {
+    for (const [x, y] of spawns) {
+      const game = createGame(seed);
+      game.currentPlayer = player;
+      const unit = game.units[(player - 1) * 6];
+      assert.equal(performAction(game, player, { unitId: unit.id, x, y }), true);
+      assert.equal(unit.location, `${x},${y}`);
+    }
+    const game = createGame(seed);
+    game.currentPlayer = player;
+    const unit = game.units[(player - 1) * 6];
+    Object.assign(unit, { x: approach[0], y: approach[1], location: approach.join(","), move: 1 });
+    game.board[unit.y][unit.x] = unit.id;
+    assert.equal(performAction(game, player, { unitId: unit.id, x: goal[0], y: goal[1] }), true);
+    assert.equal(game.gameOver, true);
+  }
+});
+
 test("server validates turns and spawn positions", () => {
   const game = createGame("v2-1234abcd");
   const unit = game.units[0];

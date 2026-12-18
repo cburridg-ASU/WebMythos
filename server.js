@@ -6,16 +6,17 @@ const { WebSocketServer, WebSocket } = require("ws");
 const MythosCombat = require("./combat");
 const MythosData = require("./mythos-data");
 const MythosObjectives = require("./objectives");
+const MythosMap = require("./map-layout");
 const CHARACTER_FILES = require("./characters");
 
-const SIZE = 7;
+const SIZE = MythosMap.SIZE;
 const BENCH_SIZE = 6;
 const RECONNECT_GRACE_MS = 15 * 60 * 1000;
-const SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
+const SEED_PATTERN = MythosMap.SEED_PATTERN;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "mythos-data.js", "game.js", "styles.css", "characters.js", "online.js", "team-builder.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "characters.js", "online.js", "team-builder.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
@@ -89,7 +90,7 @@ function createGame(seed, teams = null) {
     y: null,
     location: null,
   })));
-  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, objectives: MythosObjectives.createObjectives(), mana: MythosObjectives.startMana(), round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
   MythosObjectives.startTurn(game, 1);
   return game;
 }
@@ -113,7 +114,7 @@ function canReach(game, unit, x, y) {
     const current = queue.shift();
     for (const spot of neighbors(current.x, current.y)) {
       const key = `${spot.x},${spot.y}`;
-      if (visited.has(key) || current.steps + 1 > unit.move) continue;
+      if (!MythosMap.isPlayable(game.seed, spot.x, spot.y) || visited.has(key) || current.steps + 1 > unit.move) continue;
       const other = occupant(game, spot.x, spot.y);
       if (other && other.player === unit.player) continue;
       if (spot.x === x && spot.y === y) return other ? { x: current.x, y: current.y } : { x, y };
@@ -152,7 +153,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     advanceTurn(game, player);
     return true;
   }
-  if (!Number.isInteger(action.x) || !Number.isInteger(action.y) || action.x < 0 || action.y < 0 || action.x >= SIZE || action.y >= SIZE) return false;
+  if (!MythosMap.isPlayable(game.seed, action.x, action.y)) return false;
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
   if (!unit || (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id)) return false;
   const target = occupant(game, action.x, action.y);
@@ -199,7 +200,8 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   }
   game.pendingAttackUnitId = null;
   MythosObjectives.updateControl(game);
-  if (unit.alive && unit.x === (player === 1 ? SIZE - 1 : 0) && unit.y === Math.floor(SIZE / 2)) {
+  const goal = MythosMap.positions(game.seed).goals[player];
+  if (unit.alive && unit.x === goal.x && unit.y === goal.y) {
     game.gameOver = true;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
   } else {

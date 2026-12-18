@@ -13,15 +13,11 @@ const MythosObjectives = (() => {
   }
 
   // owner is the controlling player (0 = nobody); bonus holds permanent points earned by damaging the objective.
-  function createObjectives() {
-    const middle = Math.floor(SIZE / 2);
-    return [
-      { x: 0, y: 1, home: 1, owner: 1, bonus: [0, 0] },
-      { x: 0, y: 5, home: 1, owner: 1, bonus: [0, 0] },
-      { x: SIZE - 1, y: 1, home: 2, owner: 2, bonus: [0, 0] },
-      { x: SIZE - 1, y: 5, home: 2, owner: 2, bonus: [0, 0] },
-      { x: middle, y: middle, home: 0, owner: 0, bonus: [0, 0] },
-    ];
+  function createObjectives(positions) {
+    const home = [1, 2].flatMap((player) => positions.spawns[player].map((spot) => ({
+      ...spot, home: player, owner: player, bonus: [0, 0],
+    })));
+    return [...home, { ...positions.center, home: 0, owner: 0, bonus: [0, 0] }];
   }
 
   function startMana() {

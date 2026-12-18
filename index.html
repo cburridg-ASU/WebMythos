@@ -15,6 +15,7 @@
     <script src="combat.js" defer></script>
     <script src="objectives.js" defer></script>
     <script src="mythos-data.js" defer></script>
+    <script src="map-layout.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
     <script src="online.js" defer></script>
@@ -45,6 +46,7 @@
         </div>
         <div class="menu-grid">
           <section class="menu-tile menu-play" aria-labelledby="play-title">
+            <img class="menu-art" src="assets/monsters/Used/3Tatsu_Idle.png" alt="">
             <span class="menu-tile-number">01 / THE BATTLEFIELD</span>
             <h2 id="play-title">Play local</h2>
             <p>Challenge a friend or test your team against the AI.</p>
@@ -56,10 +58,10 @@
             <p class="menu-status" id="local-start-status" role="status"></p>
             <button class="menu-resume" id="resume-match" type="button" hidden>Return to match →</button>
           </section>
-          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and shape their strengths.</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" src="assets/monsters/Used/1Dum%20Roc_Idle.png" alt=""><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and shape their strengths.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" src="assets/monsters/Used/71Fiasco_Idle.png" alt=""><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" src="assets/monsters/Used/107Akontista_Idle.png" alt=""><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" src="assets/monsters/Used/54Polyp_Idle.png" alt=""><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
         </div>
         <p class="menu-footnote">SUMMON &nbsp; / &nbsp; STRATEGIZE &nbsp; / &nbsp; CONQUER</p>
       </section>
@@ -126,16 +128,21 @@
 
           <div class="battle-sidebar">
           <section class="unit-inspector" id="unit-inspector" aria-label="Mythos details" aria-live="polite" hidden>
-            <img class="inspector-portrait" id="inspector-image" alt="">
-            <div class="inspector-details">
+            <div class="inspector-header">
               <span class="inspector-team" id="inspector-team"></span>
-              <strong class="inspector-name" id="inspector-name"></strong>
-              <div class="inspector-stats"><span id="inspector-hp"></span><span id="inspector-move"></span><span class="inspector-faces" id="inspector-faces"></span></div>
-            </div>
-            <div class="inspector-actions">
-              <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
               <button class="inspector-close" id="close-inspector" type="button" aria-label="Close Mythos details" title="Close Mythos details">×</button>
             </div>
+            <div class="inspector-hero">
+              <img class="inspector-portrait" id="inspector-image" alt="">
+              <strong class="inspector-name" id="inspector-name"></strong>
+            </div>
+            <div class="inspector-stats">
+              <div><span>HEALTH</span><strong id="inspector-hp"></strong></div>
+              <div><span>MOVE</span><strong id="inspector-move"></strong></div>
+              <div><span>DEFENSE</span><strong id="inspector-defense"></strong></div>
+            </div>
+            <div class="inspector-attack"><span>ATTACK DICE</span><div class="inspector-faces" id="inspector-faces"></div></div>
+            <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
           </section>
           <div class="win-strip" aria-label="Win conditions">
             <strong>WIN BY</strong>
@@ -225,6 +232,7 @@
           <select id="team-player"><option value="1">Player 1 / Your online team</option><option value="2">Player 2 (local)</option></select>
           <form id="team-form">
             <p id="team-count" aria-live="polite"></p>
+            <div class="team-overview" id="team-overview" role="group" aria-label="Team slots"></div>
             <div id="team-slots"></div>
             <button class="room-leave" id="add-mythos" type="button">Add Mythos</button>
             <button class="squad-button" type="submit">Save team</button>
@@ -238,7 +246,7 @@
         <div class="guide-content">
           <section><span>01</span><div><h3>Summon your squad</h3><p>Choose a Mythos from your squad and deploy it to an open home objective, or an open objective you control. A deployed Mythos can attack immediately.</p></div></section>
           <section><span>02</span><div><h3>Move &amp; attack</h3><p>Take turns moving one Mythos up to its speed. Mythos block movement. Attack an adjacent rival, or strike from two hexes away with ranged dice. You may attack after moving or end your turn.</p></div></section>
-          <section><span>03</span><div><h3>Control the field</h3><p>Each Mythos on or adjacent to an objective contributes a point. Damage the empty center objective to add permanent points. The player with more points controls it; ties keep the current controller.</p></div></section>
+          <section><span>03</span><div><h3>Control the field</h3><p>Each Mythos on or adjacent to an objective contributes a point. Damage the empty center objective to add permanent points. The player with more points controls it; ties keep the current controller. Goal, spawn, and center objective positions vary by map.</p></div></section>
           <section><span>04</span><div><h3>Claim victory</h3><p>Win by reaching 30 mana, reaching the opposing goal, or defeating every rival. Gain mana at the start of your turn while you have a Mythos on the board: one for an unblocked home objective and one for controlling the center.</p></div></section>
           <section><span>05</span><div><h3>Roll the dice</h3><p>Attackers roll attack dice; defenders roll defense dice. Blocks cancel melee and ranged hits, while magic ignores blocks. Ranged damage doubles against melee; melee doubles against magic.</p></div></section>
         </div>

@@ -43,7 +43,7 @@ The main menu offers local match modes, the team builder, profile, online lobby,
 
 ## Map seeds
 
-Each new match generates a new map and name. Open **Map Seed** to save the current map in your browser, or enter a seed and choose **Load** to recreate it. New seeds use the `v2-` prefix; older eight-character seeds remain supported. Saved maps stay in that browser; the URL also contains the seed for bookmarking or sharing. Mythos and stats are randomized independently of the map seed.
+Each new match generates a new map and name, with mirrored side-to-side or corner-to-corner goals and spawns and a neutral objective on the middle axis. Corner bases have one spawn along each adjoining edge. Open **Map Seed** to save the current map in your browser, or enter a seed and choose **Load** to recreate it. New seeds use the `v6-` prefix; `v3-`, `v4-`, and `v5-` maps retain their original shapes, terrain, and objective positions, while older `v2-` and eight-character seeds retain their terrain and name but use the balanced base shape without the four extra edge hexes. Saved maps stay in that browser; the URL also contains the seed for bookmarking or sharing. Mythos and stats are randomized independently of the map seed.
 
 ## Deploy to Render
 

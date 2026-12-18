@@ -3,6 +3,7 @@
   const playerSelect = document.querySelector("#team-player");
   const form = document.querySelector("#team-form");
   const slots = document.querySelector("#team-slots");
+  const overview = document.querySelector("#team-overview");
   const countLabel = document.querySelector("#team-count");
   const addButton = document.querySelector("#add-mythos");
   const status = document.querySelector("#team-status");
@@ -41,6 +42,7 @@
 
   function renderTeam(team, openIndex = 0) {
     slots.replaceChildren();
+    overview.replaceChildren();
     countLabel.textContent = `${team.length} / ${MythosData.teamSize} Mythos${team.length ? "" : " — add a Mythos to get started."}`;
     addButton.disabled = team.length >= MythosData.teamSize;
     team.forEach((member, index) => {
@@ -48,8 +50,8 @@
       const card = document.createElement("details");
       card.className = "team-card";
       card.open = index === openIndex;
-      card.innerHTML = `<summary></summary><div class="team-card-body">
-        <img class="team-portrait" alt="">
+      card.hidden = index !== openIndex;
+      card.innerHTML = `<summary><img class="team-summary-portrait" alt=""><span class="team-summary-name"></span></summary><div class="team-card-body">
         <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options"></div></fieldset>
         <div class="team-stats">
           <label>Attack dice<select name="${prefix}-count"></select></label>
@@ -62,6 +64,20 @@
         <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
+      const slot = document.createElement("button");
+      slot.type = "button";
+      slot.className = "team-slot";
+      slot.setAttribute("aria-pressed", String(index === openIndex));
+      const slotImage = document.createElement("img");
+      slotImage.alt = "";
+      const slotName = document.createElement("span");
+      slot.append(slotImage, slotName);
+      slot.addEventListener("click", () => {
+        Array.from(slots.children).forEach((item, itemIndex) => { item.hidden = itemIndex !== index; });
+        Array.from(overview.children).forEach((item, itemIndex) => { item.setAttribute("aria-pressed", String(itemIndex === index)); });
+        card.open = true;
+      });
+      overview.append(slot);
       const mythosOptions = card.querySelector(".team-mythos-options");
       MythosData.catalog.forEach((mythos) => {
         const label = document.createElement("label");
@@ -107,8 +123,10 @@
       }
       function updateMythos() {
         const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
-        card.querySelector("summary").textContent = `${index + 1}. ${mythos.name}`;
-        card.querySelector(".team-portrait").src = mythos.image;
+        card.querySelector(".team-summary-name").textContent = `${index + 1}. ${mythos.name}`;
+        card.querySelector(".team-summary-portrait").src = mythos.image;
+        slotImage.src = mythos.image;
+        slotName.textContent = `${index + 1}. ${mythos.name}`;
         card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
       }
       field(`${prefix}-count`).addEventListener("change", updateCount);

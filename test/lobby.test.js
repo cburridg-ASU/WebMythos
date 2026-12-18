@@ -62,6 +62,8 @@ test("two clients share a room and only the active player can move", async () =>
     const charactersScript = await fetch(`http://127.0.0.1:${server.address().port}/characters.js`);
     assert.equal(charactersScript.status, 200);
     assert.equal(await charactersScript.text(), fs.readFileSync(path.join(__dirname, "..", "characters.js"), "utf8"));
+    const mapScript = await fetch(`http://127.0.0.1:${server.address().port}/map-layout.js`);
+    assert.equal(mapScript.status, 200);
     const usedImage = MythosData.catalog[0].image;
     const usedResponse = await fetch(`http://127.0.0.1:${server.address().port}/${encodeURI(usedImage)}`);
     assert.equal(usedResponse.status, 200);
@@ -86,10 +88,11 @@ test("two clients share a room and only the active player can move", async () =>
     await guest.next("room");
     guest.send({ type: "start", seed: "v2-1234abcd" });
     assert.match((await guest.next("error")).message, /host/i);
-    host.send({ type: "start", seed: "v2-1234abcd" });
+    host.send({ type: "start", seed: "v4-1234abc8" });
     await Promise.all([host.next("room"), guest.next("room")]);
     const [hostGame, guestGame] = await Promise.all([host.next("game"), guest.next("game")]);
     assert.deepEqual(hostGame.game, guestGame.game);
+    assert.equal(hostGame.game.seed, "v4-1234abc8");
     const unit = hostGame.game.units[0];
     guest.send({ type: "action", unitId: unit.id, x: 0, y: 1 });
     assert.match((await guest.next("error")).message, /not allowed/i);
@@ -238,10 +241,12 @@ test("two clients share a room and only the active player can move", async () =>
     const [hostReady, guestReady] = await Promise.all([customHost.next("room"), customGuest.next("room")]);
     assert.deepEqual(hostReady.teamReady, [true, true]);
     assert.deepEqual(guestReady.teamReady, [true, true]);
-    customHost.send({ type: "start", seed: "v2-1234abcd" });
+    customHost.send({ type: "start", seed: "v6-00000048" });
     await Promise.all([customHost.next("room"), customGuest.next("room")]);
     const [customGame, otherGame] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
     assert.deepEqual(customGame.game, otherGame.game);
+    assert.equal(customGame.game.seed, "v6-00000048");
+    assert.deepEqual(customGame.game.objectives.map(({ x, y }) => [x, y]), [[2, 0], [0, 1], [5, 6], [6, 5], [3, 3]]);
     assert.equal(customGame.game.units.length, 12);
     for (const [unit, expected] of [[customGame.game.units[0], hostTeam[0]], [customGame.game.units[6], guestTeam[0]]]) {
       assert.equal(unit.mythosId, expected.mythosId);
@@ -253,6 +258,10 @@ test("two clients share a room and only the active player can move", async () =>
     }
     customGuest.send({ type: "team", team: guestTeam });
     assert.match((await customGuest.next("error")).message, /during a match/i);
+    customHost.send({ type: "action", unitId: customGame.game.units[0].id, x: 2, y: 0 });
+    const [hostDeploy, guestDeploy] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
+    assert.deepEqual(hostDeploy.game, guestDeploy.game);
+    assert.equal(hostDeploy.game.board[0][2], customGame.game.units[0].id);
   } finally {
     host?.socket.terminate();
     guest?.socket.terminate();

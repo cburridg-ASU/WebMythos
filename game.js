@@ -1,4 +1,4 @@
-const SIZE = 7;
+const SIZE = MythosMap.SIZE;
 const BENCH_SIZE = 6;
 
 let localTeams = null;
@@ -32,22 +32,13 @@ const LAND_TYPES_V2 = [...LAND_TYPES,
   "Foothills", "Forest", "Glades", "Grove", "Isles", "Kingdom", "Lands", "Moor",
   "Peaks", "Plains", "Plateau", "Realm", "Ruins", "Shores", "Steppes", "Tundra",
 ];
-const MAP_SEED_PATTERN = /^(?:v2-)?[0-9a-f]{8}$/;
+const MAP_SEED_PATTERN = MythosMap.SEED_PATTERN;
 const SAVED_MAPS_KEY = "mythos.savedMaps.v1";
-
-const SPAWN_POSITIONS = {
-  1: [{ x: 0, y: 1 }, { x: 0, y: 5 }],
-  2: [{ x: SIZE - 1, y: 1 }, { x: SIZE - 1, y: 5 }],
-};
-
-const GOAL_POSITIONS = {
-  1: { x: SIZE - 1, y: Math.floor(SIZE / 2) },
-  2: { x: 0, y: Math.floor(SIZE / 2) },
-};
 
 const state = {
   board: [],
   map: null,
+  positions: null,
   units: [],
   currentPlayer: 1,
   selectedId: null,
@@ -88,6 +79,7 @@ const elements = {
   inspectorName: document.querySelector("#inspector-name"),
   inspectorMove: document.querySelector("#inspector-move"),
   inspectorHp: document.querySelector("#inspector-hp"),
+  inspectorDefense: document.querySelector("#inspector-defense"),
   inspectorFaces: document.querySelector("#inspector-faces"),
   moveInspected: document.querySelector("#move-inspected"),
   mapName: document.querySelector("#page-title"),
@@ -135,7 +127,7 @@ function hexNeighbors(x, y) {
 }
 
 function generateMap(seed) {
-  const isExpanded = seed.startsWith("v2-");
+  const isExpanded = seed.startsWith("v");
   let randomState = Number.parseInt(isExpanded ? seed.slice(3) : seed, 16) >>> 0;
   function random() {
     randomState = (randomState + 0x6d2b79f5) >>> 0;
@@ -150,7 +142,8 @@ function generateMap(seed) {
 
   const name = `${pick(isExpanded ? LAND_PREFIXES_V2 : LAND_PREFIXES)}${pick(isExpanded ? LAND_SUFFIXES_V2 : LAND_SUFFIXES)} ${pick(isExpanded ? LAND_TYPES_V2 : LAND_TYPES)}`;
   const biomes = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-  const available = Array.from({ length: SIZE * SIZE }, (_, index) => ({ x: index % SIZE, y: Math.floor(index / SIZE) }));
+  const available = Array.from({ length: SIZE * SIZE }, (_, index) => ({ x: index % SIZE, y: Math.floor(index / SIZE) }))
+    .filter((spot) => !(seed.startsWith("v3-") || seed.startsWith("v4-") || seed.startsWith("v5-") || seed.startsWith("v6-")) || MythosMap.isPlayable(seed, spot.x, spot.y));
   for (const biome of BIOME_TYPES) {
     const index = Math.floor(random() * available.length);
     const [spot] = available.splice(index, 1);
@@ -169,7 +162,7 @@ function generateMap(seed) {
 }
 
 function randomMapSeed() {
-  return `v2-${Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0")}`;
+  return `v6-${Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0")}`;
 }
 
 function savedMapSeeds() {
@@ -194,6 +187,11 @@ function startMap(seed) {
   clearTimeout(aiTimer);
   aiMemory = newAIMemory();
   state.map = generateMap(seed);
+  state.positions = MythosMap.positions(seed);
+  const caption = document.querySelector(".board-caption");
+  const playerOneOnLeft = state.positions.goals[2].x < SIZE / 2;
+  caption.firstElementChild.textContent = playerOneOnLeft ? "PLAYER ONE" : "PLAYER TWO";
+  caption.lastElementChild.textContent = playerOneOnLeft ? "PLAYER TWO" : "PLAYER ONE";
   elements.mapName.textContent = state.map.name;
   elements.mapSeed.value = seed;
   elements.seedLabel.textContent = seed;
@@ -242,11 +240,11 @@ function createUnits() {
 }
 
 function isSpawnTile(x, y, player) {
-  return SPAWN_POSITIONS[player].some((spot) => spot.x === x && spot.y === y);
+  return state.positions.spawns[player].some((spot) => spot.x === x && spot.y === y);
 }
 
 function isGoalTile(x, y, player) {
-  const goal = GOAL_POSITIONS[player];
+  const goal = state.positions.goals[player];
   return goal.x === x && goal.y === y;
 }
 
@@ -279,7 +277,7 @@ function setupGame() {
   state.moveCount = 0;
   state.gameOver = false;
   state.lastMove = null;
-  state.objectives = MythosObjectives.createObjectives();
+  state.objectives = MythosObjectives.createObjectives(state.positions);
   state.mana = MythosObjectives.startMana();
   MythosObjectives.startTurn(state, 1);
 
@@ -315,7 +313,7 @@ function collectReachable(unit) {
       const nextKey = keyFor(nx, ny);
       const nextSteps = current.steps + 1;
 
-      if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+      if (!MythosMap.isPlayable(state.map.seed, nx, ny)) continue;
       if (visited.has(nextKey)) continue;
       if (nextSteps > unit.move) continue;
 
@@ -383,8 +381,9 @@ function inspectUnit(unit) {
 }
 
 function focusInspector() {
-  const control = elements.moveInspected.hidden ? document.querySelector("#close-inspector") : elements.moveInspected;
+  const control = elements.moveInspected.hidden || elements.moveInspected.disabled ? document.querySelector("#close-inspector") : elements.moveInspected;
   control.focus({ preventScroll: true });
+  if (window.matchMedia("(max-width: 700px)").matches) elements.inspector.scrollIntoView({ block: "nearest" });
 }
 
 function selectUnit(unit) {
@@ -432,9 +431,15 @@ function render() {
     elements.inspectorImage.src = inspected.image;
     elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
     elements.inspectorName.textContent = inspected.name;
-    elements.inspectorHp.textContent = `HP ${inspected.health}/${inspected.maxHealth}`;
-    elements.inspectorMove.textContent = `MOVE ${inspected.move}`;
-    elements.inspectorFaces.textContent = `ATTACK ${inspected.dice.map((die) => die[0].toUpperCase() + die.slice(1)).join(", ")} · DEFENSE ${inspected.defenseDice}`;
+    elements.inspectorHp.textContent = `${inspected.health}/${inspected.maxHealth}`;
+    elements.inspectorMove.textContent = inspected.move;
+    elements.inspectorDefense.textContent = inspected.defenseDice;
+    elements.inspectorFaces.replaceChildren(...inspected.dice.map((die) => {
+      const chip = document.createElement("span");
+      chip.className = `inspector-die die-${die}`;
+      chip.textContent = die[0].toUpperCase() + die.slice(1);
+      return chip;
+    }));
     elements.moveInspected.hidden = inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
@@ -454,6 +459,7 @@ function renderBoard() {
 
   for (let y = 0; y < SIZE; y += 1) {
     for (let x = 0; x < SIZE; x += 1) {
+      if (!MythosMap.isPlayable(state.map.seed, x, y)) continue;
       const key = keyFor(x, y);
       const cell = document.createElement("button");
       const occupant = getOccupant(x, y);
@@ -463,7 +469,7 @@ function renderBoard() {
 
       cell.type = "button";
       cell.className = "cell";
-      cell.style.left = `${(x + (y % 2) * 0.5) / 7.5 * 100}%`;
+      cell.style.left = `${(x + (y % 2) * 0.5 - 0.5) / SIZE * 100}%`;
       cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
       cell.style.setProperty("--terrain", `url("${artUrl("board", `${state.map.biomes[y][x]}.png`)}")`);
       cell.setAttribute("role", "gridcell");
@@ -497,7 +503,7 @@ function renderBoard() {
         const marker = document.createElement("span");
         marker.className = "hex-marker";
         marker.setAttribute("aria-hidden", "true");
-        marker.textContent = cell.classList.contains("is-goal") ? "★" : !cell.classList.contains("is-spawn") ? "◆" : x === 0 ? "I" : "II";
+        marker.textContent = cell.classList.contains("is-goal") ? "★" : !cell.classList.contains("is-spawn") ? "◆" : cell.classList.contains("is-spawn-one") ? "I" : "II";
         cell.append(marker);
       }
 
@@ -853,7 +859,7 @@ function aiStrike(unit, target) {
 
 // Reinforce when Player 1 stalls for 3 turns, retreats, or threatens the AI's base.
 function aiShouldReinforce() {
-  const base = GOAL_POSITIONS[1];
+  const base = state.positions.goals[1];
   const rivals = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
   const front = rivals.length ? Math.min(...rivals.map((unit) => MythosCombat.hexDistance(unit, base))) : Infinity;
   const previous = aiMemory.front;
@@ -884,7 +890,7 @@ function takeAITurn() {
   if (!aiTurnActive()) return;
   const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
   const inPlay = mine.filter((unit) => unit.location);
-  const goal = GOAL_POSITIONS[2];
+  const goal = state.positions.goals[2];
 
   // Finish a pending attack after moving.
   if (state.pendingAttackUnitId) {
@@ -907,7 +913,7 @@ function takeAITurn() {
 
   const bench = mine.filter((unit) => !unit.location);
   const openSpawns = bench.length ? MythosObjectives.deploySpots(state, 2) : [];
-  const home = GOAL_POSITIONS[1];
+  const home = state.positions.goals[1];
   const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && unit.move >= 2 && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
   const blocker = inPlay.find((unit) => unit.x === home.x && unit.y === home.y);
   const defensive = aiMemory.style === "defensive";
@@ -1163,7 +1169,7 @@ document.querySelector("#map-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const seed = elements.mapSeed.value.trim().toLowerCase();
   if (!MAP_SEED_PATTERN.test(seed)) {
-    showToast("Enter a map seed like v2-1234abcd or 1234abcd.");
+    showToast("Enter a map seed like v6-1234abcd, v5-1234abcd, v4-1234abcd, v3-1234abcd, v2-1234abcd, or 1234abcd.");
     return;
   }
   if (window.onlineSession?.inRoom) return showToast("Leave the room to load another map.");
