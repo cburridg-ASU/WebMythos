@@ -3,6 +3,7 @@ const BENCH_SIZE = 6;
 
 let localTeams = null;
 let localAI = false;
+let localAITeam = null;
 let aiTimer = null;
 let aiMemory = { front: null, stalled: 0 };
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
@@ -184,13 +185,14 @@ function makeBoard() {
 function createUnits() {
   if (localTeams) return localTeams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index)));
   const mythosRoster = [...MythosData.catalog];
+  const playerOne = localAI && localAITeam ? localAITeam.map((member, index) => MythosData.makeUnit(member, 1, index)) : null;
 
   for (let index = mythosRoster.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(Math.random() * (index + 1));
     [mythosRoster[index], mythosRoster[randomIndex]] = [mythosRoster[randomIndex], mythosRoster[index]];
   }
 
-  return [1, 2].flatMap((player) =>
+  const units = [1, 2].flatMap((player) =>
     mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
       name: mythos.name,
       image: mythos.image,
@@ -207,6 +209,7 @@ function createUnits() {
       location: null,
     }))
   );
+  return playerOne ? [...playerOne, ...units.filter((unit) => unit.player === 2)] : units;
 }
 
 function isSpawnTile(x, y, player) {
@@ -952,6 +955,14 @@ document.querySelector("#close-inspector").addEventListener("click", clearInspec
 elements.moveInspected.addEventListener("click", () => selectUnit(getInspected()));
 
 function readyLocalTeams() {
+  if (localAI && localAITeam) {
+    const team = window.onlineSession.getTeam(1);
+    if (!team) {
+      showToast("Build and save a complete six-Mythos team for Player 1 first.");
+      return false;
+    }
+    localAITeam = team;
+  }
   if (!localTeams) return true;
   const teams = [window.onlineSession.getTeam(1), window.onlineSession.getTeam(2)];
   if (teams.some((team) => !team)) {
