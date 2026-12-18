@@ -216,7 +216,7 @@ test("objectives: home tiles are always deployable, center needs control, mana a
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 0, y: 1 }), true);
   assert.deepEqual(game.mana, [0, 1]);
   assert.equal(performAction(game, 2, { unitId: game.units[6].id, x: 6, y: 1 }), true);
-  assert.deepEqual(game.mana, [2, 1]);
+  assert.deepEqual(game.mana, [1, 1]);
   assert.equal(MythosObjectives.objectiveAt(game, 3, 3).owner, 0);
 });
 
@@ -255,4 +255,19 @@ test("objectives: damaging one adds a permanent point and 25 mana wins", () => {
   assert.equal(MythosObjectives.points(game, center, 1), 1);
   game.mana = [24, 0];
   assert.equal(MythosObjectives.startTurn(game, 1), 1);
+});
+
+test("objectives: blocked home objectives stop base mana; center control adds one", () => {
+  const MythosObjectives = require("../objectives");
+  const game = createGame("v2-1234abcd");
+  const place = (unit, x, y) => Object.assign(unit, { x, y, location: `${x},${y}` });
+  place(game.units[0], 3, 5);
+  assert.equal(MythosObjectives.manaGain(game, 1), 1);
+  place(game.units[6], 0, 1);
+  assert.equal(MythosObjectives.manaGain(game, 1), 1);
+  place(game.units[7], 0, 5);
+  assert.equal(MythosObjectives.manaGain(game, 1), 0);
+  place(game.units[0], 3, 2);
+  MythosObjectives.updateControl(game);
+  assert.equal(MythosObjectives.manaGain(game, 1), 1);
 });

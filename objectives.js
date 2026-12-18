@@ -65,10 +65,14 @@ const MythosObjectives = (() => {
     return game.objectives.filter((objective) => canDeployAt(game, player, objective.x, objective.y));
   }
 
-  // One mana per controlled objective, but nothing for a player with no Mythos on the board.
+  // 1 mana while either home objective has no opposing Mythos standing on it, plus 1 for controlling the center.
+  // A player with no Mythos on the board gains nothing.
   function manaGain(game, player) {
     const inPlay = game.units.some((unit) => unit.player === player && unit.alive && unit.location);
-    return inPlay ? controlled(game, player).length : 0;
+    if (!inPlay) return 0;
+    const homeOpen = game.objectives.some((objective) => objective.home === player && unitAt(game, objective.x, objective.y)?.player !== (player === 1 ? 2 : 1));
+    const center = game.objectives.some((objective) => objective.home === 0 && objective.owner === player);
+    return (homeOpen ? 1 : 0) + (center ? 1 : 0);
   }
 
   // Called when a player's turn begins. Returns the winner, if any.
