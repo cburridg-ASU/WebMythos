@@ -842,7 +842,10 @@ function takeAITurn() {
   }
 
   // Taking the opponent's goal wins outright, so it beats everything else.
-  const finisher = inPlay.find((unit) => collectReachable(unit).has(keyFor(goal.x, goal.y)));
+  const finisher = inPlay.find((unit) => {
+    const option = collectReachable(unit).get(keyFor(goal.x, goal.y));
+    return option && !option.occupant;
+  });
   if (finisher) {
     moveUnit(finisher, goal.x, goal.y);
     return;
@@ -860,7 +863,10 @@ function takeAITurn() {
   // Put a Mythos on the home base so it can't be taken; bulky ones are preferred.
   if (wantBase) {
     const holders = (rushers.length || defensive ? inPlay : defenders)
-      .filter((unit) => collectReachable(unit).has(keyFor(home.x, home.y)))
+      .filter((unit) => {
+        const option = collectReachable(unit).get(keyFor(home.x, home.y));
+        return option && !option.occupant;
+      })
       .sort((first, second) => aiTilt(second) - aiTilt(first));
     if (holders.length) {
       moveUnit(holders[0], home.x, home.y);
