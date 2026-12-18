@@ -814,17 +814,19 @@ function takeAITurn() {
     }
   }
 
-  const reinforce = bench.length && (!inPlay.length || aiShouldReinforce());
+  // Once the base is held, bring out more Mythos to go on the offensive.
+  const baseSet = blocker && inPlay.length === 1;
+  const reinforce = bench.length && (!inPlay.length || baseSet || aiShouldReinforce());
   if (reinforce && openSpawns.length) {
     const spawn = aiPickSpawn(openSpawns);
-    deployUnit(aiPickBench(bench, defensive), spawn.x, spawn.y);
+    deployUnit(aiPickBench(bench, defensive && !blocker), spawn.x, spawn.y);
     return;
   }
   // Both spawns are filled: clear one so a reinforcement can deploy next turn.
   const clearing = reinforce && inPlay.length ? inPlay.filter((unit) => isSpawnTile(unit.x, unit.y, 2)) : [];
 
   // The base blocker holds its tile while threatened or when built for defense, but still strikes from it.
-  const holding = blocker && (rushers.length || defensive || aiTilt(blocker) > 0) ? blocker : null;
+  const holding = blocker && (rushers.length || ((defensive || aiTilt(blocker) > 0) && inPlay.length > 1)) ? blocker : null;
   if (holding) {
     const target = bestAITarget(holding, collectAttackTargets(holding));
     if (target) {
