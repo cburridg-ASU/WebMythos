@@ -5,6 +5,7 @@ let localTeams = null;
 let localAI = false;
 let localAITeam = null;
 let aiTimer = null;
+let hasStartedMatch = false;
 let aiMemory = newAIMemory();
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
@@ -64,6 +65,7 @@ const state = {
 const elements = {
   board: document.querySelector("#board"),
   roster: document.querySelector("#roster"),
+  battleBench: document.querySelector("#battle-bench"),
   legendCard: document.querySelector("#legend-card"),
   legendStats: document.querySelector("#legend-stats"),
   selectionState: document.querySelector("#selection-state"),
@@ -95,6 +97,31 @@ const elements = {
   combatOverlay: document.querySelector("#combat-overlay"),
   attackChoice: document.querySelector("#attack-choice"),
 };
+
+function showGameView() {
+  hasStartedMatch = true;
+  document.querySelector("#main-menu").hidden = true;
+  document.querySelector("#game-view").hidden = false;
+  document.querySelector("#resume-match").hidden = false;
+  document.querySelector("#match-lobby").hidden = !window.onlineSession?.inRoom;
+}
+
+function showMainMenu() {
+  if (elements.squadPanel.open) elements.squadPanel.close();
+  if (elements.attackChoice.open) elements.attackChoice.close();
+  closeCombatOverlay();
+  document.querySelector("#game-view").hidden = true;
+  document.querySelector("#main-menu").hidden = false;
+}
+
+document.querySelector("#back-to-menu").addEventListener("click", () => {
+  showMainMenu();
+  document.querySelector("#resume-match").focus();
+});
+document.querySelector("#resume-match").addEventListener("click", showGameView);
+document.querySelector("#match-lobby").addEventListener("click", () => document.querySelector("#open-lobby").click());
+document.querySelector("#open-guide").addEventListener("click", () => document.querySelector("#guide-panel").showModal());
+document.querySelector("#close-guide").addEventListener("click", () => document.querySelector("#guide-panel").close());
 
 function keyFor(x, y) {
   return `${x},${y}`;
@@ -501,6 +528,7 @@ function renderBoard() {
 
 function renderRoster() {
   const fragment = document.createDocumentFragment();
+  const bench = document.createDocumentFragment();
   const units = state.units.filter((unit) => unit.player === state.currentPlayer);
 
   for (const unit of units) {
@@ -522,9 +550,26 @@ function renderRoster() {
       focusInspector();
     });
     fragment.append(button);
+
+    const benchButton = document.createElement("button");
+    benchButton.type = "button";
+    benchButton.className = `bench-unit ${state.inspectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
+    benchButton.disabled = button.disabled;
+    benchButton.setAttribute("aria-label", `${unit.name}, ${unit.alive ? (unit.location ? "on board" : "in bench") : "defeated"}, HP ${unit.health} of ${unit.maxHealth}`);
+    const image = document.createElement("img");
+    image.src = unit.image;
+    image.alt = "";
+    const name = document.createElement("strong");
+    name.textContent = unit.name;
+    const position = document.createElement("span");
+    position.textContent = unit.alive ? (unit.location ? "ON FIELD" : "READY") : "DEFEATED";
+    benchButton.append(image, name, position);
+    benchButton.addEventListener("click", () => inspectUnit(unit));
+    bench.append(benchButton);
   }
 
   elements.roster.replaceChildren(fragment);
+  elements.battleBench.replaceChildren(bench);
 }
 
 function renderLegend(unit) {
@@ -1011,6 +1056,10 @@ function positionCombatOverlay() {
 }
 
 function showCombatOverlay(duel) {
+  if (document.querySelector("#game-view").hidden) {
+    showToast(duel.outcome);
+    return;
+  }
   const biome = state.map.biomes[duel.attackerPosition.y][duel.attackerPosition.x];
   elements.combatOverlay.style.backgroundImage = `url("${artUrl("backgrounds", `${biome}.png`)}")`;
   const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth, damage: duel.damageToAttacker };

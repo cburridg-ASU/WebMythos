@@ -6,6 +6,7 @@
   const countLabel = document.querySelector("#team-count");
   const addButton = document.querySelector("#add-mythos");
   const status = document.querySelector("#team-status");
+  const startStatus = document.querySelector("#local-start-status");
   const mode = document.querySelector("#local-mode");
   let editingPlayer = 1;
   let drafts = {};
@@ -148,7 +149,6 @@
     if (!drafts[1]) drafts = { 1: window.onlineSession.getDraft(1) || [], 2: window.onlineSession.getDraft(2) || [] };
     editingPlayer = 1;
     playerSelect.value = "1";
-    mode.value = localTeams ? "custom" : localAI ? (localAITeam ? "ai-custom" : "ai") : "random";
     status.textContent = [1, 2].some((player) => window.onlineSession.teamInvalid(player)) ? "A saved team is invalid. Review and save it again." : dirty[1] || dirty[2] ? "You have unsaved team changes." : "";
     renderTeam(drafts[editingPlayer]);
     if (!panel.open) panel.showModal();
@@ -188,39 +188,47 @@
     if (window.onlineSession.saveTeam(editingPlayer, team)) {
       drafts[editingPlayer] = team;
       dirty[editingPlayer] = false;
+      startStatus.textContent = "";
       if (localTeams && MythosData.validTeam(team)) localTeams[editingPlayer - 1] = team;
       status.textContent = MythosData.validTeam(team) ? `Player ${editingPlayer} team saved. Changes apply to the next match.` : `Player ${editingPlayer} draft saved. Add ${MythosData.teamSize - team.length} Mythos before playing.`;
     } else {
       status.textContent = "Could not save this team.";
     }
   });
+  mode.addEventListener("change", () => { startStatus.textContent = ""; });
   document.querySelector("#start-local").addEventListener("click", () => {
+    function rejectStart(message) {
+      status.textContent = message;
+      startStatus.textContent = message;
+    }
     if (window.onlineSession.inRoom) {
-      status.textContent = "Leave the online room before starting a local match.";
+      rejectStart("Leave the online room before starting a local match.");
       return;
     }
     const teams = [window.onlineSession.getTeam(1), window.onlineSession.getTeam(2)];
     if (mode.value === "custom" && teams.some((team) => !team)) {
-      status.textContent = "Build and save a complete six-Mythos team for both local players first.";
+      rejectStart("Build and save a complete six-Mythos team for both local players first.");
       return;
     }
     if (mode.value === "ai-custom" && !teams[0]) {
-      status.textContent = "Build and save a complete six-Mythos team for Player 1 first.";
+      rejectStart("Build and save a complete six-Mythos team for Player 1 first.");
       return;
     }
     if (mode.value === "ai-custom" && dirty[1]) {
-      status.textContent = "Save Player 1's team changes before starting.";
+      rejectStart("Save Player 1's team changes before starting.");
       return;
     }
     if (mode.value === "custom" && (dirty[1] || dirty[2])) {
-      status.textContent = "Save both players' team changes before starting.";
+      rejectStart("Save both players' team changes before starting.");
       return;
     }
     localTeams = mode.value === "custom" ? teams : null;
     localAI = mode.value.startsWith("ai");
     localAITeam = mode.value === "ai-custom" ? teams[0] : null;
-    panel.close();
-    startMap(randomMapSeed());
+    startStatus.textContent = "";
+    if (panel.open) panel.close();
+    startMap(!hasStartedMatch && urlSeed && MAP_SEED_PATTERN.test(urlSeed) ? urlSeed : randomMapSeed());
+    showGameView();
     showToast(localTeams ? "Saved teams are ready." : localAI ? "Versus AI is ready. You are Player 1." : "Random teams are ready.");
   });
 })();

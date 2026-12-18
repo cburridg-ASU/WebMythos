@@ -6,10 +6,12 @@ Mythos is a browser game prototype with a tactical board-game loop built around 
 
 Open `index.html` in a browser for local two-player play. For online rooms, install Node.js 20 or newer, run `npm ci`, then run `npm start` and open `http://localhost:3000`.
 
+The main menu offers local match modes, the team builder, profile, online lobby, and a field guide. Choose a local mode and **Start match** to enter the battlefield. Use **Main menu** and **Return to match** to move between the menu and an ongoing match; returning to the menu does not pause it.
+
 ## Objectives and mana
 
 - The four deploy tiles and the center tile are objectives. A player's points at an objective are their Mythos on or adjacent to it plus permanent points earned by damaging it (objectives have 3 defense dice). The player with the most points controls it; ties keep the current controller.
-- At the start of your turn you gain 1 mana while at least one of your two home objectives is not occupied by an opposing Mythos, plus 1 more if you control the center objective. You gain nothing while you have no Mythos on the board. Player 2 starts with 1 mana. Reaching 25 mana wins; reaching the opposing goal or defeating every rival still wins.
+- At the start of your turn you gain 1 mana while at least one of your two home objectives is not occupied by an opposing Mythos, plus 1 more if you control the center objective. You gain nothing while you have no Mythos on the board. Player 2 starts with 1 mana. Reaching 30 mana wins; reaching the opposing goal or defeating every rival still wins.
 - You can always deploy to your own side's two tiles; other objectives (including the center) need your control, and occupied tiles cannot be deployed to.
 - After moving or deploying, a Mythos can attack an empty objective in range. Any damage adds a permanent point there.
 
@@ -17,9 +19,9 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 
 - Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.
 - Use **Teams** (or **Build my team** in Profile) to build a team of six Mythos for each local player. Teams start empty; add Mythos and save incomplete drafts as needed. Browse the illustrated Mythos list and pick each Mythos, attack dice and types, defense dice, health, speed (movement in hexes), and an optional ability name. Ability names are notes only and do not have effects yet. Duplicate Mythos are allowed.
-- In the team builder, choose **Random teams** or **Saved teams**, then **Start local match**. Saved-team matches require both local teams. Team edits apply to the next match; local profiles and teams remain in the browser.
+- On the main menu, choose a local match mode and **Start match**. Saved-team matches require both local teams; versus AI can use a random team or Player 1's saved team. Team edits apply to the next match; local profiles and teams remain in the browser.
 - For online rooms, each browser's Player 1 team is its owner's team. The host chooses random or saved teams when creating the room. Each player must save a complete six-Mythos team before creating or joining a saved-team room. Random rooms do not require a saved team.
-- Open **Lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map.
+- Open **Online lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map. The battlefield opens automatically when the match starts.
 - Both players must use the same hosted server. The server validates turns and resolves duels. If a player disconnects, the match pauses and their browser automatically attempts to reconnect using a private local seat token. A seat is reserved for 15 minutes; intentionally leaving or letting that reservation expire ends the match. Rooms are held in memory and do not survive server restarts.
 - Profiles and saved map seeds are stored separately for each browser and site address. A profile saved while opening the file locally does not automatically transfer to the hosted site.
 - Artwork is maintained in `.github/workflows/Assets/2D` for portraits, tiles, backgrounds, and UI. Available Mythos artwork is in `assets/monsters/Used`; files in `Unused` are not in the roster. Refresh after editing an image, and deploy changes to update the hosted site.

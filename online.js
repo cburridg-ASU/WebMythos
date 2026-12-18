@@ -232,6 +232,8 @@ function updateRoom(message) {
     onlineSession.hasSnapshot = false;
     onlineSession.pending = false;
     startMap(state.map.seed);
+    showMainMenu();
+    document.querySelector("#resume-match").hidden = true;
     if (!lobbyPanel.open && !profilePanel.open && !elements.squadPanel.open) lobbyPanel.showModal();
   }
   if (message.playing) restorePendingAttack();
@@ -262,6 +264,7 @@ function applyGame(game) {
   }
   if (!onlineSession.hasSnapshot || onlineSession.matchId !== game.id || state.map.seed !== game.seed) {
     startMap(game.seed);
+    showGameView();
     onlineSession.lastDuel = "";
     onlineSession.hasSnapshot = true;
     onlineSession.matchId = game.id;
@@ -332,6 +335,9 @@ function resetConnection(message) {
       showToast("Saved local teams are incomplete. Switched to random local play.");
     }
     startMap(state.map.seed);
+    document.querySelector("#match-lobby").hidden = true;
+    document.querySelector("#resume-match").hidden = true;
+    showMainMenu();
   }
 }
 
