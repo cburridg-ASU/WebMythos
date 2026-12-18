@@ -4,6 +4,7 @@ const BENCH_SIZE = 6;
 let localTeams = null;
 let localAI = false;
 let aiTimer = null;
+let aiMemory = { front: null, stalled: 0 };
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -161,6 +162,7 @@ function renderSavedMaps(selectedSeed = "") {
 
 function startMap(seed) {
   clearTimeout(aiTimer);
+  aiMemory = { front: null, stalled: 0 };
   state.map = generateMap(seed);
   elements.mapName.textContent = state.map.name;
   elements.mapSeed.value = seed;
@@ -730,6 +732,30 @@ function aiStrike(unit, target) {
   resolveDuel(unit, target.occupant, ranged ? { x: unit.x, y: unit.y } : target.approach, ranged ? MythosCombat.hexDistance(unit, target.occupant) : 1);
 }
 
+// Reinforce when Player 1 stalls for 3 turns, retreats, or threatens the AI's base.
+function aiShouldReinforce() {
+  const base = GOAL_POSITIONS[1];
+  const rivals = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
+  const front = rivals.length ? Math.min(...rivals.map((unit) => MythosCombat.hexDistance(unit, base))) : Infinity;
+  const previous = aiMemory.front;
+  aiMemory.front = front;
+  const retreating = previous !== null && front > previous;
+  aiMemory.stalled = previous !== null && front >= previous ? aiMemory.stalled + 1 : 0;
+  const threatened = rivals.some((unit) => MythosCombat.hexDistance(unit, base) <= unit.move + 1);
+  if (retreating || threatened || aiMemory.stalled >= 3) {
+    aiMemory.stalled = 0;
+    return true;
+  }
+  return false;
+}
+
+function aiPickSpawn(spawns) {
+  const base = GOAL_POSITIONS[1];
+  const rivals = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
+  const score = (spot) => rivals.length ? Math.min(...rivals.map((unit) => MythosCombat.hexDistance(unit, spot))) : 0;
+  return spawns.reduce((best, spot) => (score(spot) < score(best) ? spot : best));
+}
+
 function takeAITurn() {
   if (!aiTurnActive()) return;
   const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
@@ -745,16 +771,17 @@ function takeAITurn() {
     return;
   }
 
-  // Deploy when no Mythos are in play.
-  if (!inPlay.length) {
-    const bench = mine.filter((unit) => !unit.location);
-    const spawns = bench.length ? [...collectReachable(bench[0]).values()] : [];
-    if (!spawns.length) {
-      endTurn();
+  const bench = mine.filter((unit) => !unit.location);
+  if (bench.length && (!inPlay.length || aiShouldReinforce())) {
+    const spawns = [...collectReachable(bench[0]).values()];
+    if (spawns.length) {
+      const spawn = aiPickSpawn(spawns);
+      deployUnit(bench[0], spawn.x, spawn.y);
       return;
     }
-    const spawn = spawns[Math.floor(Math.random() * spawns.length)];
-    deployUnit(bench[0], spawn.x, spawn.y);
+  }
+  if (!inPlay.length) {
+    endTurn();
     return;
   }
 
