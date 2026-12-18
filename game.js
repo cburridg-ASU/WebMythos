@@ -2,6 +2,9 @@ const SIZE = 7;
 const BENCH_SIZE = 6;
 
 let localTeams = null;
+let localAI = false;
+let aiTimer = null;
+let aiMemory = { front: null, stalled: 0 };
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -158,6 +161,8 @@ function renderSavedMaps(selectedSeed = "") {
 }
 
 function startMap(seed) {
+  clearTimeout(aiTimer);
+  aiMemory = { front: null, stalled: 0 };
   state.map = generateMap(seed);
   elements.mapName.textContent = state.map.name;
   elements.mapSeed.value = seed;
@@ -348,6 +353,7 @@ function focusInspector() {
 
 function selectUnit(unit) {
   if (!unit || !unit.alive || state.gameOver) return;
+  if (aiTurnActive()) return;
   if (window.onlineSession?.inRoom && !window.onlineSession.canControl(unit.player)) {
     showToast("Wait for your turn.");
     return;
@@ -534,6 +540,10 @@ elements.attackChoice.addEventListener("close", () => { pendingAttack = null; })
 
 function onCellClick(x, y) {
   if (state.gameOver) return;
+  if (aiTurnActive()) {
+    showToast("The AI is taking its turn.");
+    return;
+  }
 
   const key = keyFor(x, y);
   const occupant = getOccupant(x, y);
@@ -691,6 +701,114 @@ function endTurn() {
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   render();
+  scheduleAI();
+}
+
+function aiTurnActive() {
+  return localAI && !window.onlineSession?.inRoom && state.currentPlayer === 2 && !state.gameOver;
+}
+
+function scheduleAI() {
+  clearTimeout(aiTimer);
+  if (!aiTurnActive()) return;
+  aiTimer = setTimeout(takeAITurn, 900);
+}
+
+function aiAttackScore(unit, target) {
+  return (target.occupant.health <= 1 ? 100 : 0) - target.occupant.health * 10 + unit.health;
+}
+
+function bestAITarget(unit, targets) {
+  let best = null;
+  for (const target of targets.values()) {
+    if (!target.occupant || target.occupant.player === unit.player) continue;
+    if (!best || aiAttackScore(unit, target) > aiAttackScore(unit, best)) best = target;
+  }
+  return best;
+}
+
+function aiStrike(unit, target) {
+  const ranged = target.ranged;
+  resolveDuel(unit, target.occupant, ranged ? { x: unit.x, y: unit.y } : target.approach, ranged ? MythosCombat.hexDistance(unit, target.occupant) : 1);
+}
+
+// Reinforce when Player 1 stalls for 3 turns, retreats, or threatens the AI's base.
+function aiShouldReinforce() {
+  const base = GOAL_POSITIONS[1];
+  const rivals = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
+  const front = rivals.length ? Math.min(...rivals.map((unit) => MythosCombat.hexDistance(unit, base))) : Infinity;
+  const previous = aiMemory.front;
+  aiMemory.front = front;
+  const retreating = previous !== null && front > previous;
+  aiMemory.stalled = previous !== null && front >= previous ? aiMemory.stalled + 1 : 0;
+  const threatened = rivals.some((unit) => MythosCombat.hexDistance(unit, base) <= unit.move + 1);
+  if (retreating || threatened || aiMemory.stalled >= 3) {
+    aiMemory.stalled = 0;
+    return true;
+  }
+  return false;
+}
+
+function aiPickSpawn(spawns) {
+  const base = GOAL_POSITIONS[1];
+  const rivals = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
+  const score = (spot) => rivals.length ? Math.min(...rivals.map((unit) => MythosCombat.hexDistance(unit, spot))) : 0;
+  return spawns.reduce((best, spot) => (score(spot) < score(best) ? spot : best));
+}
+
+function takeAITurn() {
+  if (!aiTurnActive()) return;
+  const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
+  const inPlay = mine.filter((unit) => unit.location);
+  const goal = GOAL_POSITIONS[2];
+
+  // Finish a pending attack after moving.
+  if (state.pendingAttackUnitId) {
+    const unit = state.units.find((item) => item.id === state.pendingAttackUnitId);
+    const target = unit && bestAITarget(unit, collectAttackTargets(unit));
+    if (target) aiStrike(unit, target);
+    else endTurn();
+    return;
+  }
+
+  const bench = mine.filter((unit) => !unit.location);
+  const openSpawns = bench.length ? [...collectReachable(bench[0]).values()] : [];
+  const reinforce = bench.length && (!inPlay.length || aiShouldReinforce());
+  if (reinforce && openSpawns.length) {
+    const spawn = aiPickSpawn(openSpawns);
+    deployUnit(bench[0], spawn.x, spawn.y);
+    return;
+  }
+  // Both spawns are filled: clear one so a reinforcement can deploy next turn.
+  const clearing = reinforce && inPlay.length ? inPlay.filter((unit) => isSpawnTile(unit.x, unit.y, 2)) : [];
+  if (!inPlay.length) {
+    endTurn();
+    return;
+  }
+
+  let winning = null;
+  let attack = null;
+  let advance = null;
+  for (const unit of inPlay) {
+    const reachable = collectReachable(unit);
+    for (const option of reachable.values()) {
+      if (option.occupant) {
+        const picked = bestAITarget(unit, new Map([[0, option]]));
+        if (picked && (!attack || aiAttackScore(unit, picked) > aiAttackScore(attack.unit, attack.target))) attack = { unit, target: picked };
+        continue;
+      }
+      if (option.x === goal.x && option.y === goal.y) winning = { unit, option };
+      if (clearing.length && !clearing.includes(unit)) continue;
+      const distance = MythosCombat.hexDistance(option, goal);
+      if (!advance || distance < advance.distance) advance = { unit, option, distance };
+    }
+  }
+
+  if (winning) moveUnit(winning.unit, winning.option.x, winning.option.y);
+  else if (attack) aiStrike(attack.unit, attack.target);
+  else if (advance) moveUnit(advance.unit, advance.option.x, advance.option.y);
+  else endTurn();
+  if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
 }
 
 function finishGame(player, message) {
@@ -826,7 +944,7 @@ function clearInspection() {
 
 elements.cancel.addEventListener("click", clearInspection);
 elements.finishTurn.addEventListener("click", () => {
-  if (!isOwnAttackPhase()) return;
+  if (!isOwnAttackPhase() || aiTurnActive()) return;
   if (window.onlineSession?.inRoom) window.onlineSession.finishTurn(state.pendingAttackUnitId);
   else endTurn();
 });
