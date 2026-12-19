@@ -21,13 +21,13 @@ Mythos stats and ability names come straight from the [Mythos Realms Google Shee
 
 - HP, ATK Dice, DEF Dice and Speed map to health, attack dice, defense dice and move. Melee, Ranged and Magic are checkboxes: checked types share the attack dice evenly (both Ranged and Magic means half each), and with none checked every die is melee. Custom teams cannot change stats.
 - Rows with Play Style `Token`, missing stats, or no matching artwork are not drafted. Artwork is matched by name against `assets/monsters`; a typo of up to two letters is tolerated.
-- The Signature Ability and Ability 2–5 columns form each Mythos's ability pool (names and costs only for now).
+- The Signature Ability and Ability 2–5 columns form each Mythos's ability pool (names and costs only for now). Each Mythos on a team takes two abilities from its pool; random teams roll two.
 - If the sheet can't be reached, the last good copy (or the built-in roster) is used.
 
 ## Profiles and online rooms
 
 - Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.
-- Use **Teams** (or **Build my team** in Profile) to build a team of six Mythos for each local player. Teams start empty; add Mythos and save incomplete drafts as needed. Browse the illustrated Mythos list and pick each Mythos and one ability from that Mythos's ability pool. Stats are locked to the sheet, and abilities have no effects yet. Duplicate Mythos are allowed.
+- Use **Teams** (or **Build my team** in Profile) to build a team of six Mythos for each local player. Teams start empty; add Mythos and save incomplete drafts as needed. Browse the illustrated Mythos list and pick each Mythos and two abilities from that Mythos's ability pool. Stats are locked to the sheet, and abilities have no effects yet. Duplicate Mythos are allowed.
 - On the main menu, choose a local match mode and **Start match**. Saved-team matches require both local teams; versus AI can use a random team or Player 1's saved team. Team edits apply to the next match; local profiles and teams remain in the browser.
 - For online rooms, each browser's Player 1 team is its owner's team. The host chooses random or saved teams when creating the room. Each player must save a complete six-Mythos team before creating or joining a saved-team room. Random rooms do not require a saved team.
 - Open **Online lobby**, create a room, and share its six-character code. The other player enters that code in their lobby; the host starts the match using their current map. The battlefield opens automatically when the match starts.

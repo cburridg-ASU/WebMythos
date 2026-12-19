@@ -163,7 +163,7 @@ test("speed-one deployment may attack an adjacent enemy", () => {
 });
 
 test("saved teams produce playable units with the catalog's locked stats", () => {
-  const member = (id) => ({ mythosId: id, ability: "Future ability" });
+  const member = (id) => ({ mythosId: id, abilities: [] });
   const teams = [0, 1].map((index) => Array.from({ length: 6 }, () => member(MythosData.catalog[index].id)));
   const game = createServerGame("v2-1234abcd", teams);
   const unit = game.units[0];

@@ -212,11 +212,14 @@ const MythosData = (() => {
     listeners.add(listener);
   }
 
-  // Stats are locked to the sheet, so a team only records which Mythos it uses and the ability each one favors.
+  const abilityPicks = 2;
+
+  // Stats are locked to the sheet, so a team only records which Mythos it uses and the two pool abilities each one takes.
   function validDraft(team) {
     return Array.isArray(team) && team.length <= teamSize && team.every((member) =>
       member && typeof member === "object" && catalog.some((item) => item.id === member.mythosId)
-      && typeof member.ability === "string" && member.ability.length <= 80
+      && (member.abilities === undefined || (Array.isArray(member.abilities) && member.abilities.length <= abilityPicks
+      && member.abilities.every((name, index) => typeof name === "string" && name.length <= 80 && member.abilities.indexOf(name) === index)))
     );
   }
 
@@ -224,28 +227,34 @@ const MythosData = (() => {
     return validDraft(team) && team.length === teamSize;
   }
 
+  // Picks must come from the Mythos' pool; any gaps are filled from the top of the pool.
+  function chooseAbilities(mythos, picks = []) {
+    const pool = mythos.abilities || [];
+    const chosen = picks.map((name) => pool.find((ability) => ability.name === name)).filter((ability, index, list) => ability && list.indexOf(ability) === index);
+    for (const ability of pool) if (chosen.length < abilityPicks && !chosen.includes(ability)) chosen.push(ability);
+    return chosen.slice(0, abilityPicks);
+  }
+
   function makeUnit(member, player, index) {
     const mythos = catalog.find((item) => item.id === member.mythosId);
     const stats = mythos.baseStats;
-    const abilities = mythos.abilities || [];
-    const chosen = abilities.find((ability) => ability.name === member.ability) || abilities[0];
     return {
       name: mythos.name, image: mythos.image, mythosId: mythos.id,
       player, id: `mythos-${player}-${index}`, move: stats.move,
       health: stats.health, maxHealth: stats.health, dice: [...stats.dice],
-      defenseDice: stats.defenseDice, ability: chosen ? chosen.name : member.ability || "", abilities,
+      defenseDice: stats.defenseDice, abilities: chooseAbilities(mythos, member.abilities), abilityPool: mythos.abilities || [],
       bobDuration: 2.4 + Math.random() * 2, bobDelay: -Math.random() * 4,
       alive: true, x: null, y: null, location: null,
     };
   }
 
-  // A unit with the Mythos' own sheet stats, for random teams.
-  // A unit with the Mythos' own sheet stats, for random teams.
+  // A unit with the Mythos' own sheet stats and two random pool abilities, for random teams.
   function makeBaseUnit(mythos, player, index) {
-    return makeUnit({ mythosId: mythos.id, ability: "" }, player, index);
+    const picks = [...(mythos.abilities || [])].sort(() => Math.random() - 0.5).slice(0, abilityPicks).map((ability) => ability.name);
+    return makeUnit({ mythosId: mythos.id, abilities: picks }, player, index);
   }
 
-  return { catalog, types, teamSize, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, get source() { return source; }, get abilities() { return abilityList; } };
+  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, get source() { return source; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;
