@@ -86,6 +86,18 @@ const MythosData = (() => {
     return rows;
   }
 
+  // Melee, Ranged and Magic are checkboxes. Checked types share the attack dice evenly; with none checked every die is melee.
+  function isChecked(value) {
+    return /^(true|yes|y|x|✓|✔|☑)$/i.test(value) || Number(value) > 0;
+  }
+
+  function diceFor(count, checked) {
+    const kinds = ["melee", "ranged", "magic"].filter((kind) => checked[kind]);
+    if (!kinds.length) kinds.push("melee");
+    const order = ["ranged", "magic", "melee"].filter((kind) => kinds.includes(kind));
+    return Array.from({ length: count }, (unused, index) => order[Math.floor(index * order.length / count)]);
+  }
+
   const clamp = (value, [min, max]) => Math.min(max, Math.max(min, value));
   const whole = (value) => {
     const number = Math.round(Number.parseFloat(value));
@@ -125,7 +137,7 @@ const MythosData = (() => {
     const find = (...labels) => header.findIndex((cell) => labels.some((label) => normalize(cell).startsWith(label)));
     const columns = {
       name: find("mythosname", "name"), image: find("image"), description: find("description"), tags: find("tags"), biome: find("biome"),
-      health: find("hp"), attack: find("atkdice", "atk"), defense: find("defdice", "def"), magic: find("magic"), ranged: find("ranged"),
+      health: find("hp"), attack: find("atkdice", "atk"), defense: find("defdice", "def"), melee: find("melee"), magic: find("magic"), ranged: find("ranged"),
       move: find("speed"), style: find("playstyle"), signature: find("sign"),
     };
     const abilityColumns = [columns.signature, ...[2, 3, 4, 5].map((number) => find(`ability${number}`))].filter((index) => index >= 0);
@@ -146,15 +158,14 @@ const MythosData = (() => {
       const id = file ? file.id : normalize(name);
       if (built.some((item) => item.id === id)) continue;
       const count = clamp(attack, limits.attack);
-      const ranged = Math.min(Math.max(whole(cell(columns.ranged)) || 0, 0), count);
-      const magic = Math.min(Math.max(whole(cell(columns.magic)) || 0, 0), count - ranged);
+      const dice = diceFor(count, { melee: isChecked(cell(columns.melee)), ranged: isChecked(cell(columns.ranged)), magic: isChecked(cell(columns.magic)) });
       built.push({
         id, name, image, fromSheet: true,
         description: cell(columns.description), tags: cell(columns.tags).split(/[\s,]+/).filter(Boolean), biome: cell(columns.biome), playStyle: style,
         abilities: abilityColumns.map((index) => parseAbility(cell(index), costs)).filter(Boolean),
         baseStats: {
           health: clamp(health, limits.health), move: clamp(move, limits.move), defenseDice: clamp(defense, limits.defense),
-          dice: [...Array(ranged).fill("ranged"), ...Array(magic).fill("magic"), ...Array(count - ranged - magic).fill("melee")],
+          dice,
         },
       });
     }
@@ -201,13 +212,10 @@ const MythosData = (() => {
     listeners.add(listener);
   }
 
+  // Stats are locked to the sheet, so a team only records which Mythos it uses and the ability each one favors.
   function validDraft(team) {
     return Array.isArray(team) && team.length <= teamSize && team.every((member) =>
       member && typeof member === "object" && catalog.some((item) => item.id === member.mythosId)
-      && Array.isArray(member.dice) && member.dice.length >= limits.attack[0] && member.dice.length <= limits.attack[1] && member.dice.every((type) => types.includes(type))
-      && Number.isInteger(member.defenseDice) && member.defenseDice >= limits.defense[0] && member.defenseDice <= limits.defense[1]
-      && Number.isInteger(member.health) && member.health >= limits.health[0] && member.health <= limits.health[1]
-      && Number.isInteger(member.move) && member.move >= limits.move[0] && member.move <= limits.move[1]
       && typeof member.ability === "string" && member.ability.length <= 80
     );
   }
@@ -218,20 +226,23 @@ const MythosData = (() => {
 
   function makeUnit(member, player, index) {
     const mythos = catalog.find((item) => item.id === member.mythosId);
+    const stats = mythos.baseStats;
+    const abilities = mythos.abilities || [];
+    const chosen = abilities.find((ability) => ability.name === member.ability) || abilities[0];
     return {
       name: mythos.name, image: mythos.image, mythosId: mythos.id,
-      player, id: `mythos-${player}-${index}`, move: member.move,
-      health: member.health, maxHealth: member.health, dice: [...member.dice],
-      defenseDice: member.defenseDice, ability: member.ability, abilities: mythos.abilities || [],
+      player, id: `mythos-${player}-${index}`, move: stats.move,
+      health: stats.health, maxHealth: stats.health, dice: [...stats.dice],
+      defenseDice: stats.defenseDice, ability: chosen ? chosen.name : member.ability || "", abilities,
       bobDuration: 2.4 + Math.random() * 2, bobDelay: -Math.random() * 4,
       alive: true, x: null, y: null, location: null,
     };
   }
 
   // A unit with the Mythos' own sheet stats, for random teams.
+  // A unit with the Mythos' own sheet stats, for random teams.
   function makeBaseUnit(mythos, player, index) {
-    const stats = mythos.baseStats;
-    return makeUnit({ mythosId: mythos.id, move: stats.move, health: stats.health, dice: stats.dice, defenseDice: stats.defenseDice, ability: mythos.abilities?.[0]?.name || "" }, player, index);
+    return makeUnit({ mythosId: mythos.id, ability: "" }, player, index);
   }
 
   return { catalog, types, teamSize, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, get source() { return source; }, get abilities() { return abilityList; } };

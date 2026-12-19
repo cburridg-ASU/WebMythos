@@ -679,3 +679,9 @@ button.menu-tile:hover, button.menu-tile:focus-visible { z-index: 1; border-colo
   .match-brand { display: none; }
   .bench-heading small { display: none; }
 }
+
+.team-readout { margin: 0; padding: 8px 10px; border: 1px solid #bba06c; background: #fff6dc88; color: #604d31; font: 700 13px "Alegreya Sans", sans-serif; }
+.team-panel .team-readout { grid-column: 2; }
+@media (max-width: 700px) {
+  .team-panel .team-readout { grid-column: 1; }
+}
