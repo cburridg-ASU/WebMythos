@@ -213,7 +213,7 @@ test("two clients share a room and only the active player can move", async () =>
     customHost = client(server.address().port);
     customGuest = client(server.address().port);
     await Promise.all([once(customHost.socket, "open"), once(customGuest.socket, "open")]);
-    const makeTeam = (mythosId) => Array.from({ length: 6 }, () => ({ mythosId, ability: "Future" }));
+    const makeTeam = (mythosId) => Array.from({ length: 6 }, () => ({ mythosId, abilities: [] }));
     const hostTeam = makeTeam(MythosData.catalog[0].id);
     const guestTeam = makeTeam(MythosData.catalog[1].id);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom" });

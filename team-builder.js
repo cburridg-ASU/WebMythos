@@ -14,7 +14,7 @@
   const dirty = { 1: false, 2: false };
 
   function defaultMember() {
-    return { mythosId: MythosData.catalog[0].id, ability: "" };
+    return { mythosId: MythosData.catalog[0].id, abilities: [] };
   }
 
   function field(name) {
@@ -24,7 +24,8 @@
   function readDraft() {
     return Array.from({ length: slots.children.length }, (_, index) => {
       const prefix = `member-${index}`;
-      return { mythosId: field(`${prefix}-mythos`).value, ability: field(`${prefix}-ability`).value };
+      const abilities = [0, 1].map((slot) => field(`${prefix}-ability-${slot}`).value).filter((name, slot, list) => name && list.indexOf(name) === slot);
+      return { mythosId: field(`${prefix}-mythos`).value, abilities };
     });
   }
 
@@ -43,7 +44,8 @@
       card.innerHTML = `<summary><img class="team-summary-portrait" alt=""><span class="team-summary-name"></span></summary><div class="team-card-body">
         <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options"></div></fieldset>
         <p class="team-readout"></p>
-        <label>Ability<select name="${prefix}-ability"></select></label>
+        <label>Ability 1<select name="${prefix}-ability-0"></select></label>
+        <label>Ability 2<select name="${prefix}-ability-1"></select></label>
         <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
@@ -89,13 +91,24 @@
         slotImage.src = mythos.image;
         slotName.textContent = `${index + 1}. ${mythos.name}`;
         card.querySelector(".team-readout").textContent = `Locked stats: Health ${stats.health} · Speed ${stats.move} · Defense dice ${stats.defenseDice} · Attack ${Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(", ")}`;
-        const select = field(`${prefix}-ability`);
         const names = (mythos.abilities || []).map((ability) => ability.name);
-        select.replaceChildren(...(names.length ? names : ["None"]).map((name) => new Option(name, names.length ? name : "")));
-        select.value = names.includes(preferred) ? preferred : names[0] || "";
+        const picked = (preferred || []).filter((name, slot, list) => names.includes(name) && list.indexOf(name) === slot);
+        for (const name of names) if (picked.length < MythosData.abilityPicks && !picked.includes(name)) picked.push(name);
+        [0, 1].forEach((slot) => {
+          const select = field(`${prefix}-ability-${slot}`);
+          select.replaceChildren(...(names.length ? names : ["None"]).map((name) => new Option(name, names.length ? name : "")));
+          select.value = picked[slot] || "";
+        });
         card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
       }
       mythosOptions.addEventListener("change", () => updateMythos());
+      [0, 1].forEach((slot) => field(`${prefix}-ability-${slot}`).addEventListener("change", () => {
+        const changed = field(`${prefix}-ability-${slot}`);
+        const other = field(`${prefix}-ability-${1 - slot}`);
+        if (changed.value !== other.value) return;
+        const spare = Array.from(other.options).find((option) => option.value !== changed.value);
+        if (spare) other.value = spare.value;
+      }));
       card.addEventListener("toggle", () => {
         if (!card.open) return;
         const selected = mythosOptions.querySelector("input:checked").parentElement;
@@ -113,7 +126,7 @@
         renderTeam(draft, Math.min(index, draft.length - 1));
         addButton.focus();
       });
-      updateMythos(member.ability);
+      updateMythos(member.abilities);
     });
   }
 

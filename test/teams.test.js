@@ -5,7 +5,7 @@ const path = require("node:path");
 const data = require("../mythos-data");
 
 function member(id) {
-  return { mythosId: id, ability: "Future ability" };
+  return { mythosId: id, abilities: [] };
 }
 
 test("catalog contains exactly the artwork selected for use", () => {
@@ -22,7 +22,7 @@ test("validates complete teams and ability text; stats come from the catalog", (
   assert.equal(data.validDraft(team.slice(1)), true);
   assert.equal(data.validTeam([]), false);
   assert.equal(data.validDraft([...team, team[0]]), false);
-  for (const change of [{ mythosId: "not-in-catalog" }, { ability: "x".repeat(81) }, { ability: 5 }]) {
+  for (const change of [{ mythosId: "not-in-catalog" }, { abilities: ["x".repeat(81)] }, { abilities: [5] }, { abilities: ["a", "b", "c"] }, { abilities: ["a", "a"] }]) {
     assert.equal(data.validTeam([{ ...team[0], ...change }, ...team.slice(1)]), false);
   }
   const unit = data.makeUnit({ ...team[0], health: 5, move: 3, dice: ["magic"] }, 2, 0);
@@ -30,6 +30,21 @@ test("validates complete teams and ability text; stats come from the catalog", (
   assert.deepEqual(unit.dice, data.catalog[0].baseStats.dice);
   assert.equal(unit.health, data.catalog[0].baseStats.health);
   assert.equal(unit.move, data.catalog[0].baseStats.move);
+});
+
+test("units take two abilities from their Mythos' pool", () => {
+  const mythos = { id: "900", name: "Pooled", image: "x.png", baseStats: { health: 3, move: 1, defenseDice: 2, dice: ["melee", "melee"] }, abilities: ["A", "B", "C", "D"].map((name) => ({ name, text: "", cost: "" })) };
+  data.catalog.push(mythos);
+  try {
+    const names = (picks) => data.makeUnit({ mythosId: "900", abilities: picks }, 1, 0).abilities.map((ability) => ability.name);
+    assert.deepEqual(names(["C", "B"]), ["C", "B"]);
+    assert.deepEqual(names(["D"]), ["D", "A"]);
+    assert.deepEqual(names(["Z", "C", "C"]), ["C", "A"]);
+    assert.deepEqual(names(undefined), ["A", "B"]);
+    assert.equal(data.makeBaseUnit(mythos, 1, 0).abilities.length, 2);
+  } finally {
+    data.catalog.pop();
+  }
 });
 
 test("sheet rows become catalog entries with stats, typed dice and ability names", () => {
