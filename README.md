@@ -20,7 +20,7 @@ The main menu offers local match modes, the team builder, profile, online lobby,
 Mythos stats and ability names come straight from the [Mythos Realms Google Sheet](https://docs.google.com/spreadsheets/d/1S3fSQR-i-sxILwAlXhNDKQAJgQ7Kpgm_5P4pXBn_tdY) (tabs `Mythos` and `Abilities`). The browser and the server read it live (the server re-reads it every 30 seconds), so edits show up without a deploy. The sheet must be shared as "Anyone with the link can view".
 
 - HP, ATK Dice, DEF Dice and Speed map to health, attack dice, defense dice and move. Melee, Ranged and Magic are checkboxes: checked types share the attack dice evenly (both Ranged and Magic means half each), and with none checked every die is melee. Custom teams cannot change stats.
-- Rows with Play Style `Token`, missing stats, or no matching artwork are not drafted. Artwork is matched by name against `assets/monsters`; a typo of up to two letters is tolerated.
+- If the Mythos tab has a `Live Status` (or `Status`) column, only rows set to `live` are used; `hidden` or blank rows are left out. Rows with Play Style `Token`, missing stats, or no matching artwork are not drafted. Artwork is matched by name against `assets/monsters`; a typo of up to two letters is tolerated.
 - The Signature Ability and Ability 2–5 columns form each Mythos's ability pool (names and costs only for now). Each Mythos on a team takes two abilities from its pool; random teams roll two.
 - If the sheet can't be reached, the last good copy (or the built-in roster) is used.
 
