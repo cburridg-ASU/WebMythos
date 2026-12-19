@@ -213,11 +213,9 @@ test("two clients share a room and only the active player can move", async () =>
     customHost = client(server.address().port);
     customGuest = client(server.address().port);
     await Promise.all([once(customHost.socket, "open"), once(customGuest.socket, "open")]);
-    const makeTeam = (mythosId, dice) => Array.from({ length: 6 }, () => ({ mythosId, dice, defenseDice: 5, health: 3, move: 3, ability: "Future" }));
-    const hostTeam = makeTeam(MythosData.catalog[0].id, ["magic", "ranged", "melee"]);
-    const guestTeam = makeTeam(MythosData.catalog[1].id, ["melee", "melee", "melee"]);
-    Object.assign(hostTeam[0], { dice: Array(8).fill("magic"), defenseDice: 8, health: 5, move: 1 });
-    guestTeam[0].dice = ["ranged", "melee"];
+    const makeTeam = (mythosId) => Array.from({ length: 6 }, () => ({ mythosId, ability: "Future" }));
+    const hostTeam = makeTeam(MythosData.catalog[0].id);
+    const guestTeam = makeTeam(MythosData.catalog[1].id);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom" });
     assert.match((await customHost.next("error")).message, /save a complete.*team/i);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: [{ ...hostTeam[0], mythosId: "invalid" }, ...hostTeam.slice(1)] });
@@ -250,11 +248,11 @@ test("two clients share a room and only the active player can move", async () =>
     assert.equal(customGame.game.units.length, 12);
     for (const [unit, expected] of [[customGame.game.units[0], hostTeam[0]], [customGame.game.units[6], guestTeam[0]]]) {
       assert.equal(unit.mythosId, expected.mythosId);
-      assert.deepEqual(unit.dice, expected.dice);
-      assert.equal(unit.defenseDice, expected.defenseDice);
-      assert.equal(unit.maxHealth, expected.health);
-      assert.equal(unit.move, expected.move);
-      assert.equal(unit.ability, expected.ability);
+      const { baseStats } = MythosData.catalog.find((item) => item.id === expected.mythosId);
+      assert.deepEqual(unit.dice, baseStats.dice);
+      assert.equal(unit.defenseDice, baseStats.defenseDice);
+      assert.equal(unit.maxHealth, baseStats.health);
+      assert.equal(unit.move, baseStats.move);
     }
     customGuest.send({ type: "team", team: guestTeam });
     assert.match((await customGuest.next("error")).message, /during a match/i);

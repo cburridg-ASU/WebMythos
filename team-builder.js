@@ -14,11 +14,7 @@
   const dirty = { 1: false, 2: false };
 
   function defaultMember() {
-    const mythos = MythosData.catalog[0];
-    return {
-      mythosId: mythos.id, dice: [...mythos.baseStats.dice], defenseDice: mythos.baseStats.defenseDice,
-      health: mythos.baseStats.health, move: mythos.baseStats.move, ability: "",
-    };
+    return { mythosId: MythosData.catalog[0].id, ability: "" };
   }
 
   function field(name) {
@@ -28,15 +24,7 @@
   function readDraft() {
     return Array.from({ length: slots.children.length }, (_, index) => {
       const prefix = `member-${index}`;
-      const count = Number(field(`${prefix}-count`).value);
-      return {
-        mythosId: field(`${prefix}-mythos`).value,
-        dice: Array.from({ length: count }, (unused, die) => field(`${prefix}-die-${die}`).value),
-        defenseDice: Number(field(`${prefix}-defense`).value),
-        health: Number(field(`${prefix}-health`).value),
-        move: Number(field(`${prefix}-move`).value),
-        ability: field(`${prefix}-ability`).value.trim(),
-      };
+      return { mythosId: field(`${prefix}-mythos`).value, ability: field(`${prefix}-ability`).value };
     });
   }
 
@@ -54,14 +42,8 @@
       card.hidden = index !== openIndex;
       card.innerHTML = `<summary><img class="team-summary-portrait" alt=""><span class="team-summary-name"></span></summary><div class="team-card-body">
         <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options"></div></fieldset>
-        <div class="team-stats">
-          <label>Attack dice<select name="${prefix}-count"></select></label>
-          <label>Defense dice<select name="${prefix}-defense"></select></label>
-          <label>Health<select name="${prefix}-health"></select></label>
-          <label>Speed / move<select name="${prefix}-move"></select></label>
-        </div>
-        <fieldset class="team-dice"><legend>Attack die types</legend></fieldset>
-        <label>Ability name (no effect yet)<input name="${prefix}-ability" list="${prefix}-abilities" maxlength="80" autocomplete="off"></label><datalist id="${prefix}-abilities"></datalist>
+        <p class="team-readout"></p>
+        <label>Ability<select name="${prefix}-ability"></select></label>
         <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
@@ -98,51 +80,22 @@
         label.append(input, content);
         mythosOptions.append(label);
       });
-      for (const [suffix, min, max, value] of [
-        ["count", ...MythosData.limits.attack, member.dice.length], ["defense", ...MythosData.limits.defense, member.defenseDice],
-        ["health", ...MythosData.limits.health, member.health], ["move", ...MythosData.limits.move, member.move],
-      ]) {
-        const select = field(`${prefix}-${suffix}`);
-        for (let number = min; number <= max; number += 1) select.add(new Option(number, number));
-        select.value = String(value);
-      }
-      const diceFields = card.querySelector(".team-dice");
-      for (let die = 0; die < MythosData.limits.attack[1]; die += 1) {
-        const label = document.createElement("label");
-        label.textContent = `Die ${die + 1}`;
-        const select = document.createElement("select");
-        select.name = `${prefix}-die-${die}`;
-        MythosData.types.forEach((type) => select.add(new Option(type[0].toUpperCase() + type.slice(1), type)));
-        select.value = member.dice[die] || "melee";
-        label.append(select);
-        diceFields.append(label);
-      }
-      field(`${prefix}-ability`).value = member.ability;
-      function updateCount() {
-        const count = Number(field(`${prefix}-count`).value);
-        diceFields.querySelectorAll("label").forEach((label, die) => { label.hidden = die >= count; });
-      }
-      function updateMythos() {
+      function updateMythos(preferred) {
         const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
+        const stats = mythos.baseStats;
+        const counts = stats.dice.reduce((total, type) => ({ ...total, [type]: (total[type] || 0) + 1 }), {});
         card.querySelector(".team-summary-name").textContent = `${index + 1}. ${mythos.name}`;
         card.querySelector(".team-summary-portrait").src = mythos.image;
         slotImage.src = mythos.image;
         slotName.textContent = `${index + 1}. ${mythos.name}`;
-        card.querySelector("datalist").replaceChildren(...(mythos.abilities || []).map((ability) => new Option(ability.name)));
+        card.querySelector(".team-readout").textContent = `Locked stats: Health ${stats.health} · Speed ${stats.move} · Defense dice ${stats.defenseDice} · Attack ${Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(", ")}`;
+        const select = field(`${prefix}-ability`);
+        const names = (mythos.abilities || []).map((ability) => ability.name);
+        select.replaceChildren(...(names.length ? names : ["None"]).map((name) => new Option(name, names.length ? name : "")));
+        select.value = names.includes(preferred) ? preferred : names[0] || "";
         card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
       }
-      field(`${prefix}-count`).addEventListener("change", updateCount);
-      mythosOptions.addEventListener("change", () => {
-        const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
-        const base = mythos.baseStats;
-        field(`${prefix}-count`).value = String(base.dice.length);
-        field(`${prefix}-defense`).value = String(base.defenseDice);
-        field(`${prefix}-health`).value = String(base.health);
-        field(`${prefix}-move`).value = String(base.move);
-        for (let die = 0; die < MythosData.limits.attack[1]; die += 1) field(`${prefix}-die-${die}`).value = base.dice[die] || "melee";
-        updateCount();
-        updateMythos();
-      });
+      mythosOptions.addEventListener("change", () => updateMythos());
       card.addEventListener("toggle", () => {
         if (!card.open) return;
         const selected = mythosOptions.querySelector("input:checked").parentElement;
@@ -160,8 +113,7 @@
         renderTeam(draft, Math.min(index, draft.length - 1));
         addButton.focus();
       });
-      updateCount();
-      updateMythos();
+      updateMythos(member.ability);
     });
   }
 
