@@ -15,6 +15,15 @@ The main menu offers local match modes, the team builder, profile, online lobby,
 - You can always deploy to your own side's two tiles; other objectives (including the center) need your control, and occupied tiles cannot be deployed to.
 - After moving or deploying, a Mythos can attack an empty objective in range. Any damage adds a permanent point there.
 
+## Live Mythos stats
+
+Mythos stats and ability names come straight from the [Mythos Realms Google Sheet](https://docs.google.com/spreadsheets/d/1S3fSQR-i-sxILwAlXhNDKQAJgQ7Kpgm_5P4pXBn_tdY) (tabs `Mythos` and `Abilities`). The browser and the server read it live (the server re-reads it every 30 seconds), so edits show up without a deploy. The sheet must be shared as "Anyone with the link can view".
+
+- HP, ATK Dice, DEF Dice and Speed map to health, attack dice, defense dice and move. Magic and Ranged are the number of attack dice of that type; the rest are melee.
+- Rows with Play Style `Token`, missing stats, or no matching artwork are not drafted. Artwork is matched by name against `assets/monsters`; a typo of up to two letters is tolerated.
+- Ability names are stored (with cost) but have no effect yet.
+- If the sheet can't be reached, the last good copy (or the built-in roster) is used.
+
 ## Profiles and online rooms
 
 - Use **Profile** to choose a player name and character portrait. Profiles are stored only in the current browser and are not authenticated accounts.

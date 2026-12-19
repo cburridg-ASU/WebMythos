@@ -18,6 +18,189 @@ const MythosData = (() => {
   const teamSize = 6;
   const limits = { attack: [2, 8], defense: [2, 8], health: [2, 5], move: [1, 3] };
 
+  // Live stats: the Google Sheet below is the source of truth. It is read at runtime, so edits show up without a deploy.
+  // The sheet must be shared as "Anyone with the link can view". The built-in catalog above is only an offline fallback.
+  const SHEET_ID = "1S3fSQR-i-sxILwAlXhNDKQAJgQ7Kpgm_5P4pXBn_tdY";
+  const sheetUrl = (tab) => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
+  // Artwork index, as "number+name" per file; the sheet has no art numbers, so Mythos are matched to art by name.
+  const art = {
+    Used: "1Dum Roc|2Hyemire|3Tatsu|4Stagger|5Leawi|8Crystoderm|11Runactanid|17Sherm|18Devouworm|19Barbearian|27Foliodile|28Ramberg|32Suraxu|33Armordillo|35Boanoko|37Geckodon|38Shiverine|44Turborus|45Iglortoise|47Topaz|50Spine|51Denferno|54Polyp|55Static Imp|56Necross|63Layer 118|71Fiasco|72Yaga|74Slab|75King Krill|85Saber Stegosaur|86Baroosa|88Sirius|89Mantark|94Graviter|96Dragoon Magi|97Elcian|100Hydrake|103Kash|107Akontista",
+    Unused: "6Workabee|7Hivory|9Guish|10Golouper|12Bullush|13Gnatini|14Willowidow|15Shroomling|16Shroom Brute|20Treecoy|21Grimic|22Orcaboom|23Primed Orcaboom|24Rotten Dullberry|25Vermis The Foul|26Dusk Howl|29Styx|30Potatoad|31Tomatoad|34Rodenizen|36Percula|39Ogrinn|40Enlightened Ogrinn|41Pawnguin|42Queenguin|43Emporice|46Stratoise|48Day Boris|49Night Boris|52Membrain|53Mastermind|57Scourgeon|58Eggling|59Theagle|60Flariot|61Iceopod|62Snolipoli|64Gillblin|65Commander Shork|66Fluffle|67Nix|68Belloom|69Belloss|70Bellorum|73Clawoseum|76Porque|77Tormand|78Acolite|79Pyrage|80Wizzap|81Shamud|82Chillock|83Icicle Imp|84Frenzied Icicle Imp|87Glastreorb|90Roachen|91Grimbly|92Pharoar|93Skoul|95Shimmering Welp|98Bwobble|99Loch|101Raptear|102Warrex|104Glizzard|105Greyvern|106Daxagon|108Uriah|109Limbo|110Tsunamitan|111Eclipsitan|112Oakitan|113Territan|114Frostitan|115Magmitan|116Oblivitan",
+  };
+  const listeners = new Set();
+  let source = "built-in";
+  let abilityList = [];
+  let lastRefresh = 0;
+  let inflight = null;
+
+  function normalize(text) {
+    return String(text).toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  const artFiles = Object.entries(art).flatMap(([folder, list]) => list.split("|").map((entry) => {
+    const [, id, name] = entry.match(/^(\d+)(.*)$/);
+    return { id, name, folder, key: normalize(name) };
+  }));
+
+  function distance(first, second) {
+    let row = Array.from({ length: second.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= first.length; i += 1) {
+      const next = [i];
+      for (let j = 1; j <= second.length; j += 1) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (first[i - 1] === second[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[second.length];
+  }
+
+  // Exact name match first; otherwise the closest name within two edits, so small typos in the sheet still find their art.
+  function findArt(name) {
+    const key = normalize(name);
+    const exact = artFiles.find((file) => file.key === key);
+    if (exact || key.length < 4) return exact || null;
+    const scored = artFiles.map((file) => ({ file, score: distance(key, file.key) })).sort((first, second) => first.score - second.score);
+    return scored[0].score <= 2 && scored[0].score < (scored[1]?.score ?? 99) ? scored[0].file : null;
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let quoted = false;
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index];
+      if (quoted) {
+        if (char === '"' && text[index + 1] === '"') { cell += '"'; index += 1; }
+        else if (char === '"') quoted = false;
+        else cell += char;
+      } else if (char === '"') quoted = true;
+      else if (char === ",") { row.push(cell); cell = ""; }
+      else if (char === "\n" || char === "\r") {
+        if (char === "\r" && text[index + 1] === "\n") index += 1;
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = "";
+      } else cell += char;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  const clamp = (value, [min, max]) => Math.min(max, Math.max(min, value));
+  const whole = (value) => {
+    const number = Math.round(Number.parseFloat(value));
+    return Number.isFinite(number) ? number : null;
+  };
+
+  // Abilities are written "Name- effect text"; only the names matter until their effects are built.
+  function parseAbility(text, costs) {
+    const trimmed = String(text || "").replace(/\s+/g, " ").trim();
+    if (!trimmed) return null;
+    const match = trimmed.match(/^(.+?)\s*-\s+(.*)$/);
+    const name = (match ? match[1] : trimmed).slice(0, 80);
+    return { name, text: match ? match[2] : "", cost: costs.get(normalize(name)) || "" };
+  }
+
+  function parseAbilityTab(rows) {
+    const [header = [], ...body] = rows;
+    const column = (label) => header.findIndex((cell) => normalize(cell) === label);
+    const nameColumn = Math.max(0, column("abilityname"));
+    const costColumn = column("cost");
+    const costs = new Map();
+    const list = [];
+    for (const row of body) {
+      const ability = parseAbility(row[nameColumn], costs);
+      if (!ability) continue;
+      ability.cost = costColumn >= 0 ? String(row[costColumn] || "").trim() : "";
+      costs.set(normalize(ability.name), ability.cost);
+      list.push(ability);
+    }
+    return { costs, list };
+  }
+
+  // Builds playable catalog entries from the Mythos tab. Tokens and rows without art or stats are skipped.
+  function buildCatalog(mythosRows, abilityRows) {
+    const { costs, list } = parseAbilityTab(abilityRows);
+    const [header = [], ...body] = mythosRows;
+    const find = (...labels) => header.findIndex((cell) => labels.some((label) => normalize(cell).startsWith(label)));
+    const columns = {
+      name: find("mythosname", "name"), image: find("image"), description: find("description"), tags: find("tags"), biome: find("biome"),
+      health: find("hp"), attack: find("atkdice", "atk"), defense: find("defdice", "def"), magic: find("magic"), ranged: find("ranged"),
+      move: find("speed"), style: find("playstyle"), signature: find("sign"),
+    };
+    const abilityColumns = [columns.signature, ...[2, 3, 4, 5].map((number) => find(`ability${number}`))].filter((index) => index >= 0);
+    const built = [];
+    for (const row of body) {
+      const cell = (index) => (index >= 0 ? String(row[index] ?? "").trim() : "");
+      const name = cell(columns.name).replace(/^\d+\s*\.\s*/, "").trim();
+      const style = cell(columns.style);
+      const health = whole(cell(columns.health));
+      const attack = whole(cell(columns.attack));
+      const defense = whole(cell(columns.defense));
+      const move = whole(cell(columns.move));
+      if (!name || /token/i.test(style) || [health, attack, defense, move].some((value) => value === null)) continue;
+      const file = findArt(name);
+      const custom = cell(columns.image);
+      const image = /^(https?:\/\/|assets\/)/.test(custom) ? custom : file && `assets/monsters/${file.folder}/${file.id}${file.name}_Idle.png`;
+      if (!image) continue;
+      const id = file ? file.id : normalize(name);
+      if (built.some((item) => item.id === id)) continue;
+      const count = clamp(attack, limits.attack);
+      const ranged = Math.min(Math.max(whole(cell(columns.ranged)) || 0, 0), count);
+      const magic = Math.min(Math.max(whole(cell(columns.magic)) || 0, 0), count - ranged);
+      built.push({
+        id, name, image, fromSheet: true,
+        description: cell(columns.description), tags: cell(columns.tags).split(/[\s,]+/).filter(Boolean), biome: cell(columns.biome), playStyle: style,
+        abilities: abilityColumns.map((index) => parseAbility(cell(index), costs)).filter(Boolean),
+        baseStats: {
+          health: clamp(health, limits.health), move: clamp(move, limits.move), defenseDice: clamp(defense, limits.defense),
+          dice: [...Array(ranged).fill("ranged"), ...Array(magic).fill("magic"), ...Array(count - ranged - magic).fill("melee")],
+        },
+      });
+    }
+    return { catalog: built, abilities: list };
+  }
+
+  async function download(tab, fetcher) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller && setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetcher(sheetUrl(tab), { cache: "no-store", signal: controller?.signal });
+      if (!response.ok) throw new Error(`Sheet ${tab} returned ${response.status}`);
+      return parseCsv(await response.text());
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Swaps the catalog in place with the latest sheet data. Resolves true when updated; on any failure the previous catalog is kept.
+  function refresh({ maxAge = 0, fetcher = globalThis.fetch } = {}) {
+    if (inflight) return inflight;
+    if (maxAge && Date.now() - lastRefresh < maxAge) return Promise.resolve(false);
+    inflight = (async () => {
+      try {
+        const [mythosRows, abilityRows] = await Promise.all([download("Mythos", fetcher), download("Abilities", fetcher)]);
+        const built = buildCatalog(mythosRows, abilityRows);
+        if (built.catalog.length < teamSize * 2) return false;
+        catalog.splice(0, catalog.length, ...built.catalog);
+        abilityList = built.abilities;
+        source = "sheet";
+        lastRefresh = Date.now();
+        listeners.forEach((listener) => listener());
+        return true;
+      } catch {
+        return false;
+      } finally {
+        inflight = null;
+      }
+    })();
+    return inflight;
+  }
+
+  function onUpdate(listener) {
+    listeners.add(listener);
+  }
+
   function validDraft(team) {
     return Array.isArray(team) && team.length <= teamSize && team.every((member) =>
       member && typeof member === "object" && catalog.some((item) => item.id === member.mythosId)
@@ -39,13 +222,19 @@ const MythosData = (() => {
       name: mythos.name, image: mythos.image, mythosId: mythos.id,
       player, id: `mythos-${player}-${index}`, move: member.move,
       health: member.health, maxHealth: member.health, dice: [...member.dice],
-      defenseDice: member.defenseDice, ability: member.ability,
+      defenseDice: member.defenseDice, ability: member.ability, abilities: mythos.abilities || [],
       bobDuration: 2.4 + Math.random() * 2, bobDelay: -Math.random() * 4,
       alive: true, x: null, y: null, location: null,
     };
   }
 
-  return { catalog, types, teamSize, limits, validDraft, validTeam, makeUnit };
+  // A unit with the Mythos' own sheet stats, for random teams.
+  function makeBaseUnit(mythos, player, index) {
+    const stats = mythos.baseStats;
+    return makeUnit({ mythosId: mythos.id, move: stats.move, health: stats.health, dice: stats.dice, defenseDice: stats.defenseDice, ability: mythos.abilities?.[0]?.name || "" }, player, index);
+  }
+
+  return { catalog, types, teamSize, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, get source() { return source; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;

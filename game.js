@@ -220,7 +220,7 @@ function createUnits() {
   }
 
   const units = [1, 2].flatMap((player) =>
-    mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
+    mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => mythos.fromSheet ? MythosData.makeBaseUnit(mythos, player, index) : ({
       name: mythos.name,
       image: mythos.image,
       mythosId: mythos.id,
@@ -1210,6 +1210,16 @@ elements.squadPanel.addEventListener("keydown", (event) => {
 });
 const urlSeed = new URLSearchParams(location.search).get("map")?.toLowerCase();
 startMap(urlSeed && MAP_SEED_PATTERN.test(urlSeed) ? urlSeed : randomMapSeed());
+
+// Pull the latest stats from the Google Sheet; a match already in progress keeps the stats it started with.
+function refreshMythosData(maxAge = 0) {
+  return MythosData.refresh({ maxAge });
+}
+MythosData.onUpdate(() => {
+  if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
+});
+refreshMythosData();
+setInterval(() => refreshMythosData(30000), 60000);
 
 window.__debugBoard = () => {
   console.table(Array.from({ length: SIZE }, (_, y) =>
