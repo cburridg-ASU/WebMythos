@@ -41,6 +41,7 @@
   }
 
   function renderTeam(team, openIndex = 0) {
+    team = team.filter((member) => MythosData.catalog.some((item) => item.id === member.mythosId));
     slots.replaceChildren();
     overview.replaceChildren();
     countLabel.textContent = `${team.length} / ${MythosData.teamSize} Mythos${team.length ? "" : " — add a Mythos to get started."}`;
@@ -60,7 +61,7 @@
           <label>Speed / move<select name="${prefix}-move"></select></label>
         </div>
         <fieldset class="team-dice"><legend>Attack die types</legend></fieldset>
-        <label>Ability name (no effect yet)<input name="${prefix}-ability" maxlength="80" autocomplete="off"></label>
+        <label>Ability name (no effect yet)<input name="${prefix}-ability" list="${prefix}-abilities" maxlength="80" autocomplete="off"></label><datalist id="${prefix}-abilities"></datalist>
         <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
@@ -127,6 +128,7 @@
         card.querySelector(".team-summary-portrait").src = mythos.image;
         slotImage.src = mythos.image;
         slotName.textContent = `${index + 1}. ${mythos.name}`;
+        card.querySelector("datalist").replaceChildren(...(mythos.abilities || []).map((ability) => new Option(ability.name)));
         card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
       }
       field(`${prefix}-count`).addEventListener("change", updateCount);
@@ -163,7 +165,8 @@
     });
   }
 
-  document.querySelector("#open-teams").addEventListener("click", () => {
+  document.querySelector("#open-teams").addEventListener("click", async () => {
+    await refreshMythosData(15000);
     if (!drafts[1]) drafts = { 1: window.onlineSession.getDraft(1) || [], 2: window.onlineSession.getDraft(2) || [] };
     editingPlayer = 1;
     playerSelect.value = "1";
@@ -214,7 +217,8 @@
     }
   });
   mode.addEventListener("change", () => { startStatus.textContent = ""; });
-  document.querySelector("#start-local").addEventListener("click", () => {
+  document.querySelector("#start-local").addEventListener("click", async () => {
+    await refreshMythosData(15000);
     function rejectStart(message) {
       status.textContent = message;
       startStatus.textContent = message;

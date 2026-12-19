@@ -39,3 +39,28 @@ test("validates complete teams, duplicates, types, limits and ability text", () 
   assert.equal(unit.move, 2);
   assert.equal(unit.ability, "Future ability");
 });
+
+test("sheet rows become catalog entries with stats, typed dice and ability names", () => {
+  const mythos = data.parseCsv([
+    "Mythos Name,Image,Description,Tags,Biome,Other?,HP,ATK Dice,DEF Dice,Magic,Ranged,Speed,Play Style,Signiture Ability,Ability 2",
+    '001.Dum Roc,,"A solid, friendly rock",Elemental,Mountains,None,3.0,2.0,8.0,0,0,1.0,Tank/Supp,"Dum Down- Ally may roll defense",Rock Solid- Immune to magic',
+    '035.Boanoko,,,Beast,Woodlands,None,4.0,5.0,3.0,1,2,3.0,Aggro,Guard- block,',
+    "007.Workabee,,,Insectoid,,None,,3.0,2.0,0,0,1.0,Token,,",
+    "999.Unknown Thing,,,,,None,3.0,3.0,3.0,0,0,2.0,Aggro,,",
+  ].join("\r\n"));
+  const abilities = data.parseCsv("Ability Name,Cost,Signature?\nDum Down- Ally may roll defense,Passive ,\nGuard- block,2 Mana,");
+  const { catalog, abilities: list } = data.buildCatalog(mythos, abilities);
+  assert.deepEqual(catalog.map((item) => item.name), ["Dum Roc", "Boanoko"]);
+  assert.equal(catalog[0].description, "A solid, friendly rock");
+  assert.deepEqual(catalog[0].baseStats, { health: 3, move: 1, defenseDice: 8, dice: ["melee", "melee"] });
+  assert.deepEqual(catalog[0].abilities.map((ability) => [ability.name, ability.cost]), [["Dum Down", "Passive"], ["Rock Solid", ""]]);
+  assert.deepEqual(catalog[1].baseStats.dice, ["ranged", "ranged", "magic", "melee", "melee"]);
+  assert.equal(list.length, 2);
+});
+
+test("a failed sheet download keeps the current catalog", async () => {
+  const before = data.catalog.length;
+  assert.equal(await data.refresh({ fetcher: async () => { throw new Error("offline"); } }), false);
+  assert.equal(data.catalog.length, before);
+  assert.equal(data.source, "built-in");
+});

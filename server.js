@@ -77,7 +77,7 @@ function createGame(seed, teams = null) {
     const randomIndex = crypto.randomInt(index + 1);
     [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
   }
-  const units = teams ? teams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index))) : [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => ({
+  const units = teams ? teams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index))) : [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => mythos.fromSheet ? MythosData.makeBaseUnit(mythos, player, index) : ({
     name: mythos.name, image: mythos.image, mythosId: mythos.id,
     player,
     id: `mythos-${player}-${index}`,
@@ -353,5 +353,10 @@ sockets.on("connection", (socket, request) => {
   socket.on("error", () => {});
 });
 
+if (require.main === module) {
+  // Keep stats in step with the live Google Sheet.
+  MythosData.refresh();
+  setInterval(() => MythosData.refresh(), 30000).unref();
+}
 if (require.main === module) server.listen(process.env.PORT || 3000, "0.0.0.0", () => console.log(`Mythos listening on port ${process.env.PORT || 3000}`));
 module.exports = { server, createGame, performAction };
