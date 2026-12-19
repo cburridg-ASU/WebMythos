@@ -386,6 +386,14 @@ function focusInspector() {
   if (window.matchMedia("(max-width: 700px)").matches) elements.inspector.scrollIntoView({ block: "nearest" });
 }
 
+// Clicking one of your own units on your turn selects it straight away, so Move or Deploy needs no extra click.
+function chooseUnit(unit) {
+  const ownTurn = unit?.alive && !state.gameOver && !aiTurnActive() && unit.player === state.currentPlayer
+    && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player));
+  if (ownTurn && !isOwnAttackPhase()) selectUnit(unit);
+  else inspectUnit(unit);
+}
+
 function selectUnit(unit) {
   if (!unit || !unit.alive || state.gameOver) return;
   if (aiTurnActive()) return;
@@ -440,7 +448,7 @@ function render() {
       chip.textContent = die[0].toUpperCase() + die.slice(1);
       return chip;
     }));
-    elements.moveInspected.hidden = inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
+    elements.moveInspected.hidden = Boolean(selected) || inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
   } else {
@@ -551,9 +559,9 @@ function renderRoster() {
       <span class="roster-move">${unit.location ? "LIVE" : "READY"}</span>
     `;
     button.addEventListener("click", () => {
-      inspectUnit(unit);
+      chooseUnit(unit);
       elements.squadPanel.close();
-      focusInspector();
+      if (!getSelected()) focusInspector();
     });
     fragment.append(button);
 
@@ -570,7 +578,7 @@ function renderRoster() {
     const position = document.createElement("span");
     position.textContent = unit.alive ? (unit.location ? "ON FIELD" : "READY") : "DEFEATED";
     benchButton.append(image, name, position);
-    benchButton.addEventListener("click", () => inspectUnit(unit));
+    benchButton.addEventListener("click", () => chooseUnit(unit));
     bench.append(benchButton);
   }
 
@@ -633,7 +641,7 @@ function onCellClick(x, y) {
 
   if (!selected) {
     if (occupant) {
-      inspectUnit(occupant);
+      chooseUnit(occupant);
       return;
     }
     showToast("Select one of your units first.");
@@ -677,7 +685,7 @@ function onCellClick(x, y) {
     return;
   }
   if (occupant) {
-    inspectUnit(occupant);
+    chooseUnit(occupant);
     return;
   }
 
