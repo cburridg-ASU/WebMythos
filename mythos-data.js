@@ -138,7 +138,7 @@ const MythosData = (() => {
     const columns = {
       name: find("mythosname", "name"), image: find("image"), description: find("description"), tags: find("tags"), biome: find("biome"),
       health: find("hp"), attack: find("atkdice", "atk"), defense: find("defdice", "def"), melee: find("melee"), magic: find("magic"), ranged: find("ranged"),
-      move: find("speed"), style: find("playstyle"), signature: find("sign"),
+      move: find("speed"), status: find("livestatus", "status", "live"), style: find("playstyle"), signature: find("sign"),
     };
     const abilityColumns = [columns.signature, ...[2, 3, 4, 5].map((number) => find(`ability${number}`))].filter((index) => index >= 0);
     const built = [];
@@ -150,6 +150,7 @@ const MythosData = (() => {
       const attack = whole(cell(columns.attack));
       const defense = whole(cell(columns.defense));
       const move = whole(cell(columns.move));
+      if (columns.status >= 0 && normalize(cell(columns.status)) !== "live") continue;
       if (!name || /token/i.test(style) || [health, attack, defense, move].some((value) => value === null)) continue;
       const file = findArt(name);
       const custom = cell(columns.image);
