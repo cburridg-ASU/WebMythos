@@ -142,6 +142,7 @@ const MythosData = (() => {
     };
     const abilityColumns = [columns.signature, ...[2, 3, 4, 5].map((number) => find(`ability${number}`))].filter((index) => index >= 0);
     const built = [];
+    const skipped = [];
     for (const row of body) {
       const cell = (index) => (index >= 0 ? String(row[index] ?? "").trim() : "");
       const name = cell(columns.name).replace(/^\d+\s*\.\s*/, "").trim();
@@ -150,14 +151,16 @@ const MythosData = (() => {
       const attack = whole(cell(columns.attack));
       const defense = whole(cell(columns.defense));
       const move = whole(cell(columns.move));
-      if (columns.status >= 0 && normalize(cell(columns.status)) !== "live") continue;
-      if (!name || /token/i.test(style) || [health, attack, defense, move].some((value) => value === null)) continue;
+      if (!name) continue;
+      if (columns.status >= 0 && !normalize(cell(columns.status)).startsWith("live")) { skipped.push(`${name}: status is "${cell(columns.status)}"`); continue; }
+      if (/token/i.test(style)) continue;
+      if ([health, attack, defense, move].some((value) => value === null)) { skipped.push(`${name}: missing HP/ATK/DEF/Speed number`); continue; }
       const file = findArt(name);
       const custom = cell(columns.image);
       const image = /^(https?:\/\/|assets\/)/.test(custom) ? custom : file && `assets/monsters/${file.folder}/${file.id}${file.name}_Idle.png`;
-      if (!image) continue;
+      if (!image) { skipped.push(`${name}: no matching artwork`); continue; }
       const id = file ? file.id : normalize(name);
-      if (built.some((item) => item.id === id)) continue;
+      if (built.some((item) => item.id === id)) { skipped.push(`${name}: duplicate of an earlier row`); continue; }
       const count = clamp(attack, limits.attack);
       const dice = diceFor(count, { melee: isChecked(cell(columns.melee)), ranged: isChecked(cell(columns.ranged)), magic: isChecked(cell(columns.magic)) });
       built.push({
@@ -170,7 +173,7 @@ const MythosData = (() => {
         },
       });
     }
-    return { catalog: built, abilities: list };
+    return { catalog: built, abilities: list, skipped };
   }
 
   async function download(tab, fetcher) {
@@ -193,6 +196,7 @@ const MythosData = (() => {
       try {
         const [mythosRows, abilityRows] = await Promise.all([download("Mythos", fetcher), download("Abilities", fetcher)]);
         const built = buildCatalog(mythosRows, abilityRows);
+        if (built.skipped.length) console.warn("Mythos sheet rows not used:\n" + built.skipped.join("\n"));
         if (built.catalog.length < teamSize * 2) return false;
         catalog.splice(0, catalog.length, ...built.catalog);
         abilityList = built.abilities;
