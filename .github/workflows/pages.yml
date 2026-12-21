@@ -33,6 +33,9 @@ jobs:
           cp .github/workflows/Assets/2D/Web/*.png assets/ui/
           cp .github/workflows/Assets/2D/Web/CardBack.png assets/backgrounds/CardBack.png
 
+      - name: Discover menu backgrounds
+        run: node background-manifest.js
+
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:

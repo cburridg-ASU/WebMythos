@@ -22,6 +22,7 @@ const MythosData = (() => {
   // The sheet must be shared as "Anyone with the link can view". The built-in catalog above is only an offline fallback.
   const SHEET_ID = "1S3fSQR-i-sxILwAlXhNDKQAJgQ7Kpgm_5P4pXBn_tdY";
   const sheetUrl = (tab) => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
+  const formattedSheetUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/htmlview/sheet?headers=true&gid=0`;
   // Artwork index, as "number+name" per file; the sheet has no art numbers, so Mythos are matched to art by name.
   const art = {
     Used: "1Dum Roc|2Hyemire|3Tatsu|4Stagger|5Leawi|8Crystoderm|11Runactanid|17Sherm|18Devouworm|19Barbearian|27Foliodile|28Ramberg|32Suraxu|33Armordillo|35Boanoko|37Geckodon|38Shiverine|44Turborus|45Iglortoise|47Topaz|50Spine|51Denferno|54Polyp|55Static Imp|56Necross|63Layer 118|71Fiasco|72Yaga|74Slab|75King Krill|85Saber Stegosaur|86Baroosa|88Sirius|89Mantark|94Graviter|96Dragoon Magi|97Elcian|100Hydrake|103Kash|107Akontista",
@@ -32,9 +33,70 @@ const MythosData = (() => {
   let abilityList = [];
   let lastRefresh = 0;
   let inflight = null;
+  let biomeColors = new Map();
 
   function normalize(text) {
     return String(text).toLowerCase().replace(/[^a-z0-9]/g, "");
+  }
+
+  function parseBiomeColors(html, Parser = globalThis.DOMParser) {
+    const styles = new Map();
+    for (const match of html.matchAll(/\.([a-z]\w*)\s*\{([^}]*)\}/gi)) {
+      const color = match[2].match(/(?:^|;)\s*color\s*:\s*(#[0-9a-f]{6}|#[0-9a-f]{3})(?=\s*(?:;|$))/i);
+      if (color) styles.set(match[1], color[1].toLowerCase());
+    }
+    const tables = [...html.matchAll(/<table\b[^>]*class="[^"]*\bwaffle\b[^"]*"[^>]*>[\s\S]*?<\/table>/gi)]
+      .map((match) => match[0].replace(/<img\b[^>]*>/gi, "").replace(/<svg\b[\s\S]*?<\/svg>/gi, "")).join("");
+    const document = new Parser().parseFromString(tables, "text/html");
+    const rows = [...document.querySelectorAll("table.waffle tr")];
+    const cellsFor = (row) => [...row.querySelectorAll(":scope > td")].filter((cell) => !cell.classList.contains("freezebar-cell"));
+    const header = rows.find((row) => cellsFor(row).some((cell) => normalize(cell.textContent) === "biome"));
+    if (!header) throw new Error("The formatted Mythos sheet is missing its biome column.");
+    const headings = cellsFor(header).map((cell) => normalize(cell.textContent));
+    const nameColumn = headings.findIndex((heading) => heading === "mythosname");
+    const biomeColumn = headings.indexOf("biome");
+    if (nameColumn < 0) throw new Error("The formatted Mythos sheet is missing its name column.");
+    const result = new Map();
+    for (const row of rows.slice(rows.indexOf(header) + 1)) {
+      const cells = cellsFor(row);
+      const name = cells[nameColumn]?.textContent.trim().replace(/^\d+\s*\.\s*/, "");
+      const biome = cells[biomeColumn];
+      if (!name || !biome?.textContent.trim()) continue;
+      const colors = [];
+      function collect(node, inherited) {
+        if (node.nodeType === 3) {
+          if (node.textContent.trim() && inherited && !colors.includes(inherited)) colors.push(inherited);
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        const inline = (node.getAttribute("style") || "").match(/(?:^|;)\s*color\s*:\s*(#[0-9a-f]{6}|#[0-9a-f]{3})(?=\s*(?:;|$))/i);
+        const color = inline?.[1].toLowerCase() || [...node.classList].map((name) => styles.get(name)).find(Boolean) || inherited;
+        node.childNodes.forEach((child) => collect(child, color));
+      }
+      collect(biome, null);
+      if (colors.length) result.set(normalize(name), colors);
+    }
+    if (!result.size) throw new Error("No biome text colors were found in the formatted Mythos sheet.");
+    return result;
+  }
+
+  function biomeBackground(mythos) {
+    const item = catalog.find((entry) => entry.id === (mythos.mythosId || mythos.id)) || mythos;
+    const colors = biomeColors.get(normalize(item.name || ""));
+    if (!colors?.length) return "";
+    return `linear-gradient(135deg, ${colors.join(", ")}${colors.length === 1 ? `, ${colors[0]}` : ""})`;
+  }
+
+  function paintBiome(element, mythos) {
+    element.dataset.mythosBiomeId = mythos.mythosId || mythos.id;
+    const background = biomeBackground(mythos);
+    if (background) element.style.setProperty("--mythos-biome", background);
+    else element.style.removeProperty("--mythos-biome");
+    element.classList.toggle("has-mythos-biome", Boolean(background));
+  }
+
+  function repaintBiomes(root = document) {
+    root.querySelectorAll("[data-mythos-biome-id]").forEach((element) => paintBiome(element, { mythosId: element.dataset.mythosBiomeId }));
   }
 
   const artFiles = Object.entries(art).flatMap(([folder, list]) => list.split("|").map((entry) => {
@@ -188,16 +250,33 @@ const MythosData = (() => {
     }
   }
 
+  async function downloadBiomeColors(fetcher) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller && setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetcher(formattedSheetUrl, { cache: "no-store", signal: controller?.signal });
+      if (!response.ok) throw new Error(`Formatted Mythos sheet returned ${response.status}`);
+      return parseBiomeColors(await response.text());
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // Swaps the catalog in place with the latest sheet data. Resolves true when updated; on any failure the previous catalog is kept.
   function refresh({ maxAge = 0, fetcher = globalThis.fetch } = {}) {
     if (inflight) return inflight;
     if (maxAge && Date.now() - lastRefresh < maxAge) return Promise.resolve(false);
     inflight = (async () => {
       try {
-        const [mythosRows, abilityRows] = await Promise.all([download("Mythos", fetcher), download("Abilities", fetcher)]);
+        const colorRequest = typeof DOMParser === "undefined" ? Promise.resolve(null) : downloadBiomeColors(fetcher).catch((error) => {
+          console.warn("Could not load Mythos biome colors; retaining the previous colors.", error);
+          return null;
+        });
+        const [mythosRows, abilityRows, colors] = await Promise.all([download("Mythos", fetcher), download("Abilities", fetcher), colorRequest]);
         const built = buildCatalog(mythosRows, abilityRows);
         if (built.skipped.length) console.warn("Mythos sheet rows not used:\n" + built.skipped.join("\n"));
         if (built.catalog.length < teamSize * 2) return false;
+        if (colors) biomeColors = colors;
         catalog.splice(0, catalog.length, ...built.catalog);
         abilityList = built.abilities;
         source = "sheet";
@@ -219,7 +298,6 @@ const MythosData = (() => {
 
   const abilityPicks = 2;
 
-  // Stats are locked to the sheet, so a team only records which Mythos it uses and the two pool abilities each one takes.
   function validDraft(team) {
     return Array.isArray(team) && team.length <= teamSize && team.every((member) =>
       member && typeof member === "object" && catalog.some((item) => item.id === member.mythosId)
@@ -259,7 +337,7 @@ const MythosData = (() => {
     return makeUnit({ mythosId: mythos.id, abilities: picks }, player, index);
   }
 
-  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, get source() { return source; }, get abilities() { return abilityList; } };
+  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomeBackground, paintBiome, repaintBiomes, get source() { return source; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;

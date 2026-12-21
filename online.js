@@ -44,6 +44,16 @@ function avatarPath(index) {
   return artUrl("characters", CHARACTER_FILES[index]);
 }
 
+function renderMenuProfile() {
+  const badge = document.querySelector("#menu-profile-badge");
+  badge.hidden = !profile.name;
+  if (!profile.name) return;
+  badge.setAttribute("aria-label", `Edit profile: ${profile.name}`);
+  badge.title = `Edit profile: ${profile.name}`;
+  document.querySelector("#menu-profile-name").textContent = profile.name;
+  document.querySelector("#menu-profile-image").src = avatarPath(profile.avatar);
+}
+
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
@@ -98,13 +108,14 @@ function openProfile() {
 }
 
 document.querySelector("#open-profile").addEventListener("click", openProfile);
+document.querySelector("#menu-profile-badge").addEventListener("click", openProfile);
 document.querySelector("#close-profile").addEventListener("click", () => { returnToLobby = false; profilePanel.close(); });
 profilePanel.addEventListener("cancel", () => { returnToLobby = false; });
 document.querySelector("#profile-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const name = profileName.value.trim();
-  if (!name || name.length > 24) {
-    profileName.setCustomValidity("Enter a player name.");
+  if (!name || name.length > 20) {
+    profileName.setCustomValidity("Enter a player name of at most 20 characters.");
     profileName.reportValidity();
     return;
   }
@@ -116,6 +127,7 @@ document.querySelector("#profile-form").addEventListener("submit", (event) => {
     return;
   }
   profile = updated;
+  renderMenuProfile();
   if (!onlineSession.inRoom) localSlots();
   profilePanel.close();
   if (returnToLobby) {
@@ -465,6 +477,7 @@ document.querySelector("#leave-room").addEventListener("click", () => {
   resetConnection("You left the room.");
 });
 
+renderMenuProfile();
 localSlots();
 if (resumeTicket && (location.protocol === "http:" || location.protocol === "https:")) scheduleReconnect(true);
 

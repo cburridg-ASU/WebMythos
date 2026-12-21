@@ -7,6 +7,7 @@ const WebSocket = require("ws");
 const { server } = require("../server");
 const CHARACTER_FILES = require("../characters");
 const MythosData = require("../mythos-data");
+const { manifestSource } = require("../background-manifest");
 
 function client(port) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -41,7 +42,7 @@ test("hosted game serves Commander theme and artwork", async () => {
   await once(server, "listening");
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js"]) {
+    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js"]) {
       const response = await fetch(`${base}/${file}`);
       assert.equal(response.status, 200, file);
       assert.equal(await response.text(), fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
@@ -51,6 +52,10 @@ test("hosted game serves Commander theme and artwork", async () => {
       assert.equal(response.status, 200, file);
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", "assets", "backgrounds", file)));
     }
+    const manifest = await fetch(`${base}/assets/backgrounds/landscapes.js`);
+    assert.equal(manifest.status, 200);
+    assert.equal(manifest.headers.get("cache-control"), "no-cache");
+    assert.equal(await manifest.text(), manifestSource());
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

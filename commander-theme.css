@@ -14,20 +14,12 @@ body.commander-theme .commander-scene {
 }
 body.commander-theme .commander-scene.is-active { opacity: 1; }
 body.commander-theme .commander-scene::before {
-  inset: -5%;
+  inset: -7%;
   background: var(--landscape) center / cover no-repeat;
   content: "";
   image-rendering: pixelated;
-  animation: commander-pan 40s ease-in-out infinite alternate;
 }
-body.commander-theme .commander-scene:nth-child(1) { --landscape: url("assets/backgrounds/orig1.png"); }
-body.commander-theme .commander-scene:nth-child(2) { --landscape: url("assets/backgrounds/orig2.png"); }
-body.commander-theme .commander-scene:nth-child(3) { --landscape: url("assets/backgrounds/orig3.png"); }
-body.commander-theme .commander-scene:nth-child(4) { --landscape: url("assets/backgrounds/orig4.png"); }
-body.commander-theme .commander-scene:nth-child(5) { --landscape: url("assets/backgrounds/orig5.png"); }
-body.commander-theme .commander-scene:nth-child(6) { --landscape: url("assets/backgrounds/orig6.png"); }
-body.commander-theme .commander-scene:nth-child(7) { --landscape: url("assets/backgrounds/orig7.png"); }
-body.commander-theme .commander-scene:nth-child(8) { --landscape: url("assets/backgrounds/orig8.png"); }
+body.commander-theme .commander-scene.is-active::before { animation: commander-pan 32s linear infinite alternate; }
 body.commander-theme:has(#main-menu:not([hidden])) .world-backdrop::after {
   background: linear-gradient(90deg, #20271bc9 0%, #163b3980 45%, #162b3555 100%),
     linear-gradient(0deg, #221b1cdb, transparent 55%);
@@ -45,8 +37,8 @@ body.commander-theme .commander-landscapes::after {
   animation: commander-drift 24s linear infinite;
 }
 @keyframes commander-pan {
-  from { transform: translateX(-3%); }
-  to { transform: translateX(3%); }
+  from { transform: translateX(-4%); }
+  to { transform: translateX(4%); }
 }
 @keyframes commander-drift {
   from { transform: translateY(0); }
@@ -89,8 +81,8 @@ body.commander-theme .main-menu::before {
   pointer-events: none;
 }
 body.commander-theme .menu-header .wordmark { color: #f9f0d7; font-size: 15px; letter-spacing: .08em; }
-body.commander-theme .menu-header .wordmark-mark { width: 42px; height: 42px; }
-body.commander-theme .commander-header-logo { display: none; }
+body.commander-theme .menu-header .wordmark-mark { display: none; }
+body.commander-theme .commander-header-logo { display: block; width: 40px; height: 40px; object-fit: contain; }
 body.commander-theme .menu-version { display: none; }
 body.commander-theme .menu-teams { grid-area: teams; }
 body.commander-theme .menu-online { grid-area: online; }
@@ -136,10 +128,56 @@ body.commander-theme button.menu-teams { background: linear-gradient(135deg, #25
 body.commander-theme button.menu-online { background: linear-gradient(135deg, #087c91, #12667a); }
 body.commander-theme button.menu-guide { background: linear-gradient(135deg, #996222, #764321); }
 body.commander-theme button.menu-profile { background: linear-gradient(135deg, #7a4c86, #583767); }
+body.commander-theme .menu-profile-badge {
+  grid-area: profile;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  width: min(230px, 100%);
+  height: 66px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid #d5b579a8;
+  background: #243f38e8;
+  color: #fff3da;
+  text-align: left;
+  cursor: pointer;
+}
+body.commander-theme .menu-profile-badge:hover,
+body.commander-theme .menu-profile-badge:focus-visible { border-color: #ffe391; background: #365a4d; }
+body.commander-theme .menu-profile-badge:focus-visible { outline: 2px solid #fff0b6; outline-offset: 2px; }
+body.commander-theme .menu-profile-portrait {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 2px;
+  background: #e9c779;
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+body.commander-theme .menu-profile-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: inherit;
+}
+body.commander-theme .menu-profile-copy { display: grid; min-width: 0; gap: 3px; }
+body.commander-theme .menu-profile-copy small { color: #e6d39e; font: 800 10px "Alegreya Sans", sans-serif; letter-spacing: .1em; }
+body.commander-theme .menu-profile-badge strong {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #fff3da;
+  font: 800 14px/1.15 "Alegreya Sans", sans-serif;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+}
 body.commander-theme .menu-intro {
   z-index: 1;
   grid-area: hero;
-  align-self: center;
+  align-self: right;
   max-width: 52%;
   padding: 36px 0;
 }
@@ -161,7 +199,7 @@ body.commander-theme .menu-intro h1 {
 body.commander-theme .menu-intro h1 em { color: #ffe08c; font-style: normal; }
 body.commander-theme .commander-showcase {
   position: absolute;
-  z-index: 0;
+  z-index: 2;
   top: 12%;
   right: 2%;
   bottom: 20%;
@@ -180,20 +218,61 @@ body.commander-theme .commander-showcase-ring {
 body.commander-theme .commander-showcase-ring::after {
   position: absolute;
   inset: 3px;
-  background: radial-gradient(circle, #52d4c7a6, #327c628c 65%, #173c3bd9);
+  background: linear-gradient(#1a302c33, #17302baa), var(--mythos-biome, radial-gradient(circle, #52d4c7a6, #327c628c 65%, #173c3bd9));
   clip-path: inherit;
   content: "";
 }
+body.commander-theme .commander-showcase-view {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(85%, 440px);
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform .25s ease, filter .25s ease;
+}
+body.commander-theme .commander-showcase-view:hover,
+body.commander-theme .commander-showcase-view:focus-visible {
+  filter: drop-shadow(0 0 18px #ffe48c);
+  transform: scale(1.06);
+}
+body.commander-theme .commander-showcase-view:focus-visible { outline: 2px solid #ffe48c; outline-offset: -4px; }
 body.commander-theme .commander-showcase img {
   position: relative;
-  width: 85%;
-  height: 90%;
+  width: 88%;
+  height: 88%;
   object-fit: contain;
   filter: drop-shadow(0 15px 18px #041019aa);
   animation: commander-idle 5s ease-in-out infinite alternate;
 }
+body.commander-theme .commander-showcase-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #f6d590;
+  border-radius: 50%;
+  background: #273c36e8;
+  color: #fff0c8;
+  font: 700 30px/1 "Alegreya Sans", sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(-50%);
+}
+body.commander-theme .commander-showcase-arrow:hover,
+body.commander-theme .commander-showcase-arrow:focus-visible { background: #587d59; outline: 2px solid #fff0b6; outline-offset: 2px; }
+body.commander-theme .commander-showcase-previous { left: 0; }
+body.commander-theme .commander-showcase-next { right: 0; }
 body.commander-theme .commander-showcase-label {
   position: absolute;
+  z-index: 2;
   right: 2%;
   bottom: 4%;
   display: grid;
@@ -206,7 +285,7 @@ body.commander-theme .commander-showcase-label {
   letter-spacing: .15em;
 }
 body.commander-theme .commander-showcase-label strong { color: #fff4dc; font: 700 22px "Cinzel", serif; letter-spacing: .08em; }
-@keyframes commander-idle { to { transform: translateY(-10px); } }
+@keyframes commander-idle { to { transform: translateY(-2%); } }
 body.commander-theme .menu-play {
   z-index: 1;
   grid-area: deploy;
@@ -222,6 +301,9 @@ body.commander-theme .menu-play {
   border-radius: 0;
   background: linear-gradient(110deg, #9b4134f5, #74352eef 48%, #25675eef);
   box-shadow: 0 12px 32px #020913a8;
+}
+body.commander-theme .menu-play:has(.menu-profile-badge:not([hidden])) {
+  grid-template-areas: "number label" "title controls" "description controls" "profile controls" "status status" "resume resume";
 }
 body.commander-theme .menu-play::before { display: none; }
 body.commander-theme .menu-play > .menu-art { display: none; }
@@ -349,6 +431,11 @@ body.commander-theme #team-form {
   gap: 12px 18px;
   align-items: start;
 }
+body.commander-theme .team-catalog:not([hidden]) { border-color: #849287; background: #303833; color: #fff0c8; }
+body.commander-theme .catalog-feature { background: radial-gradient(circle, #71846c, #303a33); color: #fff0c8; }
+body.commander-theme .catalog-stats > div { border-color: #87938480; background: #222b26; color: #fff2d6; }
+body.commander-theme .catalog-stats span { color: #c4d5c4; }
+body.commander-theme .catalog-abilities { color: #e4ede8; }
 body.commander-theme .team-roster-pane,
 body.commander-theme .team-editor-pane { min-width: 0; }
 body.commander-theme .team-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -535,7 +622,7 @@ body.commander-theme #squad-panel .roster-sigil::before,
 body.commander-theme .game-view .bench-unit .mythos-portrait::before {
   position: absolute;
   inset: 2px;
-  background: radial-gradient(circle, #718679, #34433d);
+  background: var(--mythos-biome, radial-gradient(circle, #718679, #34433d));
   clip-path: inherit;
   content: "";
 }
@@ -549,6 +636,25 @@ body.commander-theme .game-view .bench-unit .mythos-portrait img {
   object-fit: contain;
   clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
 }
+body.commander-theme .team-panel .team-slot.has-mythos-biome,
+body.commander-theme #squad-panel .roster-item.has-mythos-biome,
+body.commander-theme .game-view .bench-unit.has-mythos-biome,
+body.commander-theme .team-panel .team-mythos-options .has-mythos-biome,
+body.commander-theme .team-panel .team-mythos-options input:checked + span.has-mythos-biome {
+  background-image: linear-gradient(#17221ec9, #17221ec9), var(--mythos-biome);
+}
+body.commander-theme .team-panel .team-feature.has-mythos-biome,
+body.commander-theme .catalog-feature.has-mythos-biome,
+body.commander-theme .squad-preview-hero.has-mythos-biome {
+  background-image: linear-gradient(#17221e99, #17221ee6), var(--mythos-biome);
+}
+body.commander-theme .game-view .inspector-portrait.has-mythos-biome,
+body.commander-theme .game-view .piece.has-mythos-biome,
+body.commander-theme .game-view .legend-portrait.has-mythos-biome {
+  background-image: var(--mythos-biome);
+}
+body.commander-theme .game-view .piece.has-mythos-biome { border-color: #ef6356; }
+body.commander-theme .game-view .piece.player-two.has-mythos-biome { border-color: #65b5ff; }
 body.commander-theme .game-view .bench-unit strong {
   max-width: 100%;
   color: #fff4dc;
@@ -759,6 +865,40 @@ body.commander-theme .combat-die {
 body.commander-theme .combat-player-two .combat-die { background: #167f92; box-shadow: none; }
 body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
 
+@media (min-width: 701px) {
+  body.commander-theme .game-view {
+    --battle-side: clamp(270px, 25vw, 360px);
+    --battle-width: min(100%, max(600px, calc(110.217dvh - 245px + var(--battle-side))));
+  }
+  body.commander-theme .game-view .intro { width: var(--battle-width); }
+  body.commander-theme .game-view .board-column {
+    width: var(--battle-width);
+    grid-template-columns: minmax(0, 1fr) var(--battle-side);
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: "match match" "board bench" "board sidebar" "recap recap";
+  }
+  body.commander-theme .game-view .battle-sidebar { display: flex; flex-direction: column; }
+  body.commander-theme .game-view .turn-prompt { order: -1; width: 100%; }
+  body.commander-theme .game-view .bench-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.commander-theme .game-view .bench-heading small { display: none; }
+}
+
+@media (min-width: 1100px) {
+  body.commander-theme .menu-play:has(.menu-profile-badge:not([hidden])) {
+    grid-template-columns: 230px minmax(190px, 1fr) minmax(320px, 1.3fr);
+    grid-template-areas: "profile number label" "profile title controls" "profile description controls" "status status status" "resume resume resume";
+  }
+  body.commander-theme .game-view {
+    --battle-width: min(100%, calc(110.217dvh + 300px));
+  }
+  body.commander-theme .game-view .board-column {
+    grid-template-columns: minmax(0, 1fr) 270px 240px;
+    grid-template-rows: auto auto auto;
+    grid-template-areas: "match match match" "board bench sidebar" "recap recap recap";
+  }
+  body.commander-theme .game-view .bench-roster { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 700px) {
   body.commander-theme { min-width: 0; }
   body.commander-theme .game-view .match-brand { display: none; }
@@ -781,8 +921,6 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
   }
   body.commander-theme .main-menu::before { left: -10px; width: calc(100% + 20px); height: 77px; }
   body.commander-theme .menu-header .wordmark { font-size: 14px; }
-  body.commander-theme .menu-header .wordmark-mark { display: none; }
-  body.commander-theme .commander-header-logo { display: block; width: 66px; height: 66px; object-fit: contain; }
   body.commander-theme button.menu-tile { padding: 8px 10px; }
   body.commander-theme button.menu-tile strong { font-size: 11px; letter-spacing: .03em; }
   body.commander-theme .menu-intro {
@@ -804,7 +942,7 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
     min-height: 270px;
   }
   body.commander-theme .commander-showcase-ring { width: min(75%, 270px); }
-  body.commander-theme .commander-showcase img { width: min(78%, 300px); height: 80%; }
+  body.commander-theme .commander-showcase-view { width: min(75%, 270px); }
   body.commander-theme .commander-showcase-label {
     right: auto;
     bottom: 0;
@@ -821,6 +959,10 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
     gap: 7px;
     padding: 17px;
   }
+  body.commander-theme .menu-play:has(.menu-profile-badge:not([hidden])) {
+    grid-template-areas: "number" "title" "description" "profile" "label" "controls" "status" "resume";
+  }
+  body.commander-theme .menu-profile-badge { width: 100%; }
   body.commander-theme .menu-play label { margin-top: 7px; }
   body.commander-theme .team-panel { inset: 8px 0; width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
   body.commander-theme .team-panel .team-content { padding: 14px; }
@@ -872,7 +1014,8 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.commander-theme .commander-scene { transition: none; }
-  body.commander-theme .commander-scene::before,
+  body.commander-theme .commander-showcase-view { transition: none; }
+  body.commander-theme .commander-scene.is-active::before,
   body.commander-theme .commander-landscapes::after,
   body.commander-theme .commander-showcase img { animation: none; }
 }

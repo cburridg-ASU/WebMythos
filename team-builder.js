@@ -10,6 +10,11 @@
   const status = document.querySelector("#team-status");
   const startStatus = document.querySelector("#local-start-status");
   const mode = document.querySelector("#local-mode");
+  const catalogPanel = document.querySelector("#team-catalog");
+  const catalogSelect = document.querySelector("#catalog-mythos");
+  const browseButton = document.querySelector("#browse-mythos");
+  const editButton = document.querySelector("#edit-team");
+  const editingControls = document.querySelector("#team-editing-controls");
   let editingPlayer = 1;
   let drafts = {};
   const dirty = { 1: false, 2: false };
@@ -85,6 +90,7 @@
         input.value = mythos.id;
         input.checked = mythos.id === member.mythosId;
         const content = document.createElement("span");
+        MythosData.paintBiome(content, mythos);
         const image = document.createElement("img");
         image.src = mythos.image;
         image.alt = "";
@@ -106,6 +112,8 @@
         const statValues = card.querySelectorAll(".team-stat-grid strong");
         [stats.health, stats.move, stats.defenseDice, Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(" · ")].forEach((value, statIndex) => { statValues[statIndex].textContent = value; });
         slotImage.src = mythos.image;
+        MythosData.paintBiome(slot, mythos);
+        MythosData.paintBiome(card.querySelector(".team-feature"), mythos);
         slotName.textContent = `${index + 1}. ${mythos.name}`;
         slotMeta.textContent = `HP ${stats.health} · MOVE ${stats.move} · DEF ${stats.defenseDice}`;
         card.querySelector(".team-readout").textContent = `Locked stats: Health ${stats.health} · Speed ${stats.move} · Defense dice ${stats.defenseDice} · Attack ${Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(", ")}`;
@@ -156,14 +164,91 @@
     }
   }
 
-  document.querySelector("#open-teams").addEventListener("click", async () => {
+  function showTeam() {
+    catalogPanel.hidden = true;
+    form.hidden = false;
+    editingControls.hidden = false;
+    browseButton.hidden = false;
+    editButton.hidden = true;
+  }
+
+  function renderCatalog(mythos) {
+    const stats = mythos.baseStats;
+    const counts = stats.dice.reduce((total, type) => ({ ...total, [type]: (total[type] || 0) + 1 }), {});
+    document.querySelector("#catalog-image").src = mythos.image;
+    MythosData.paintBiome(document.querySelector(".catalog-feature"), mythos);
+    document.querySelector("#catalog-name").textContent = mythos.name;
+    const description = document.querySelector("#catalog-description");
+    description.textContent = mythos.description || "";
+    description.hidden = !mythos.description;
+    const labels = [["Health", stats.health], ["Move", stats.move], ["Defense dice", stats.defenseDice], ["Attack dice", Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(" · ")]];
+    document.querySelector("#catalog-stats").replaceChildren(...labels.map(([label, value]) => {
+      const item = document.createElement("div");
+      const heading = document.createElement("span");
+      const detail = document.createElement("strong");
+      heading.textContent = label;
+      detail.textContent = value;
+      item.append(heading, detail);
+      return item;
+    }));
+    const abilities = (mythos.abilities || []).map((ability) => {
+      const item = document.createElement("li");
+      item.textContent = ability.text ? `${ability.name}: ${ability.text}` : ability.name;
+      return item;
+    });
+    if (!abilities.length) {
+      const item = document.createElement("li");
+      item.textContent = "No abilities listed.";
+      abilities.push(item);
+    }
+    document.querySelector("#catalog-abilities").replaceChildren(...abilities);
+  }
+
+  function showCatalog(id) {
+    const mythos = MythosData.catalog.find((item) => item.id === id);
+    if (!mythos) {
+      status.textContent = "That Mythos is no longer available. Choose another from the catalog.";
+    }
+    if (!MythosData.catalog.length) {
+      status.textContent = "The Mythos catalog is empty.";
+      return;
+    }
+    catalogSelect.replaceChildren(...MythosData.catalog.map((item) => new Option(item.name, item.id)));
+    catalogSelect.value = mythos ? mythos.id : MythosData.catalog[0].id;
+    renderCatalog(mythos || MythosData.catalog[0]);
+    form.hidden = true;
+    editingControls.hidden = true;
+    browseButton.hidden = true;
+    editButton.hidden = false;
+    catalogPanel.hidden = false;
+  }
+
+  async function openTeams(featuredId = null) {
     await refreshMythosData(15000);
     if (!drafts[1]) drafts = { 1: window.onlineSession.getDraft(1) || [], 2: window.onlineSession.getDraft(2) || [] };
     editingPlayer = 1;
     playerSelect.value = "1";
     status.textContent = [1, 2].some((player) => window.onlineSession.teamInvalid(player)) ? "A saved team is invalid. Review and save it again." : dirty[1] || dirty[2] ? "You have unsaved team changes." : "";
     renderTeam(drafts[editingPlayer]);
+    if (featuredId !== null) showCatalog(featuredId);
+    else showTeam();
     if (!panel.open) panel.showModal();
+    if (featuredId !== null && !catalogPanel.hidden) catalogSelect.focus();
+  }
+  document.querySelector("#open-teams").addEventListener("click", () => openTeams());
+  document.querySelector("#featured-view").addEventListener("click", () => openTeams(commanderShowcase.currentId));
+  browseButton.addEventListener("click", () => {
+    showCatalog(MythosData.catalog[0]?.id);
+    if (!catalogPanel.hidden) catalogSelect.focus();
+  });
+  editButton.addEventListener("click", () => { showTeam(); browseButton.focus(); });
+  catalogSelect.addEventListener("change", () => {
+    const mythos = MythosData.catalog.find((item) => item.id === catalogSelect.value);
+    if (mythos) renderCatalog(mythos);
+    else status.textContent = "That Mythos is no longer available. Reopen the catalog to refresh it.";
+  });
+  MythosData.onUpdate(() => {
+    if (panel.open && !catalogPanel.hidden) showCatalog(catalogSelect.value);
   });
   document.querySelector("#close-teams").addEventListener("click", () => panel.close());
   panel.addEventListener("close", () => { drafts[editingPlayer] = readDraft(); });

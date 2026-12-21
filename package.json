@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
+    "backgrounds": "node background-manifest.js",
     "test": "node --test"
   },
   "dependencies": {

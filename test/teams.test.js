@@ -73,3 +73,33 @@ test("a failed sheet download keeps the current catalog", async () => {
   assert.equal(data.catalog.length, before);
   assert.equal(data.source, "built-in");
 });
+
+test("formatted biome cells preserve both inherited and multi-biome text colors", () => {
+  const text = (value) => ({ nodeType: 3, textContent: value });
+  const element = (children, classes = [], style = "") => {
+    classes.contains = (name) => classes.includes(name);
+    return {
+      nodeType: 1, childNodes: children, classList: classes,
+      getAttribute: (name) => name === "style" ? style : null,
+      get textContent() { return children.map((child) => child.textContent).join(""); },
+    };
+  };
+  const row = (...cells) => ({ querySelectorAll: () => cells });
+  const header = row(element([text("Mythos Name")]), element([text("Biome")]));
+  const mountain = row(element([text("001.Dum Roc")]), element([text("Mountains")], ["s1"]));
+  const mixed = row(element([text("003.Tatsu")]), element([
+    element([text("Skylands")], [], "color:#fff2cc;"),
+    element([text(" ")], [], "color:#123456;"),
+    element([text("Mountains")], [], "color:#cc4125;"),
+  ], ["s2"]));
+  class Parser {
+    parseFromString() { return { querySelectorAll: () => [header, mountain, mixed] }; }
+  }
+  const colors = data.parseBiomeColors(".s1{background-color:#000000;color:#cc4125;}.s2{color:#000000;}", Parser);
+  assert.deepEqual(colors.get("dumroc"), ["#cc4125"]);
+  assert.deepEqual(colors.get("tatsu"), ["#fff2cc", "#cc4125"]);
+  class MissingHeaderParser {
+    parseFromString() { return { querySelectorAll: () => [] }; }
+  }
+  assert.throws(() => data.parseBiomeColors("", MissingHeaderParser), /biome column/);
+});

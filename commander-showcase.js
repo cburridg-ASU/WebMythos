@@ -6,6 +6,8 @@ const CommanderShowcase = (() => {
       featuredId = mythos.id;
       elements.image.src = mythos.image;
       elements.name.textContent = mythos.name;
+      elements.view.setAttribute("aria-label", `View ${mythos.name} in team builder`);
+      elements.paintBiome?.(mythos);
       elements.container.hidden = false;
     }
 
@@ -26,7 +28,13 @@ const CommanderShowcase = (() => {
       else next();
     }
 
-    return { next, sync };
+    function step(direction) {
+      if (!catalog.length) return next();
+      const current = catalog.findIndex((mythos) => mythos.id === featuredId);
+      render(catalog[(current + direction + catalog.length) % catalog.length]);
+    }
+
+    return { next, sync, step, get currentId() { return featuredId; } };
   }
 
   return { create };

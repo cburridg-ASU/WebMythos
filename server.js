@@ -8,6 +8,7 @@ const MythosData = require("./mythos-data");
 const MythosObjectives = require("./objectives");
 const MythosMap = require("./map-layout");
 const CHARACTER_FILES = require("./characters");
+const { BACKGROUND_DIR, manifestSource } = require("./background-manifest");
 
 const SIZE = MythosMap.SIZE;
 const BENCH_SIZE = 6;
@@ -16,9 +17,17 @@ const SEED_PATTERN = MythosMap.SEED_PATTERN;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "ai-strategy.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
+app.get("/assets/backgrounds/landscapes.js", (request, response) => {
+  response.setHeader("Cache-Control", "no-cache");
+  response.type("application/javascript").send(manifestSource());
+});
+app.get(/^\/assets\/backgrounds\/orig\d+\.png$/, (request, response) => {
+  response.setHeader("Cache-Control", "no-cache");
+  response.sendFile(path.join(BACKGROUND_DIR, path.basename(request.path)));
+});
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {
   response.setHeader("Cache-Control", "no-cache");
   response.sendFile(path.join(ART_ROOT, "Web", "CardBack.png"), { dotfiles: "allow" }, (error) => { if (error) next(error); });

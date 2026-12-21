@@ -6,11 +6,11 @@ Mythos is a browser game prototype with a tactical board-game loop built around 
 
 Open `index.html` in a browser for local two-player play. For online rooms, install Node.js 20 or newer, run `npm ci`, then run `npm start` and open `http://localhost:3000`.
 
-The main menu offers local match modes, the team builder, profile, online lobby, and a field guide. Choose a local mode and **Start match** to enter the battlefield. Use **Main menu** and **Return to match** to move between the menu and an ongoing match; returning to the menu does not pause it.
+The main menu offers local match modes, the team builder, profile, online lobby, and a field guide. In the Battle Commander theme, a saved profile appears in the Deploy to Battle panel; select it to edit. New profile names are limited to 20 characters; older saved names remain available until edited. Choose a local mode and **Start match** to enter the battlefield. Use **Main menu** and **Return to match** to move between the menu and an ongoing match; returning to the menu does not pause it.
 
 ## Art direction
 
-The Battle Commander theme is enabled by default and isolated in `commander-theme.css`. Remove `commander-theme` from the `<body>` class in `index.html` to restore the previous interface; add it back to re-enable the theme. The menu features a random Mythos on each visit and cycles randomly through the landscapes in `assets/backgrounds/orig1.png` through `orig8.png`; the battlefield retains its existing biome backgrounds. The battlefield's top-bar icons open the win conditions and squad menus. The squad menu lets you review your team's current stats and abilities before selecting a Mythos to deploy or move. Ability effects are not active yet. Reduced-motion settings disable the landscape rotation and particle animations.
+The Battle Commander theme is enabled by default and isolated in `commander-theme.css`. Remove `commander-theme` from the `<body>` class in `index.html` to restore the previous interface; add it back to re-enable the theme. The menu features a random Mythos on each visit: use the arrows to browse the roster and select the Mythos to inspect it in the team builder without changing a team. The team builder also has a **Browse Mythos** button for this read-only catalog. The menu cycles randomly through `orig`-numbered PNGs in `assets/backgrounds/`; the battlefield retains its existing biome backgrounds. New backgrounds are discovered automatically by the server and when GitHub Pages builds. For direct `file://` play, run `npm run backgrounds` after adding or removing images to refresh the local list. The battlefield's top-bar icons open the win conditions and squad menus. The squad menu lets you review your team's current stats and abilities before selecting a Mythos to deploy or move. Ability effects are not active yet. Reduced-motion settings disable the landscape rotation and particle animations.
 
 ## Objectives and mana
 
@@ -27,6 +27,7 @@ Mythos stats and ability names come straight from the [Mythos Realms Google Shee
 - If the Mythos tab has a `Live Status` (or `Status`) column, only rows set to `live` are used; `hidden` or blank rows are left out. Rows with Play Style `Token`, missing stats, or no matching artwork are not drafted. Artwork is matched by name against `assets/monsters`; a typo of up to two letters is tolerated.
 - The Signature Ability and Ability 2–5 columns form each Mythos's ability pool (names and costs only for now). Each Mythos on a team takes two abilities from its pool; random teams roll two.
 - If the sheet can't be reached, the last good copy (or the built-in roster) is used.
+- Mythos portrait and button colors follow the text colors in the sheet's Biome column; multiple colored biomes blend together. If formatting cannot be loaded, the last available colors are retained for the session.
 
 ## Profiles and online rooms
 
@@ -53,6 +54,7 @@ Mythos stats and ability names come straight from the [Mythos Realms Google Shee
 - A Mythos is removed when its HP reaches zero.
 - Reach the opposing gate or remove all opposing legends to win.
 - Use the circular-arrow button to restart the match.
+- In local AI matches, the opponent may favor defense, a goal rush, or mana control. It watches the mana race, contests the center when needed, and protects its goal from nearby threats.
 
 ## Map seeds
 

@@ -644,6 +644,18 @@ button.menu-tile:hover, button.menu-tile:focus-visible { z-index: 1; border-colo
 .team-panel .team-mythos-options img { width: 40px; height: 40px; }
 .team-panel .team-stats, .team-panel .team-dice, .team-panel .team-card-body > label, .team-panel .team-remove { grid-column: 2; }
 .team-panel .team-remove { justify-self: start; }
+.team-mode-actions { display: flex; gap: 8px; }
+#team-editing-controls:not([hidden]) { display: grid; gap: 5px; }
+.team-catalog:not([hidden]) { display: grid; gap: 10px; padding: 12px; border: 1px solid #bba06c; background: #f9edcc; }
+.catalog-feature { display: flex; min-width: 0; align-items: center; gap: 16px; padding: 10px; background: #d3e2be; color: #34584b; }
+.catalog-feature img { width: 140px; height: 140px; max-width: 40%; object-fit: contain; }
+.catalog-feature h3 { margin: 0; font: 700 22px "Cinzel", serif; overflow-wrap: anywhere; }
+.catalog-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.catalog-stats > div { min-width: 0; padding: 8px; border: 1px solid #bba06c; background: #fff6dc; }
+.catalog-stats span, .catalog-stats strong { display: block; overflow-wrap: anywhere; }
+.catalog-stats span { font-size: 11px; font-weight: 800; text-transform: uppercase; }
+.catalog-abilities { font-size: 13px; }
+.catalog-abilities ul { margin: 6px 0 0; padding-left: 20px; }
 
 @media (max-width: 700px) {
   .game-shell { width: min(100% - 20px, 600px); }
@@ -676,6 +688,7 @@ button.menu-tile:hover, button.menu-tile:focus-visible { z-index: 1; border-colo
   .team-panel .team-card-body { grid-template-columns: 1fr; }
   .team-panel .team-mythos, .team-panel .team-stats, .team-panel .team-dice, .team-panel .team-card-body > label, .team-panel .team-remove { grid-column: 1; grid-row: auto; }
   .team-panel .team-mythos-options { max-height: 230px; }
+  .catalog-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 380px) {
   .menu-tile { padding: 13px; }

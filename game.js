@@ -108,10 +108,14 @@ const commanderShowcase = CommanderShowcase.create(MythosData.catalog, {
   container: document.querySelector("#commander-showcase"),
   image: document.querySelector("#featured-mythos-image"),
   name: document.querySelector("#featured-mythos-name"),
+  view: document.querySelector("#featured-view"),
+  paintBiome: (mythos) => MythosData.paintBiome(document.querySelector("#commander-showcase"), mythos),
 });
 commanderShowcase.next();
+document.querySelector("#featured-previous").addEventListener("click", () => commanderShowcase.step(-1));
+document.querySelector("#featured-next").addEventListener("click", () => commanderShowcase.step(1));
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const commanderBackdrop = CommanderBackdrop.create(document.querySelectorAll(".commander-scene"), {
+const commanderBackdrop = CommanderBackdrop.create(document.querySelectorAll(".commander-scene"), MythosBackgrounds, {
   isMotionReduced: () => reducedMotion.matches,
 });
 if (document.body.classList.contains("commander-theme")) commanderBackdrop.start();
@@ -470,6 +474,7 @@ function render() {
   elements.inspector.hidden = !inspected;
   if (inspected) {
     elements.inspectorImage.src = inspected.image;
+    MythosData.paintBiome(elements.inspectorImage, inspected);
     elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
     elements.inspectorName.textContent = inspected.name;
     elements.inspectorHp.textContent = `${inspected.health}/${inspected.maxHealth}`;
@@ -527,6 +532,7 @@ function renderSquadPreview(unit) {
   if (!unit) return;
   squadPreviewId = unit.id;
   elements.squadPreviewImage.src = unit.image;
+  MythosData.paintBiome(elements.squadPreviewImage.parentElement, unit);
   elements.squadPreviewLocation.textContent = !unit.alive ? "DEFEATED" : unit.location ? "ON THE FIELD" : "IN YOUR SQUAD";
   elements.squadPreviewName.textContent = unit.name;
   elements.squadPreviewHp.textContent = `${unit.health} / ${unit.maxHealth}`;
@@ -597,6 +603,7 @@ function renderBoard() {
       if (occupant) {
         const piece = document.createElement("span");
         piece.className = `piece ${occupant.player === 2 ? "player-two" : ""} ${state.inspectedId === occupant.id ? "is-active" : ""}`;
+        MythosData.paintBiome(piece, occupant);
         const image = document.createElement("img");
         image.src = occupant.image;
         image.alt = "";
@@ -634,6 +641,7 @@ function renderRoster() {
     const unavailable = !unit.alive || state.gameOver || Boolean(isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId);
     button.type = "button";
     button.className = `roster-item ${(commander ? preview?.id : state.inspectedId) === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
+    MythosData.paintBiome(button, unit);
     button.disabled = !commander && unavailable;
     if (commander) button.setAttribute("aria-pressed", String(preview?.id === unit.id));
     button.innerHTML = `
@@ -666,6 +674,7 @@ function renderRoster() {
     const benchButton = document.createElement("button");
     benchButton.type = "button";
     benchButton.className = `bench-unit ${state.inspectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
+    MythosData.paintBiome(benchButton, unit);
     benchButton.disabled = unavailable;
     benchButton.setAttribute("aria-label", `${unit.name}, ${unit.alive ? (unit.location ? "on board" : "in bench") : "defeated"}, HP ${unit.health} of ${unit.maxHealth}`);
     const image = document.createElement("img");
@@ -695,6 +704,7 @@ function renderLegend(unit) {
   document.querySelector(".mini-die")?.remove();
   const portraitClass = unit.player === 2 ? "legend-portrait player-two" : "legend-portrait";
   elements.legendCard.innerHTML = `<div class="${portraitClass}"><img src="${unit.image}" alt=""></div><div class="legend-info"><p class="legend-name">${unit.name}</p><p class="legend-description">${unit.location ? "On board" : "In bench"}</p></div>`;
+  MythosData.paintBiome(elements.legendCard.querySelector(".legend-portrait"), unit);
   elements.legendStats.hidden = false;
   elements.legendStats.innerHTML = `<span class="stat">HP <b>${unit.health}/${unit.maxHealth}</b></span><span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">ATK <b>${unit.dice.length}</b></span><span class="stat">DEF <b>${unit.defenseDice}</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
 
@@ -923,9 +933,10 @@ function endTurn() {
   scheduleAI();
 }
 
-// Each match the AI randomly favors setting up defenses first or rushing Player 1's base.
+// Each match the AI favors defending, rushing the goal, or controlling mana.
 function newAIMemory() {
-  return { front: null, stalled: 0, style: Math.random() < 0.5 ? "defensive" : "aggressive" };
+  const styles = ["defensive", "aggressive", "mana"];
+  return { front: null, stalled: 0, style: styles[Math.floor(Math.random() * styles.length)] };
 }
 
 // Positive tilt means slow and bulky (defender); negative means fast and hard-hitting (attacker).
@@ -953,12 +964,7 @@ function aiAttackScore(unit, target) {
 }
 
 function bestAITarget(unit, targets) {
-  let best = null;
-  for (const target of targets.values()) {
-    if (target.occupant?.player === unit.player || (!target.occupant && !target.objective)) continue;
-    if (!best || aiAttackScore(unit, target) > aiAttackScore(unit, best)) best = target;
-  }
-  return best;
+  return MythosAI.bestTarget(state, unit, targets, aiMemory);
 }
 
 function aiStrike(unit, target) {
@@ -966,7 +972,7 @@ function aiStrike(unit, target) {
     resolveObjectiveAttack(unit, target);
     return;
   }
-  const ranged = target.ranged;
+  const ranged = target.ranged && MythosAI.attackRange(state, unit, target) === 2;
   resolveDuel(unit, target.occupant, ranged ? { x: unit.x, y: unit.y } : target.approach, ranged ? MythosCombat.hexDistance(unit, target.occupant) : 1);
 }
 
@@ -999,6 +1005,13 @@ function aiDeploy(unit, spawns) {
   if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
 }
 
+function aiStrategicAction(action) {
+  if (action.type === "move") moveUnit(action.unit, action.x, action.y);
+  else if (action.type === "deploy") deployUnit(action.unit, action.x, action.y);
+  else aiStrike(action.unit, action.target);
+  if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
+}
+
 function takeAITurn() {
   if (!aiTurnActive()) return;
   const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
@@ -1027,11 +1040,39 @@ function takeAITurn() {
   const bench = mine.filter((unit) => !unit.location);
   const openSpawns = bench.length ? MythosObjectives.deploySpots(state, 2) : [];
   const home = state.positions.goals[1];
-  const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && unit.move >= 2 && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
+  const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
   const blocker = inPlay.find((unit) => unit.x === home.x && unit.y === home.y);
   const defensive = aiMemory.style === "defensive";
   const defenders = inPlay.filter((unit) => aiTilt(unit) > 0);
   const wantBase = !blocker && (rushers.length > 0 || defensive || defenders.length > 0);
+  const immediateGoalThreat = !blocker && rushers.some((unit) => MythosCombat.hexDistance(unit, home) <= unit.move);
+
+  if (immediateGoalThreat) {
+    const holder = [...inPlay].filter((unit) => {
+      const option = collectReachable(unit).get(keyFor(home.x, home.y));
+      return option && !option.occupant;
+    }).sort((first, second) => aiTilt(second) - aiTilt(first))[0];
+    if (holder) {
+      aiStrategicAction({ type: "move", unit: holder, x: home.x, y: home.y });
+      return;
+    }
+    const attack = MythosAI.bestHomeAttack(state, inPlay, blocker, collectReachable, collectAttackTargets, true);
+    if (attack) {
+      aiStrategicAction(attack);
+      return;
+    }
+    const deployment = MythosAI.bestHomeDeployment(state, bench, openSpawns);
+    if (deployment) {
+      aiStrategicAction(deployment);
+      return;
+    }
+  }
+
+  const centerAction = MythosAI.centerAction(state, aiMemory, inPlay, bench, openSpawns, blocker, collectReachable, collectAttackTargets);
+  if (centerAction) {
+    aiStrategicAction(centerAction);
+    return;
+  }
 
   // Put a Mythos on the home base so it can't be taken; bulky ones are preferred.
   if (wantBase) {
@@ -1050,6 +1091,12 @@ function takeAITurn() {
       aiDeploy(aiPickBench(bench, true), openSpawns);
       return;
     }
+  }
+
+  const homeAttack = MythosAI.bestHomeAttack(state, inPlay, blocker, collectReachable, collectAttackTargets);
+  if (homeAttack) {
+    aiStrategicAction(homeAttack);
+    return;
   }
 
   // Once the base is held, bring out more Mythos to go on the offensive.
@@ -1356,6 +1403,7 @@ function refreshMythosData(maxAge = 0) {
   return MythosData.refresh({ maxAge });
 }
 MythosData.onUpdate(() => {
+  MythosData.repaintBiomes();
   commanderShowcase.sync();
   if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
 });
