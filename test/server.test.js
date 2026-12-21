@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createGame: createServerGame, performAction } = require("../server");
 const MythosData = require("../mythos-data");
+MythosData.catalog.push(...require("./fixtures/roster")());
 
 function createGame(seed) {
   const game = createServerGame(seed);
@@ -13,6 +14,15 @@ function rolls(indices) {
   let index = 0;
   return () => (indices[index++] ?? 5) / 6;
 }
+
+test("random matches cannot start without enough live Mythos", () => {
+  const roster = MythosData.catalog.splice(0);
+  try {
+    assert.throws(() => createServerGame("v3-00000003"), /12 live Mythos/);
+  } finally {
+    MythosData.catalog.push(...roster);
+  }
+});
 
 test("server rejects removed spaces and paths through gaps", () => {
   const game = createGame("v3-00000003");
@@ -50,6 +60,7 @@ test("varied deployment and goal positions are enforced for both players", () =>
     game.currentPlayer = player;
     assert.equal(performAction(game, player, { unitId: runner.id, x: player === 1 ? 6 : 0, y: 1 }), true);
     assert.equal(game.gameOver, true);
+    assert.equal(game.winner, player);
   }
   const oldGoal = createGame(seed);
   const runner = oldGoal.units[0];
@@ -300,9 +311,23 @@ test("defeating the final defender wins without a counterattack", () => {
   game.board[3][4] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([0, 0, 5])), true);
   assert.equal(game.gameOver, true);
+  assert.equal(game.winner, 1);
   assert.match(game.message, /Player 1 wins/);
   assert.equal(attacker.alive, true);
   assert.equal(defender.alive, false);
+});
+
+test("the server reports the player who wins by mana", () => {
+  const game = createGame("v2-1234abcd");
+  const first = game.units[0];
+  const second = game.units[6];
+  Object.assign(second, { x: 6, y: 1, location: "6,1" });
+  game.board[1][6] = second.id;
+  game.mana = [0, 29];
+  game.pendingAttackUnitId = first.id;
+  assert.equal(performAction(game, 1, { unitId: first.id, endTurn: true }), true);
+  assert.equal(game.gameOver, true);
+  assert.equal(game.winner, 2);
 });
 
 test("moving next to an enemy allows one attack or ending the turn", () => {

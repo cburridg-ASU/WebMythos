@@ -82,24 +82,13 @@ function roomCode() {
 
 function createGame(seed, teams = null) {
   const pool = [...MythosData.catalog];
+  if (!teams && pool.length < BENCH_SIZE * 2) throw new Error("At least 12 live Mythos are needed for random teams.");
   for (let index = pool.length - 1; index > 0; index -= 1) {
     const randomIndex = crypto.randomInt(index + 1);
     [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
   }
-  const units = teams ? teams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index))) : [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => mythos.fromSheet ? MythosData.makeBaseUnit(mythos, player, index) : ({
-    name: mythos.name, image: mythos.image, mythosId: mythos.id,
-    player,
-    id: `mythos-${player}-${index}`,
-    move: crypto.randomInt(2, 4),
-    ...MythosCombat.randomStats(() => crypto.randomInt(2 ** 24) / 2 ** 24),
-    bobDuration: 2.4 + Math.random() * 2,
-    bobDelay: -Math.random() * 4,
-    alive: true,
-    x: null,
-    y: null,
-    location: null,
-  })));
-  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), round: 1, gameOver: false, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  const units = teams ? teams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index))) : [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => MythosData.makeBaseUnit(mythos, player, index)));
+  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
   MythosObjectives.startTurn(game, 1);
   return game;
 }
@@ -150,6 +139,7 @@ function advanceTurn(game, player) {
   const winner = MythosObjectives.startTurn(game, game.currentPlayer);
   if (winner) {
     game.gameOver = true;
+    game.winner = winner;
     game.message = `Player ${winner} wins. They reached ${MythosObjectives.WIN_MANA} mana.`;
   }
 }
@@ -212,11 +202,13 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   const goal = MythosMap.positions(game.seed).goals[player];
   if (unit.alive && unit.x === goal.x && unit.y === goal.y) {
     game.gameOver = true;
+    game.winner = player;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
   } else {
     const remaining = [1, 2].filter((side) => game.units.some((candidate) => candidate.player === side && candidate.alive));
     if (remaining.length < 2) {
       game.gameOver = true;
+      game.winner = remaining[0] ?? null;
       game.message = remaining.length ? `Player ${remaining[0]} wins. The final rival is defeated.` : "Both sides are defeated. The match is a draw.";
     } else if (!target && attackableFrom(game, unit)) {
       game.pendingAttackUnitId = unit.id;
@@ -349,6 +341,7 @@ sockets.on("connection", (socket, request) => {
     if (message.type === "start") {
       if (player !== 1 || !room.players[1]?.socket || (room.game && !room.game.gameOver) || typeof message.seed !== "string" || !SEED_PATTERN.test(message.seed)) return send(socket, { type: "error", message: "The host can start when both players have joined." });
       if (room.mode === "custom" && !room.players.every((entry) => MythosData.validTeam(entry.team))) return send(socket, { type: "error", message: "Both players must save a valid team before starting." });
+      if (room.mode !== "custom" && MythosData.catalog.length < BENCH_SIZE * 2) return send(socket, { type: "error", message: "At least 12 live Mythos are needed for random teams. Check the sheet and try again." });
       room.game = createGame(message.seed, room.mode === "custom" ? room.players.map((entry) => entry.team) : null);
       broadcast(room, roomInfo(room));
       return broadcast(room, { type: "game", game: room.game });

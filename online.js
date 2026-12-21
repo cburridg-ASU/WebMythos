@@ -149,6 +149,7 @@ const onlineSession = {
   matchId: null,
   lastDuel: "",
   lastSnapshot: "",
+  lastResultMatchId: null,
   reconnecting: false,
   connected: [false, false],
   mode: "random",
@@ -323,6 +324,14 @@ function applyGame(game) {
   }
   if (game.gameOver) syncSavedTeam(true);
   if (lobbyPanel.open && !game.gameOver) lobbyPanel.close();
+  if (game.gameOver && onlineSession.lastResultMatchId !== game.id) {
+    if (game.winner === 1 || game.winner === 2 || game.winner === null) {
+      onlineSession.lastResultMatchId = game.id;
+      queueMatchResult(game.winner, game.message);
+    } else {
+      console.error("The completed match is missing its winner.", game.id);
+    }
+  }
 }
 
 function resetConnection(message) {

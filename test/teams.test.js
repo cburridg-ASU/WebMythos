@@ -2,17 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const data = require("../mythos-data");
+data.catalog.push(...require("./fixtures/roster")());
 
 function member(id) {
   return { mythosId: id, abilities: [] };
 }
-
-test("catalog contains exactly the artwork selected for use", () => {
-  const files = fs.readdirSync(path.join(__dirname, "..", "assets", "monsters", "Used")).filter((file) => file.endsWith("_Idle.png")).sort();
-  assert.deepEqual(data.catalog.map((item) => path.basename(item.image)).sort(), files);
-  assert.equal(new Set(data.catalog.map((item) => item.id)).size, files.length);
-});
 
 test("validates complete teams and ability text; stats come from the catalog", () => {
   const team = Array.from({ length: 6 }, () => member(data.catalog[0].id));
@@ -49,12 +45,12 @@ test("units take two abilities from their Mythos' pool", () => {
 
 test("sheet rows become catalog entries with stats, typed dice and ability names", () => {
   const mythos = data.parseCsv([
-    "Mythos Name,Image,Description,Tags,Biome,Other?,HP,ATK Dice,DEF Dice,Magic,Ranged,Speed,Play Style,Signiture Ability,Ability 2,Melee",
-    '001.Dum Roc,,"A solid, friendly rock",Elemental,Mountains,None,3.0,2.0,8.0,0,0,1.0,Tank/Supp,"Dum Down- Ally may roll defense",Rock Solid- Immune to magic,FALSE',
-    '035.Boanoko,,,Beast,Woodlands,None,4.0,5.0,3.0,TRUE,TRUE,3.0,Aggro,Guard- block,,FALSE',
-    '036.Percula,,,Beast,,None,3.0,4.0,3.0,FALSE,TRUE,2.0,Aggro,Bite- chomp,,TRUE',
-    "007.Workabee,,,Insectoid,,None,,3.0,2.0,0,0,1.0,Token,,",
-    "999.Unknown Thing,,,,,None,3.0,3.0,3.0,0,0,2.0,Aggro,,",
+    "Mythos Name,Image,Description,Tags,Biome,Other?,HP,ATK Dice,DEF Dice,Magic,Ranged,Speed,Play Style,Signiture Ability,Ability 2,Melee,Live Status",
+    '001.Dum Roc,,"A solid, friendly rock",Elemental,Mountains,None,3.0,2.0,8.0,0,0,1.0,Tank/Supp,"Dum Down- Ally may roll defense",Rock Solid- Immune to magic,FALSE,Live',
+    '035.Boanoko,,,Beast,Woodlands,None,4.0,5.0,3.0,TRUE,TRUE,3.0,Aggro,Guard- block,,FALSE,Live',
+    '036.Percula,,,Beast,,None,3.0,4.0,3.0,FALSE,TRUE,2.0,Aggro,Bite- chomp,,TRUE,Live',
+    "007.Workabee,,,Insectoid,,None,,3.0,2.0,0,0,1.0,Token,,,Live",
+    "999.Unknown Thing,,,,,None,3.0,3.0,3.0,0,0,2.0,Aggro,,,Live",
   ].join("\r\n"));
   const abilities = data.parseCsv("Ability Name,Cost,Signature?\nDum Down- Ally may roll defense,Passive ,\nGuard- block,2 Mana,");
   const { catalog, abilities: list } = data.buildCatalog(mythos, abilities);
@@ -67,11 +63,44 @@ test("sheet rows become catalog entries with stats, typed dice and ability names
   assert.equal(list.length, 2);
 });
 
-test("a failed sheet download keeps the current catalog", async () => {
-  const before = data.catalog.length;
-  assert.equal(await data.refresh({ fetcher: async () => { throw new Error("offline"); } }), false);
-  assert.equal(data.catalog.length, before);
-  assert.equal(data.source, "built-in");
+test("startup, refresh and cache expose only the last successfully loaded live roster", async () => {
+  const store = new Map();
+  const localStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  const load = () => {
+    const context = { module: { exports: {} }, localStorage, console: { warn() {} }, setTimeout, clearTimeout };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "mythos-data.js"), "utf8"), context);
+    return context.module.exports;
+  };
+  const header = "Mythos Name,HP,ATK Dice,DEF Dice,Speed,Live Status";
+  let rows = `${header}\nDum Roc,3,3,3,2,Live\nHyemire,3,3,3,2,Hidden\nTatsu,3,3,3,2,Lively`;
+  const fetcher = async (url) => ({ ok: true, text: async () => url.includes("sheet=Mythos") ? rows : "Ability Name,Cost\n" });
+  const fresh = load();
+  assert.equal(fresh.catalog.length, 0);
+  assert.equal(fresh.source, "unavailable");
+  assert.equal(await fresh.refresh({ fetcher: async () => { throw new Error("offline"); } }), false);
+  assert.equal(fresh.catalog.length, 0);
+  assert.equal(fresh.source, "unavailable");
+  assert.equal(await fresh.refresh({ fetcher }), true);
+  assert.deepEqual(Array.from(fresh.catalog, (item) => item.name), ["Dum Roc"]);
+  const cached = load();
+  assert.equal(cached.source, "unavailable");
+  assert.equal(cached.catalog.length, 0);
+  assert.equal(await cached.refresh({ fetcher: async () => { throw new Error("offline"); } }), false);
+  assert.equal(cached.source, "cache");
+  assert.deepEqual(Array.from(cached.catalog, (item) => item.name), ["Dum Roc"]);
+  rows = `${header}\nDum Roc,3,3,3,2,Hidden`;
+  const checked = load();
+  assert.equal(checked.catalog.length, 0);
+  assert.equal(await checked.refresh({ fetcher }), true);
+  assert.equal(checked.catalog.length, 0);
+  const missingAbilities = async (url) => {
+    if (url.includes("sheet=Abilities")) throw new Error("abilities unavailable");
+    return fetcher(url);
+  };
+  assert.equal(await cached.refresh({ fetcher: missingAbilities }), true);
+  assert.equal(cached.catalog.length, 0);
+  assert.equal(load().catalog.length, 0);
+  assert.throws(() => cached.buildCatalog([["Mythos Name"], ["Dum Roc"]], []), /Live Status/);
 });
 
 test("formatted biome cells preserve both inherited and multi-biome text colors", () => {
@@ -92,14 +121,42 @@ test("formatted biome cells preserve both inherited and multi-biome text colors"
     element([text(" ")], [], "color:#123456;"),
     element([text("Mountains")], [], "color:#cc4125;"),
   ], ["s2"]));
+  const woodlands = row(element([text("002.Hyemire")]), element([text("Woodlands")], [], "color:#6aa84f;"));
+  const oceanMixed = row(element([text("008.Crystoderm")]), element([
+    element([text("Mountains")], [], "color:#cc4125;"),
+    text(" "),
+    element([text("Ocean")], [], "color:#6d9eeb;"),
+  ]));
+  const sharedColor = row(element([text("010.Shared")]), element([text("Ocean Mountains")], [], "color:#6d9eeb;"));
+  const fragmented = row(element([text("011.Fragmented")]), element([element([text("Wood")]), element([text("lands/Ocean")])], [], "color:#6aa84f;"));
   class Parser {
-    parseFromString() { return { querySelectorAll: () => [header, mountain, mixed] }; }
+    parseFromString() { return { querySelectorAll: () => [header, mountain, mixed, woodlands, oceanMixed, sharedColor, fragmented] }; }
   }
   const colors = data.parseBiomeColors(".s1{background-color:#000000;color:#cc4125;}.s2{color:#000000;}", Parser);
   assert.deepEqual(colors.get("dumroc"), ["#cc4125"]);
   assert.deepEqual(colors.get("tatsu"), ["#fff2cc", "#cc4125"]);
+  assert.deepEqual(colors.get("hyemire"), ["#5a8f43"]);
+  assert.deepEqual(colors.get("crystoderm"), ["#cc4125", "#5d86c8"]);
+  assert.deepEqual(colors.get("shared"), ["#5d86c8", "#6d9eeb"]);
+  assert.deepEqual(colors.get("fragmented"), ["#5a8f43"]);
   class MissingHeaderParser {
     parseFromString() { return { querySelectorAll: () => [] }; }
   }
   assert.throws(() => data.parseBiomeColors("", MissingHeaderParser), /biome column/);
+});
+
+test("biome patterns use hard splits with intermediate dividers or lighter stripes", () => {
+  assert.equal(data.biomePattern([]), "");
+  assert.equal(data.biomePattern(["#204060"]), "linear-gradient(135deg, #204060 0% 29%, #587088 29% 30.5%, #204060 30.5% 48.5%, #587088 48.5% 51.5%, #204060 51.5% 69.5%, #587088 69.5% 71%, #204060 71% 100%)");
+  assert.equal(data.biomePattern(["#f00", "#0000ff"]), "linear-gradient(135deg, #f00 0%, #f00 49%, #800080 49%, #800080 51%, #0000ff 51%, #0000ff 100%)");
+  assert.equal(data.biomePattern(["#ff0000", "#00ff00", "#0000ff"]), "linear-gradient(135deg, #ff0000 0%, #ff0000 32.333%, #808000 32.333%, #808000 34.333%, #00ff00 34.333%, #00ff00 65.667%, #008080 65.667%, #008080 67.667%, #0000ff 67.667%, #0000ff 100%)");
+});
+
+test("Desert, Glacial and Skylands use darker single-biome stripes without changing split dividers", () => {
+  assert.match(data.biomePattern(["#f1c232"], "Desert"), /#b59226 29% 30\.5%/);
+  assert.match(data.biomePattern(["#00ffff"], "Glacial"), /#00bfbf 29% 30\.5%/);
+  assert.match(data.biomePattern(["#fff2cc"], "SKYLANDS"), /#bfb699 29% 30\.5%/);
+  assert.match(data.biomePattern(["#00ffff"], "Ocean Glacial"), /#00bfbf 29% 30\.5%/);
+  assert.match(data.biomePattern(["#00ffff"], "Woodlands"), /#40ffff 29% 30\.5%/);
+  assert.equal(data.biomePattern(["#00ffff", "#f00"], "Glacial Mountains"), data.biomePattern(["#00ffff", "#f00"]));
 });

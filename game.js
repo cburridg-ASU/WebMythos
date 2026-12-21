@@ -7,6 +7,8 @@ let localAITeam = null;
 let aiTimer = null;
 let hasStartedMatch = false;
 let aiMemory = newAIMemory();
+let matchResult = null;
+let resultQueued = false;
 const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
 const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
 const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
@@ -34,6 +36,12 @@ const LAND_TYPES_V2 = [...LAND_TYPES,
 ];
 const MAP_SEED_PATTERN = MythosMap.SEED_PATTERN;
 const SAVED_MAPS_KEY = "mythos.savedMaps.v1";
+
+for (const type of ["contextmenu", "dragstart"]) {
+  document.addEventListener(type, (event) => {
+    if (event.target instanceof HTMLImageElement) event.preventDefault();
+  });
+}
 
 const state = {
   board: [],
@@ -111,6 +119,15 @@ const commanderShowcase = CommanderShowcase.create(MythosData.catalog, {
   view: document.querySelector("#featured-view"),
   paintBiome: (mythos) => MythosData.paintBiome(document.querySelector("#commander-showcase"), mythos),
 });
+function syncMenuArt() {
+  document.querySelectorAll(".menu-art").forEach((image, index) => {
+    const mythos = MythosData.catalog[index % MythosData.catalog.length];
+    image.hidden = !mythos;
+    if (mythos) image.src = mythos.image;
+    else image.removeAttribute("src");
+  });
+}
+syncMenuArt();
 commanderShowcase.next();
 document.querySelector("#featured-previous").addEventListener("click", () => commanderShowcase.step(-1));
 document.querySelector("#featured-next").addEventListener("click", () => commanderShowcase.step(1));
@@ -127,6 +144,7 @@ function showGameView() {
   commanderBackdrop.stop();
   document.querySelector("#resume-match").hidden = false;
   document.querySelector("#match-lobby").hidden = !window.onlineSession?.inRoom;
+  showQueuedMatchResult();
 }
 
 function showMainMenu() {
@@ -137,6 +155,7 @@ function showMainMenu() {
   if (elements.squadPanel.open) elements.squadPanel.close();
   if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
+  if (document.querySelector("#victory-panel").open) document.querySelector("#victory-panel").close();
   closeCombatOverlay();
   document.querySelector("#game-view").hidden = true;
   document.querySelector("#main-menu").hidden = false;
@@ -256,21 +275,7 @@ function createUnits() {
   }
 
   const units = [1, 2].flatMap((player) =>
-    mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => mythos.fromSheet ? MythosData.makeBaseUnit(mythos, player, index) : ({
-      name: mythos.name,
-      image: mythos.image,
-      mythosId: mythos.id,
-      player,
-      id: `mythos-${player}-${index}`,
-      move: 2 + Math.floor(Math.random() * 2),
-      ...MythosCombat.randomStats(),
-      bobDuration: 2.4 + Math.random() * 2,
-      bobDelay: -Math.random() * 4,
-      alive: true,
-      x: null,
-      y: null,
-      location: null,
-    }))
+    mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => MythosData.makeBaseUnit(mythos, player, index))
   );
   return playerOne ? [...playerOne, ...units.filter((unit) => unit.player === 2)] : units;
 }
@@ -299,6 +304,10 @@ function getInspected() {
 }
 
 function setupGame() {
+  matchResult = null;
+  resultQueued = false;
+  document.querySelector("#view-match-result").hidden = true;
+  if (document.querySelector("#victory-panel").open) document.querySelector("#victory-panel").close();
   if (elements.squadPanel.open) elements.squadPanel.close();
   if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
@@ -1166,7 +1175,70 @@ function finishGame(player, message) {
   addLog(player ? `Player ${player} wins the crossing.` : message);
   render();
   showToast(player ? `Player ${player} wins the crossing.` : message);
+  queueMatchResult(player, message);
 }
+
+function queueMatchResult(winner, reason) {
+  const viewer = window.onlineSession?.inRoom ? window.onlineSession.player : localAI ? 1 : null;
+  const name = winner ? document.querySelector(`#player-${winner === 1 ? "one" : "two"}-name`).textContent.trim() : "";
+  matchResult = {
+    winner,
+    title: !winner ? "DRAW" : viewer && viewer !== winner ? "DEFEAT" : "VICTORY",
+    winnerName: winner === 2 && localAI && !window.onlineSession?.inRoom ? "THE AI" : name || `PLAYER ${winner}`,
+    reason,
+    team: state.units.filter((unit) => !winner || unit.player === winner).map((unit) => ({ name: unit.name, image: unit.image, player: unit.player })),
+  };
+  document.querySelector("#view-match-result").hidden = false;
+  resultQueued = true;
+  showQueuedMatchResult();
+}
+
+function showMatchResult() {
+  if (!matchResult || document.querySelector("#game-view").hidden || elements.combatOverlay.open) return;
+  const panel = document.querySelector("#victory-panel");
+  panel.dataset.result = matchResult.title.toLowerCase();
+  document.querySelector("#victory-title").textContent = matchResult.title;
+  document.querySelector("#victory-kicker").textContent = matchResult.winner ? "THE BATTLE IS COMPLETE" : "AN EVENLY FOUGHT BATTLE";
+  document.querySelector("#victory-winner").textContent = matchResult.winner ? `${matchResult.winnerName} WINS` : "NEITHER SIDE CLAIMED VICTORY";
+  document.querySelector("#victory-reason").textContent = matchResult.reason;
+  const teams = [1, 2].map((player) => matchResult.team.filter((unit) => unit.player === player));
+  document.querySelector("#victory-team").textContent = matchResult.winner
+    ? matchResult.team.map((unit) => unit.name).join("  ·  ")
+    : teams.map((team, index) => `PLAYER ${index + 1}: ${team.map((unit) => unit.name).join(" · ")}`).join("  |  ");
+  const lineup = document.querySelector("#victory-lineup");
+  lineup.classList.toggle("is-draw", !matchResult.winner);
+  const portraitFor = (unit) => {
+    const portrait = document.createElement("img");
+    portrait.src = unit.image;
+    portrait.alt = "";
+    return portrait;
+  };
+  if (matchResult.winner) {
+    lineup.replaceChildren(...matchResult.team.map(portraitFor));
+  } else {
+    const squads = teams.map((team, index) => {
+      const squad = document.createElement("div");
+      squad.className = `draw-squad draw-squad-${index + 1}`;
+      squad.append(...team.map(portraitFor));
+      return squad;
+    });
+    const versus = document.createElement("span");
+    versus.className = "draw-versus";
+    versus.textContent = "VS";
+    lineup.replaceChildren(squads[0], versus, squads[1]);
+  }
+  resultQueued = false;
+  if (!panel.open) panel.showModal();
+}
+
+function showQueuedMatchResult() {
+  if (resultQueued) showMatchResult();
+}
+
+document.querySelector("#view-match-result").addEventListener("click", showMatchResult);
+document.querySelector("#victory-continue").addEventListener("click", () => document.querySelector("#victory-panel").close());
+document.querySelector("#victory-menu").addEventListener("click", showMainMenu);
+elements.combatOverlay.addEventListener("close", showQueuedMatchResult);
 
 function updateTurnStatus() {
   const one = document.querySelector("#player-one-chip");
@@ -1399,11 +1471,20 @@ const urlSeed = new URLSearchParams(location.search).get("map")?.toLowerCase();
 startMap(urlSeed && MAP_SEED_PATTERN.test(urlSeed) ? urlSeed : randomMapSeed());
 
 // Pull the latest stats from the Google Sheet; a match already in progress keeps the stats it started with.
-function refreshMythosData(maxAge = 0) {
-  return MythosData.refresh({ maxAge });
+async function refreshMythosData(maxAge = 0) {
+  const updated = await MythosData.refresh({ maxAge });
+  document.querySelector("#roster-status").textContent = MythosData.source === "unavailable"
+    ? "The Mythos roster is unavailable. Connect to the sheet to play."
+    : !MythosData.catalog.length
+      ? "No live Mythos are available in the last loaded roster."
+      : MythosData.lastError || MythosData.source === "cache"
+        ? "Using the last loaded Mythos roster; the sheet is unavailable."
+        : "";
+  return updated;
 }
 MythosData.onUpdate(() => {
   MythosData.repaintBiomes();
+  syncMenuArt();
   commanderShowcase.sync();
   if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
 });

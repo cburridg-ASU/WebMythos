@@ -15,8 +15,8 @@ const CommanderShowcase = (() => {
       const alternatives = catalog.filter((mythos) => mythos.id !== featuredId);
       const candidates = alternatives.length ? alternatives : catalog;
       if (!candidates.length) {
+        featuredId = null;
         elements.container.hidden = true;
-        console.error("Cannot feature a Mythos: the catalog is empty.");
         return;
       }
       render(candidates[Math.floor(random() * candidates.length)]);

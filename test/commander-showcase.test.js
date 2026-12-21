@@ -2,6 +2,21 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { create } = require("../commander-showcase");
 
+test("the showcase stays hidden until a roster exists and hides when it becomes empty", () => {
+  const catalog = [];
+  const elements = { container: { hidden: true }, image: {}, name: {}, view: { setAttribute() {} } };
+  const showcase = create(catalog, elements, () => 0);
+  showcase.next();
+  assert.equal(elements.container.hidden, true);
+  catalog.push({ id: "1", name: "Live", image: "live.png" });
+  showcase.sync();
+  assert.equal(elements.container.hidden, false);
+  catalog.length = 0;
+  showcase.sync();
+  assert.equal(elements.container.hidden, true);
+  assert.equal(showcase.currentId, null);
+});
+
 test("menu visits select a random Mythos without immediately repeating", () => {
   const catalog = [{ id: "1", name: "First", image: "first.png" }, { id: "2", name: "Second", image: "second.png" }, { id: "3", name: "Third", image: "third.png" }];
   const elements = { container: { hidden: true }, image: {}, name: {}, view: { setAttribute() {} } };

@@ -1,3 +1,8 @@
+body.commander-theme {
+  --commander-stripes: linear-gradient(135deg, transparent 0% 29%, #ffffff33 29% 30.5%, transparent 30.5% 48.5%, #ffffff33 48.5% 51.5%, transparent 51.5% 69.5%, #ffffff33 69.5% 71%, transparent 71% 100%);
+  --commander-header-stripes: linear-gradient(135deg, transparent 0 calc(70% - 53px), #ffffff33 calc(70% - 53px) calc(70% - 50px), transparent calc(70% - 50px) calc(70% - 3px), #ffffff33 calc(70% - 3px) calc(70% + 3px), transparent calc(70% + 3px) calc(70% + 50px), #ffffff33 calc(70% + 50px) calc(70% + 53px), transparent calc(70% + 53px) 100%);
+}
+
 body.commander-theme .commander-landscapes,
 body.commander-theme .commander-scene,
 body.commander-theme .commander-scene::before {
@@ -68,6 +73,7 @@ body.commander-theme .menu-header {
   min-width: 0;
   min-height: 0;
   border: 0;
+  background: transparent;
 }
 body.commander-theme .main-menu::before {
   position: absolute;
@@ -76,7 +82,7 @@ body.commander-theme .main-menu::before {
   width: 100vw;
   height: 75px;
   border-bottom: 1px solid #f6d59080;
-  background: #332b29f2;
+  background: linear-gradient(135deg, #3b302b 0% 31%, #2b413a 31% 33%, #1b5148 33% 100%);
   content: "";
   pointer-events: none;
 }
@@ -124,10 +130,10 @@ body.commander-theme button.menu-tile:focus-visible {
   transform: none;
 }
 body.commander-theme button.menu-tile:focus-visible { outline: 2px solid #efcf83; outline-offset: -4px; }
-body.commander-theme button.menu-teams { background: linear-gradient(135deg, #257c45, #165f43); }
-body.commander-theme button.menu-online { background: linear-gradient(135deg, #087c91, #12667a); }
-body.commander-theme button.menu-guide { background: linear-gradient(135deg, #996222, #764321); }
-body.commander-theme button.menu-profile { background: linear-gradient(135deg, #7a4c86, #583767); }
+body.commander-theme button.menu-teams { background: var(--commander-stripes), linear-gradient(135deg, #257c45, #165f43); }
+body.commander-theme button.menu-online { background: var(--commander-stripes), linear-gradient(135deg, #087c91, #12667a); }
+body.commander-theme button.menu-guide { background: var(--commander-stripes), linear-gradient(135deg, #996222, #764321); }
+body.commander-theme button.menu-profile { background: var(--commander-stripes), linear-gradient(135deg, #7a4c86, #583767); }
 body.commander-theme .menu-profile-badge {
   grid-area: profile;
   display: grid;
@@ -291,7 +297,7 @@ body.commander-theme .menu-play {
   grid-area: deploy;
   display: grid;
   grid-template-columns: minmax(210px, 1fr) minmax(320px, 1.3fr);
-  grid-template-areas: "number label" "title controls" "description controls" "status status" "resume resume";
+  grid-template-areas: "number label" "title controls" "description controls" "status status" "roster roster";
   align-items: center;
   gap: 4px 32px;
   min-height: 0;
@@ -299,11 +305,11 @@ body.commander-theme .menu-play {
   border: 1px solid #f1bd86cc;
   border-left: 4px solid #ffd675;
   border-radius: 0;
-  background: linear-gradient(110deg, #9b4134f5, #74352eef 48%, #25675eef);
+  background: linear-gradient(135deg, #9b4134f5 0% 49%, #605449f2 49% 51%, #25675eef 51% 100%);
   box-shadow: 0 12px 32px #020913a8;
 }
 body.commander-theme .menu-play:has(.menu-profile-badge:not([hidden])) {
-  grid-template-areas: "number label" "title controls" "description controls" "profile controls" "status status" "resume resume";
+  grid-template-areas: "number label" "title controls" "description controls" "profile controls" "status status" "roster roster";
 }
 body.commander-theme .menu-play::before { display: none; }
 body.commander-theme .menu-play > .menu-art { display: none; }
@@ -322,7 +328,22 @@ body.commander-theme .menu-play-controls button {
 }
 body.commander-theme .menu-play-controls button:focus-visible { outline: 3px solid #fff9d1; outline-offset: -5px; }
 body.commander-theme .menu-play .menu-status { grid-area: status; }
-body.commander-theme .menu-play .menu-resume { grid-area: resume; justify-self: start; }
+body.commander-theme .menu-play #roster-status { grid-area: roster; }
+body.commander-theme .main-menu > .menu-resume {
+  position: relative;
+  z-index: 2;
+  grid-area: footer;
+  justify-self: end;
+  align-self: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #e8c378;
+  background: #243f38;
+  color: #fff2d5;
+  text-decoration: none;
+}
+body.commander-theme .main-menu > .menu-resume:hover,
+body.commander-theme .main-menu > .menu-resume:focus-visible { background: #3d6652; outline: 2px solid #fff0b6; outline-offset: 2px; }
 body.commander-theme .menu-play-controls button,
 body.commander-theme .squad-button {
   border-color: #edcc8c;
@@ -368,11 +389,16 @@ body.commander-theme .team-panel .squad-header,
 body.commander-theme .account-dialog .squad-header,
 body.commander-theme .guide-panel .squad-header {
   border-bottom: 1px solid #f0d7a080;
-  background: #755087;
+  background-color: #755087;
 }
-body.commander-theme .team-panel .squad-header { background: #358052; }
-body.commander-theme #lobby-panel .squad-header { background: #137f8c; }
-body.commander-theme .guide-panel .squad-header { background: #996222; }
+body.commander-theme .team-panel .squad-header { background-color: #358052; }
+body.commander-theme #lobby-panel .squad-header { background-color: #137f8c; }
+body.commander-theme .guide-panel .squad-header { background-color: #996222; }
+body.commander-theme .side-panel > .squad-header {
+  background-image: var(--commander-header-stripes);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
 body.commander-theme .team-panel .team-content p,
 body.commander-theme .team-panel .team-content label,
 body.commander-theme .team-panel .team-mythos legend,
@@ -685,7 +711,7 @@ body.commander-theme #squad-panel[open] {
   grid-template-areas: "header header" "roster preview" "duel log";
   align-items: start;
 }
-body.commander-theme #squad-panel .squad-header { grid-area: header; background: #66503a; }
+body.commander-theme #squad-panel .squad-header { grid-area: header; background-color: #66503a; }
 body.commander-theme #squad-panel .active-legend-section { display: none; }
 body.commander-theme #squad-panel .roster-section { grid-area: roster; }
 body.commander-theme #squad-panel .duel-section { grid-area: duel; }
@@ -777,13 +803,13 @@ body.commander-theme .win-conditions-panel[open] {
   color: #fff0c8;
 }
 body.commander-theme .win-conditions-panel::backdrop { background: #07131cdb; }
-body.commander-theme .win-conditions-panel .squad-header { background: #66503a; }
+body.commander-theme .win-conditions-panel .squad-header { background-color: #66503a; }
 body.commander-theme .win-conditions-content { display: grid; gap: 12px; padding: 18px; }
 body.commander-theme .win-conditions-content p { margin: 0; color: #e3e5d7; line-height: 1.45; }
 body.commander-theme .win-conditions-content strong { color: #ffe091; }
 body.commander-theme .game-view .matchbar {
   border-color: #e6bb76;
-  background: linear-gradient(100deg, #733c36, #302d2b 48%, #285a61);
+  background: linear-gradient(135deg, #9b4134f5 0% 49%, #605449f2 49% 51%, #25675eef 51% 100%);
 }
 body.commander-theme .game-view .board-frame {
   border-color: #d29d57;
@@ -886,7 +912,7 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
 @media (min-width: 1100px) {
   body.commander-theme .menu-play:has(.menu-profile-badge:not([hidden])) {
     grid-template-columns: 230px minmax(190px, 1fr) minmax(320px, 1.3fr);
-    grid-template-areas: "profile number label" "profile title controls" "profile description controls" "status status status" "resume resume resume";
+    grid-template-areas: "profile number label" "profile title controls" "profile description controls" "status status status" "roster roster roster";
   }
   body.commander-theme .game-view {
     --battle-width: min(100%, calc(110.217dvh + 300px));
@@ -955,13 +981,15 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
   body.commander-theme .commander-showcase-label strong { font-size: 15px; }
   body.commander-theme .menu-play {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "number" "title" "description" "label" "controls" "status" "resume";
+    grid-template-areas: "number" "title" "description" "label" "controls" "status" "roster";
     gap: 7px;
     padding: 17px;
   }
   body.commander-theme .menu-play:has(.menu-profile-badge:not([hidden])) {
-    grid-template-areas: "number" "title" "description" "profile" "label" "controls" "status" "resume";
+    grid-template-areas: "number" "title" "description" "profile" "label" "controls" "status" "roster";
   }
+  body.commander-theme .menu-footnote { padding-right: 155px; font-size: 9px; letter-spacing: .06em; }
+  body.commander-theme .main-menu > .menu-resume { padding: 7px 10px; font-size: 12px; }
   body.commander-theme .menu-profile-badge { width: 100%; }
   body.commander-theme .menu-play label { margin-top: 7px; }
   body.commander-theme .team-panel { inset: 8px 0; width: calc(100% - 16px); max-height: calc(100dvh - 16px); }

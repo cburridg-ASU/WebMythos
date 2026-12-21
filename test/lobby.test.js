@@ -8,6 +8,7 @@ const { server } = require("../server");
 const CHARACTER_FILES = require("../characters");
 const MythosData = require("../mythos-data");
 const { manifestSource } = require("../background-manifest");
+MythosData.catalog.push(...require("./fixtures/roster")());
 
 function client(port) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -182,6 +183,7 @@ test("two clients share a room and only the active player can move", async () =>
     await play(guest, guestUnit.id, 5, 5);
     const finished = await play(host, unit.id, 6, 3);
     assert.equal(finished.gameOver, true);
+    assert.equal(finished.winner, 1);
     host.send({ type: "start", seed: "v2-1234abcd" });
     await Promise.all([host.next("room"), guest.next("room")]);
     const [rematchHost, rematchGuest] = await Promise.all([host.next("game"), guest.next("game")]);

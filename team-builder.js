@@ -41,7 +41,7 @@
     overview.replaceChildren();
     emptyTeam.hidden = team.length > 0;
     countLabel.textContent = `${team.length} / ${MythosData.teamSize} Mythos${team.length ? "" : " — add a Mythos to get started."}`;
-    addButton.disabled = team.length >= MythosData.teamSize;
+    addButton.disabled = !MythosData.catalog.length || team.length >= MythosData.teamSize;
     team.forEach((member, index) => {
       const prefix = `member-${index}`;
       const card = document.createElement("details");
@@ -225,6 +225,10 @@
 
   async function openTeams(featuredId = null) {
     await refreshMythosData(15000);
+    if (!MythosData.catalog.length) {
+      showToast("No live Mythos are available. Check the sheet and try again.");
+      return;
+    }
     if (!drafts[1]) drafts = { 1: window.onlineSession.getDraft(1) || [], 2: window.onlineSession.getDraft(2) || [] };
     editingPlayer = 1;
     playerSelect.value = "1";
@@ -248,7 +252,19 @@
     else status.textContent = "That Mythos is no longer available. Reopen the catalog to refresh it.";
   });
   MythosData.onUpdate(() => {
-    if (panel.open && !catalogPanel.hidden) showCatalog(catalogSelect.value);
+    if (!panel.open) return;
+    const viewingCatalog = !catalogPanel.hidden;
+    const draft = readDraft();
+    const removed = draft.some((member) => !MythosData.catalog.some((item) => item.id === member.mythosId));
+    drafts[editingPlayer] = draft;
+    renderTeam(draft);
+    if (!MythosData.catalog.length) {
+      showTeam();
+      status.textContent = "No live Mythos are available. Saved teams have not been changed.";
+    } else if (viewingCatalog) {
+      showCatalog(catalogSelect.value);
+    }
+    if (removed) status.textContent = "Some Mythos are no longer live. Review your team; saved teams have not been changed.";
   });
   document.querySelector("#close-teams").addEventListener("click", () => panel.close());
   panel.addEventListener("close", () => { drafts[editingPlayer] = readDraft(); });
@@ -278,6 +294,10 @@
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (!MythosData.catalog.length) {
+      status.textContent = "No live Mythos are available. Saved teams have not been changed.";
+      return;
+    }
     const team = readDraft();
     if (!MythosData.validDraft(team)) {
       status.textContent = "Check that each Mythos has valid stats and attack dice.";
@@ -302,6 +322,14 @@
     }
     if (window.onlineSession.inRoom) {
       rejectStart("Leave the online room before starting a local match.");
+      return;
+    }
+    if (!MythosData.catalog.length) {
+      rejectStart("No live Mythos are available. Check the sheet and try again.");
+      return;
+    }
+    if (mode.value !== "custom" && MythosData.catalog.length < MythosData.teamSize * 2) {
+      rejectStart("At least 12 live Mythos are needed for random teams.");
       return;
     }
     const teams = [window.onlineSession.getTeam(1), window.onlineSession.getTeam(2)];

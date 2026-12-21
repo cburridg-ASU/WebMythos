@@ -703,3 +703,190 @@ button.menu-tile:hover, button.menu-tile:focus-visible { z-index: 1; border-colo
 @media (max-width: 700px) {
   .team-panel .team-readout { grid-column: 1; }
 }
+
+.victory-overlay {
+  position: fixed;
+  inset: 0;
+  width: min(940px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid #ffe4a3;
+  background: #5e4228;
+  color: #fff5dc;
+  box-shadow: 0 24px 80px #080c0fdd, 0 0 45px #e6ac3d55;
+}
+.victory-overlay::backdrop { background: #08151aeb; }
+.victory-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(20px, 4vw, 40px);
+  border: 1px solid #e4c078;
+  background: radial-gradient(ellipse at 50% 52%, #8a713d 0%, #294e45 45%, #172b2b 100%);
+  text-align: center;
+}
+.victory-frame::before {
+  position: absolute;
+  z-index: -1;
+  inset: -35%;
+  background: repeating-conic-gradient(from 0deg at 50% 55%, #ffe6a00d 0deg 8deg, transparent 8deg 20deg);
+  content: "";
+  animation: victory-rays 30s linear infinite;
+}
+.victory-frame::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(circle, #ffe09b 0 2px, transparent 3px), radial-gradient(circle, #fff4c2 0 1px, transparent 2px);
+  background-position: 12px 20px, 65px 75px;
+  background-size: 145px 120px, 110px 95px;
+  content: "";
+  opacity: .48;
+  animation: victory-sparkle 3s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.victory-kicker, .victory-winner, .victory-team {
+  margin: 0;
+  color: #ffe4a1;
+  font: 800 12px "Alegreya Sans", sans-serif;
+  letter-spacing: .18em;
+}
+.victory-overlay h2 {
+  margin: 4px 0;
+  color: #fff2c0;
+  font: 800 clamp(42px, 8vw, 90px)/1 "Cinzel", serif;
+  letter-spacing: .06em;
+  text-shadow: 0 4px #815027, 0 8px 24px #080e0f;
+}
+.victory-winner { color: #fff8e9; font-size: clamp(15px, 2.2vw, 23px); overflow-wrap: anywhere; }
+.victory-stage {
+  display: grid;
+  min-height: 135px;
+  place-items: end center;
+  margin: 8px 0 12px;
+  border-bottom: 2px solid #f1ce7b;
+  background: radial-gradient(ellipse at 50% 95%, #ffdb784f, transparent 65%);
+}
+.victory-lineup { display: flex; width: 100%; align-items: end; justify-content: center; }
+.victory-lineup img {
+  position: relative;
+  width: min(19%, 180px);
+  aspect-ratio: 1;
+  margin: 0 -1.5%;
+  object-fit: contain;
+  filter: drop-shadow(0 7px 5px #101c19aa) drop-shadow(0 0 9px #f4d57c55);
+  animation: victory-arrive .6s ease-out both;
+}
+.victory-lineup img:nth-child(3), .victory-lineup img:nth-child(4) { z-index: 2; }
+.victory-lineup img:nth-child(2), .victory-lineup img:nth-child(5) { z-index: 1; }
+.victory-lineup.is-draw { align-items: center; gap: clamp(4px, 1.5vw, 18px); }
+.draw-squad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(43%, 390px);
+  padding-bottom: clamp(10px, 2vw, 24px);
+}
+.victory-lineup.is-draw .draw-squad img { width: 112%; margin: 0 -6%; }
+.victory-lineup.is-draw .draw-squad img:nth-child(n + 4) { margin-top: -25%; }
+.draw-squad-2 { padding: clamp(10px, 2vw, 24px) 0 0; transform: scaleX(-1); }
+.draw-versus {
+  color: #cbd4d1;
+  font: 800 clamp(14px, 2.5vw, 25px) "Cinzel", serif;
+  text-shadow: 0 2px 6px #101719;
+}
+.victory-team { color: #f7e5b9; font-size: 11px; line-height: 1.6; letter-spacing: .05em; }
+.victory-reason { margin: 12px 0 18px; color: #fff5e3; font: 700 16px "Alegreya Sans", sans-serif; }
+.victory-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.victory-actions button {
+  min-height: 44px;
+  padding: 8px 20px;
+  border: 1px solid #ffe9ae;
+  background: #e6b951;
+  color: #2e251a;
+  font: 800 15px "Alegreya Sans", sans-serif;
+  cursor: pointer;
+}
+.victory-actions button + button { background: #24463e; color: #fff2d5; }
+.victory-actions button:hover, .victory-actions button:focus-visible { filter: brightness(1.2); outline: 2px solid #fff4c4; outline-offset: 2px; }
+.victory-overlay[data-result="draw"] {
+  border-color: #9da4a5;
+  background: #404749;
+  box-shadow: 0 24px 80px #080c0fdd, 0 0 35px #a5b0b020;
+}
+.victory-overlay[data-result="draw"] .victory-frame {
+  border-color: #8d999a;
+  background: radial-gradient(ellipse at 50% 65%, #626d6c 0%, #353e40 55%, #202729 100%);
+}
+.victory-overlay[data-result="draw"] .victory-frame::before {
+  inset: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 54px, #d7e1e108 55px 57px, transparent 58px 112px);
+  animation: none;
+}
+.victory-overlay[data-result="draw"] .victory-frame::after {
+  background-image: linear-gradient(#d7e1e10a 1px, transparent 1px), linear-gradient(90deg, #d7e1e10a 1px, transparent 1px);
+  background-position: center;
+  background-size: 64px 64px;
+  opacity: 1;
+  animation: none;
+}
+.victory-overlay[data-result="draw"] h2 { color: #dce1df; text-shadow: 0 4px #596162, 0 8px 24px #080e0f; }
+.victory-overlay[data-result="draw"] .victory-kicker,
+.victory-overlay[data-result="draw"] .victory-team { color: #bfc9c7; }
+.victory-overlay[data-result="draw"] .victory-winner,
+.victory-overlay[data-result="draw"] .victory-reason { color: #e3e7e5; }
+.victory-overlay[data-result="draw"] .victory-stage {
+  border-color: #a7b3b0;
+  background: radial-gradient(ellipse at 50% 95%, #d2e0dc24, transparent 65%);
+}
+.victory-overlay[data-result="draw"] .victory-lineup img { filter: drop-shadow(0 7px 5px #101719aa); }
+.victory-overlay[data-result="draw"] .victory-actions button { border-color: #c1ccca; background: #b7c1bf; color: #252e2e; }
+.victory-overlay[data-result="draw"] .victory-actions button + button { background: #354344; color: #edf2f0; }
+.victory-overlay[data-result="defeat"] {
+  border-color: #db8075;
+  background: #4b1f24;
+  box-shadow: 0 24px 80px #08070bdd, 0 0 45px #a0282d55;
+}
+.victory-overlay[data-result="defeat"]::backdrop { background: #1a080deb; }
+.victory-overlay[data-result="defeat"] .victory-frame {
+  border-color: #b9635e;
+  background: radial-gradient(ellipse at 50% 70%, #783336 0%, #461e28 45%, #210f19 100%);
+}
+.victory-overlay[data-result="defeat"] .victory-frame::before {
+  inset: 0;
+  background: repeating-linear-gradient(120deg, transparent 0 70px, #e3706720 71px 74px, #160b1620 75px 112px, transparent 113px 160px);
+  animation: none;
+}
+.victory-overlay[data-result="defeat"] .victory-frame::after {
+  background-image: radial-gradient(circle, #f68c70 0 1px, transparent 2px), radial-gradient(circle, #db5e55 0 1px, transparent 2px);
+  opacity: .35;
+}
+.victory-overlay[data-result="defeat"] h2 { color: #ffd2c5; text-shadow: 0 4px #70262d, 0 8px 24px #16070b; }
+.victory-overlay[data-result="defeat"] .victory-kicker,
+.victory-overlay[data-result="defeat"] .victory-team { color: #edaaa0; }
+.victory-overlay[data-result="defeat"] .victory-winner,
+.victory-overlay[data-result="defeat"] .victory-reason { color: #ffe5df; }
+.victory-overlay[data-result="defeat"] .victory-stage {
+  border-color: #c46c64;
+  background: radial-gradient(ellipse at 50% 95%, #e35d4c38, transparent 65%);
+}
+.victory-overlay[data-result="defeat"] .victory-lineup img {
+  filter: drop-shadow(0 7px 5px #17080daa) drop-shadow(0 0 9px #dc514b44);
+}
+.victory-overlay[data-result="defeat"] .victory-actions button { border-color: #e6a49b; background: #b9534d; color: #fff2ed; }
+.victory-overlay[data-result="defeat"] .victory-actions button + button { background: #4d252c; color: #fff2ed; }
+@keyframes victory-arrive { from { opacity: 0; transform: translateY(18px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes victory-rays { to { transform: rotate(360deg); } }
+@keyframes victory-sparkle { to { opacity: .8; } }
+@media (max-width: 700px) {
+  .victory-frame { padding: 20px 12px; }
+  .victory-stage { min-height: 100px; }
+  .victory-lineup img { width: 20%; margin: 0 -1.5%; }
+  .victory-team { font-size: 10px; }
+  .victory-reason { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .victory-frame::before, .victory-frame::after, .victory-lineup img { animation: none; }
+}

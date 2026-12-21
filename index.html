@@ -65,12 +65,12 @@
           <p><span class="legacy-copy">Build your squad, claim the field, and bring your strategy to life.</span></p>
         </div>
         <div class="menu-grid">
-          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" src="assets/monsters/Used/1Dum%20Roc_Idle.png" alt=""><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and their abilities.</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" src="assets/monsters/Used/71Fiasco_Idle.png" alt=""><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" src="assets/monsters/Used/54Polyp_Idle.png" alt=""><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" src="assets/monsters/Used/107Akontista_Idle.png" alt=""><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and their abilities.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
           <section class="menu-tile menu-play" aria-labelledby="play-title">
-            <img class="menu-art" src="assets/monsters/Used/3Tatsu_Idle.png" alt="">
+            <img class="menu-art" alt="" hidden>
             <button class="menu-profile-badge commander-only" id="menu-profile-badge" type="button" aria-haspopup="dialog" aria-controls="profile-panel" hidden>
               <span class="menu-profile-portrait"><img id="menu-profile-image" alt=""></span>
               <span class="menu-profile-copy"><small>PLAYER PROFILE</small><strong id="menu-profile-name"></strong></span>
@@ -84,10 +84,11 @@
               <button id="start-local" type="button">Start match <span aria-hidden="true">↗</span></button>
             </div>
             <p class="menu-status" id="local-start-status" role="status"></p>
-            <button class="menu-resume" id="resume-match" type="button" hidden>Return to match →</button>
+            <p class="menu-status" id="roster-status" role="status">Loading the live Mythos roster...</p>
           </section>
         </div>
         <p class="menu-footnote">SUMMON &nbsp; / &nbsp; STRATEGIZE &nbsp; / &nbsp; CONQUER</p>
+        <button class="menu-resume" id="resume-match" type="button" hidden>Return to match →</button>
       </section>
 
       <div id="game-view" class="game-view" hidden>
@@ -96,6 +97,9 @@
         <span class="match-brand">MYTHOS REALMS <small>/ BATTLEFIELD</small></span>
         <div class="top-actions">
           <button class="top-action" id="match-lobby" type="button" hidden>Lobby</button>
+          <button class="icon-button" id="view-match-result" type="button" aria-label="View match result" title="View match result" aria-haspopup="dialog" aria-controls="victory-panel" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 11v6m-4 4h8m-7-4h6v4H9z"/></svg>
+          </button>
           <button class="icon-button battle-top-control commander-only" id="open-win-conditions" type="button" aria-label="Win conditions" title="Win conditions" aria-haspopup="dialog" aria-controls="win-conditions-panel">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 11v6m-4 4h8m-7-4h6v4H9z"/></svg>
           </button>
@@ -107,6 +111,23 @@
           </button>
         </div>
       </header>
+
+      <dialog class="victory-overlay" id="victory-panel" aria-labelledby="victory-title" aria-describedby="victory-reason">
+        <div class="victory-frame">
+          <p class="victory-kicker" id="victory-kicker">THE BATTLE IS COMPLETE</p>
+          <h2 id="victory-title">VICTORY</h2>
+          <p class="victory-winner" id="victory-winner"></p>
+          <div class="victory-stage">
+            <div class="victory-lineup" id="victory-lineup" aria-hidden="true"></div>
+          </div>
+          <p class="victory-team" id="victory-team"></p>
+          <p class="victory-reason" id="victory-reason"></p>
+          <div class="victory-actions">
+            <button type="button" id="victory-continue">View battlefield</button>
+            <button type="button" id="victory-menu">Main menu</button>
+          </div>
+        </div>
+      </dialog>
 
       <section class="intro" aria-labelledby="page-title">
         <div>
