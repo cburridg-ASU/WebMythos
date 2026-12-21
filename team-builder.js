@@ -19,6 +19,14 @@
   let drafts = {};
   const dirty = { 1: false, 2: false };
 
+  document.addEventListener("mythos-card-layouts-changed", () => {
+    Array.from(slots.children).forEach((card, index) => {
+      const mythos = MythosData.catalog.find((item) => item.id === field(`member-${index}-mythos`).value);
+      if (mythos) MythosCard.render(card.querySelector(".team-card-preview"), mythos,
+        [0, 1].map((slot) => field(`member-${index}-ability-${slot}`).value));
+    });
+  });
+
   function defaultMember() {
     return { mythosId: MythosData.catalog[0].id, abilities: [] };
   }
@@ -37,6 +45,7 @@
 
   function renderTeam(team, openIndex = 0) {
     team = team.filter((member) => MythosData.catalog.some((item) => item.id === member.mythosId));
+    MythosCard.clear(slots);
     slots.replaceChildren();
     overview.replaceChildren();
     emptyTeam.hidden = team.length > 0;
@@ -50,7 +59,7 @@
       card.hidden = index !== openIndex;
       card.innerHTML = `<summary><img class="team-summary-portrait" alt=""><span class="team-summary-name"></span></summary><div class="team-card-body">
         <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options"></div></fieldset>
-        <div class="team-feature commander-only"><img alt=""><strong></strong></div>
+        <div class="team-card-preview"></div>
         <p class="team-readout"></p>
         <div class="team-stat-grid commander-only"><div><span>HEALTH</span><strong></strong></div><div><span>MOVE</span><strong></strong></div><div><span>DEFENSE DICE</span><strong></strong></div><div><span>ATTACK DICE</span><strong></strong></div></div>
         <label class="team-ability-one">Ability 1<select name="${prefix}-ability-0"></select></label>
@@ -107,13 +116,10 @@
         const counts = stats.dice.reduce((total, type) => ({ ...total, [type]: (total[type] || 0) + 1 }), {});
         card.querySelector(".team-summary-name").textContent = `${index + 1}. ${mythos.name}`;
         card.querySelector(".team-summary-portrait").src = mythos.image;
-        card.querySelector(".team-feature img").src = mythos.image;
-        card.querySelector(".team-feature strong").textContent = mythos.name;
         const statValues = card.querySelectorAll(".team-stat-grid strong");
         [stats.health, stats.move, stats.defenseDice, Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(" · ")].forEach((value, statIndex) => { statValues[statIndex].textContent = value; });
         slotImage.src = mythos.image;
         MythosData.paintBiome(slot, mythos);
-        MythosData.paintBiome(card.querySelector(".team-feature"), mythos);
         slotName.textContent = `${index + 1}. ${mythos.name}`;
         slotMeta.textContent = `HP ${stats.health} · MOVE ${stats.move} · DEF ${stats.defenseDice}`;
         card.querySelector(".team-readout").textContent = `Locked stats: Health ${stats.health} · Speed ${stats.move} · Defense dice ${stats.defenseDice} · Attack ${Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(", ")}`;
@@ -125,15 +131,23 @@
           select.replaceChildren(...(names.length ? names : ["None"]).map((name) => new Option(name, names.length ? name : "")));
           select.value = picked[slot] || "";
         });
+        updatePreview();
         card.querySelector(".team-remove").setAttribute("aria-label", `Remove ${mythos.name} from slot ${index + 1}`);
+      }
+      function updatePreview() {
+        const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
+        const selected = [0, 1].map((slot) => field(`${prefix}-ability-${slot}`).value);
+        MythosCard.render(card.querySelector(".team-card-preview"), mythos, selected);
       }
       mythosOptions.addEventListener("change", () => updateMythos());
       [0, 1].forEach((slot) => field(`${prefix}-ability-${slot}`).addEventListener("change", () => {
         const changed = field(`${prefix}-ability-${slot}`);
         const other = field(`${prefix}-ability-${1 - slot}`);
-        if (changed.value !== other.value) return;
-        const spare = Array.from(other.options).find((option) => option.value !== changed.value);
-        if (spare) other.value = spare.value;
+        if (changed.value === other.value) {
+          const spare = Array.from(other.options).find((option) => option.value !== changed.value);
+          if (spare) other.value = spare.value;
+        }
+        updatePreview();
       }));
       card.addEventListener("toggle", () => {
         if (!card.open) return;

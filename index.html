@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="commander-theme.css">
+    <link rel="stylesheet" href="mythos-card.css">
     <script src="art.js" defer></script>
     <script src="combat.js" defer></script>
     <script src="objectives.js" defer></script>
@@ -19,12 +20,15 @@
     <script src="mythos-data.js" defer></script>
     <script src="commander-showcase.js" defer></script>
     <script src="assets/backgrounds/landscapes.js" defer></script>
+    <script src="card-layouts.js" defer></script>
+    <script src="mythos-card.js" defer></script>
     <script src="commander-backdrop.js" defer></script>
     <script src="map-layout.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
     <script src="online.js" defer></script>
     <script src="team-builder.js" defer></script>
+    <script src="card-editor.js" defer></script>
   </head>
   <body class="commander-theme">
     <div class="world-backdrop" aria-hidden="true">
@@ -342,6 +346,32 @@
             </div>
           </form>
           <p id="team-status" role="status"></p>
+        </div>
+      </dialog>
+
+      <dialog class="side-panel card-editor" id="card-editor" aria-labelledby="card-editor-title">
+        <div class="squad-header"><h2 id="card-editor-title">Card artwork editor</h2><button class="icon-button" id="close-card-editor" type="button" aria-label="Close editor">×</button></div>
+        <div class="card-editor-content">
+          <form id="card-editor-login">
+            <label for="card-editor-password">Developer password</label>
+            <input id="card-editor-password" type="password" autocomplete="current-password" required>
+            <button type="submit">Unlock editor</button>
+          </form>
+          <div id="card-editor-workspace" hidden>
+            <p>Changes are a preview until you export and publish the layout file.</p>
+            <div class="card-editor-grid">
+              <div class="card-editor-controls">
+                <label>Mythos <select id="card-editor-mythos"></select></label>
+                <label>Background <select id="card-editor-background"></select></label>
+                <label>Horizontal position <input id="card-editor-x" type="range" min="0" max="100" step="1"></label>
+                <label>Vertical position <input id="card-editor-y" type="range" min="0" max="100" step="1"></label>
+                <label>Background zoom <input id="card-editor-zoom" type="range" min="100" max="300" step="1"></label>
+                <button id="card-editor-export" type="button">Export layouts</button>
+              </div>
+              <div id="card-editor-preview"></div>
+            </div>
+          </div>
+          <p id="card-editor-status" role="status"></p>
         </div>
       </dialog>
 
