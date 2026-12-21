@@ -22,6 +22,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .commander-only, .commander-copy, .battle-top-control.commander-only { display: none; }
+.mythos-portrait { display: contents; }
 body:not(.commander-theme) .menu-play { order: -1; }
 body:not(.commander-theme) .menu-profile { order: 1; }
 body:not(.commander-theme) .menu-guide { order: 2; }

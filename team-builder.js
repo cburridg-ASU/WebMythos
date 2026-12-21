@@ -60,11 +60,14 @@
       slot.setAttribute("aria-pressed", String(index === openIndex));
       const slotImage = document.createElement("img");
       slotImage.alt = "";
+      const slotPortrait = document.createElement("span");
+      slotPortrait.className = "mythos-portrait";
+      slotPortrait.append(slotImage);
       const slotName = document.createElement("span");
       slotName.className = "team-slot-name";
       const slotMeta = document.createElement("small");
       slotMeta.className = "team-slot-meta commander-only";
-      slot.append(slotImage, slotName, slotMeta);
+      slot.append(slotPortrait, slotName, slotMeta);
       slot.addEventListener("click", () => {
         Array.from(slots.children).forEach((item, itemIndex) => { item.hidden = itemIndex !== index; });
         Array.from(overview.children).forEach((item, itemIndex) => {

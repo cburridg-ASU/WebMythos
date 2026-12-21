@@ -16,7 +16,7 @@ const SEED_PATTERN = MythosMap.SEED_PATTERN;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "characters.js", "online.js", "team-builder.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/CardBack.png", (request, response, next) => {

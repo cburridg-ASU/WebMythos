@@ -10,7 +10,7 @@ The main menu offers local match modes, the team builder, profile, online lobby,
 
 ## Art direction
 
-The experimental Battle Commander theme is isolated in `commander-theme.css`. Remove `commander-theme` from the `<body>` class in `index.html` to restore the previous interface; add it back to re-enable the theme. The menu features a random Mythos on each visit and cycles randomly through the landscapes in `assets/backgrounds/orig1.png` through `orig8.png`; the battlefield retains its existing biome backgrounds. The battlefield's top-bar icons open the win conditions and squad menus. The squad menu lets you review your team's current stats and abilities before selecting a Mythos to deploy or move. Ability effects are not active yet. Reduced-motion settings disable the landscape rotation and particle animations.
+The Battle Commander theme is enabled by default and isolated in `commander-theme.css`. Remove `commander-theme` from the `<body>` class in `index.html` to restore the previous interface; add it back to re-enable the theme. The menu features a random Mythos on each visit and cycles randomly through the landscapes in `assets/backgrounds/orig1.png` through `orig8.png`; the battlefield retains its existing biome backgrounds. The battlefield's top-bar icons open the win conditions and squad menus. The squad menu lets you review your team's current stats and abilities before selecting a Mythos to deploy or move. Ability effects are not active yet. Reduced-motion settings disable the landscape rotation and particle animations.
 
 ## Objectives and mana
 

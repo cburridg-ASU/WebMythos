@@ -36,6 +36,26 @@ function client(port) {
   };
 }
 
+test("hosted game serves Commander theme and artwork", async () => {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js"]) {
+      const response = await fetch(`${base}/${file}`);
+      assert.equal(response.status, 200, file);
+      assert.equal(await response.text(), fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
+    }
+    for (const file of ["cameron-burridge-mythoslogosmall.png", ...Array.from({ length: 8 }, (_, index) => `orig${index + 1}.png`)]) {
+      const response = await fetch(`${base}/assets/backgrounds/${file}`);
+      assert.equal(response.status, 200, file);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", "assets", "backgrounds", file)));
+    }
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test("two clients share a room and only the active player can move", async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

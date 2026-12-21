@@ -671,6 +671,9 @@ function renderRoster() {
     const image = document.createElement("img");
     image.src = unit.image;
     image.alt = "";
+    const portrait = document.createElement("span");
+    portrait.className = "mythos-portrait";
+    portrait.append(image);
     const name = document.createElement("strong");
     name.textContent = unit.name;
     const position = document.createElement("span");
@@ -679,7 +682,7 @@ function renderRoster() {
     health.className = "bench-health commander-only";
     health.textContent = `HP ${unit.health}/${unit.maxHealth}`;
     benchButton.style.setProperty("--health", `${healthPercent(unit)}%`);
-    benchButton.append(image, name, position, health);
+    benchButton.append(portrait, name, position, health);
     benchButton.addEventListener("click", () => chooseUnit(unit));
     bench.append(benchButton);
   }
