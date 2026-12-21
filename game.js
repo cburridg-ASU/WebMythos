@@ -52,6 +52,7 @@ const state = {
   objectives: [],
   mana: [0, 0],
 };
+let squadPreviewId = null;
 
 const elements = {
   board: document.querySelector("#board"),
@@ -81,7 +82,20 @@ const elements = {
   inspectorHp: document.querySelector("#inspector-hp"),
   inspectorDefense: document.querySelector("#inspector-defense"),
   inspectorFaces: document.querySelector("#inspector-faces"),
+  inspectorAbilities: document.querySelector("#inspector-abilities"),
   moveInspected: document.querySelector("#move-inspected"),
+  squadPreview: document.querySelector("#squad-preview"),
+  squadPreviewImage: document.querySelector("#squad-preview-image"),
+  squadPreviewLocation: document.querySelector("#squad-preview-location"),
+  squadPreviewName: document.querySelector("#squad-preview-name"),
+  squadPreviewHp: document.querySelector("#squad-preview-hp"),
+  squadPreviewHealthBar: document.querySelector("#squad-preview-health-bar"),
+  squadPreviewMove: document.querySelector("#squad-preview-move"),
+  squadPreviewDefense: document.querySelector("#squad-preview-defense"),
+  squadPreviewDice: document.querySelector("#squad-preview-dice"),
+  squadPreviewAbilities: document.querySelector("#squad-preview-abilities"),
+  squadPreviewAction: document.querySelector("#squad-preview-action"),
+  squadPreviewMessage: document.querySelector("#squad-preview-message"),
   mapName: document.querySelector("#page-title"),
   mapSeed: document.querySelector("#map-seed"),
   seedLabel: document.querySelector("#seed-label"),
@@ -90,16 +104,34 @@ const elements = {
   attackChoice: document.querySelector("#attack-choice"),
 };
 
+const commanderShowcase = CommanderShowcase.create(MythosData.catalog, {
+  container: document.querySelector("#commander-showcase"),
+  image: document.querySelector("#featured-mythos-image"),
+  name: document.querySelector("#featured-mythos-name"),
+});
+commanderShowcase.next();
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const commanderBackdrop = CommanderBackdrop.create(document.querySelectorAll(".commander-scene"), {
+  isMotionReduced: () => reducedMotion.matches,
+});
+if (document.body.classList.contains("commander-theme")) commanderBackdrop.start();
+
 function showGameView() {
   hasStartedMatch = true;
   document.querySelector("#main-menu").hidden = true;
   document.querySelector("#game-view").hidden = false;
+  commanderBackdrop.stop();
   document.querySelector("#resume-match").hidden = false;
   document.querySelector("#match-lobby").hidden = !window.onlineSession?.inRoom;
 }
 
 function showMainMenu() {
+  if (document.querySelector("#main-menu").hidden) {
+    commanderShowcase.next();
+    if (document.body.classList.contains("commander-theme")) commanderBackdrop.start();
+  }
   if (elements.squadPanel.open) elements.squadPanel.close();
+  if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
   closeCombatOverlay();
   document.querySelector("#game-view").hidden = true;
@@ -264,6 +296,7 @@ function getInspected() {
 
 function setupGame() {
   if (elements.squadPanel.open) elements.squadPanel.close();
+  if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
   closeCombatOverlay();
   state.board = makeBoard();
@@ -440,14 +473,11 @@ function render() {
     elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
     elements.inspectorName.textContent = inspected.name;
     elements.inspectorHp.textContent = `${inspected.health}/${inspected.maxHealth}`;
+    elements.inspector.style.setProperty("--health", `${healthPercent(inspected)}%`);
     elements.inspectorMove.textContent = inspected.move;
     elements.inspectorDefense.textContent = inspected.defenseDice;
-    elements.inspectorFaces.replaceChildren(...inspected.dice.map((die) => {
-      const chip = document.createElement("span");
-      chip.className = `inspector-die die-${die}`;
-      chip.textContent = die[0].toUpperCase() + die.slice(1);
-      return chip;
-    }));
+    renderAttackDice(elements.inspectorFaces, inspected.dice);
+    renderAbilities(elements.inspectorAbilities, inspected.abilities);
     elements.moveInspected.hidden = Boolean(selected) || inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
@@ -459,6 +489,55 @@ function render() {
   elements.hudLabel.textContent = state.gameOver ? "MATCH ENDED" : `PLAYER ${inspected?.player ?? state.currentPlayer}`;
   elements.hudUnit.textContent = inspected ? inspected.name : state.gameOver ? "Battle complete" : "Choose a Mythos";
   elements.squadPlayer.textContent = `PLAYER ${state.currentPlayer}`;
+}
+
+function healthPercent(unit) {
+  return Math.max(0, Math.min(100, unit.health / unit.maxHealth * 100));
+}
+
+function renderAttackDice(container, dice) {
+  container.replaceChildren(...dice.map((die) => {
+    const chip = document.createElement("span");
+    chip.className = `inspector-die die-${die}`;
+    chip.textContent = die[0].toUpperCase() + die.slice(1);
+    return chip;
+  }));
+}
+
+function renderAbilities(container, abilities = []) {
+  if (!abilities.length) {
+    container.textContent = "No abilities available";
+    return;
+  }
+  container.replaceChildren(...abilities.map((ability) => {
+    const name = document.createElement("span");
+    name.textContent = ability.name;
+    return name;
+  }));
+}
+
+function canUseSquadUnit(unit) {
+  return unit.alive && !state.gameOver && !aiTurnActive()
+    && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player))
+    && (!isOwnAttackPhase() || unit.id === state.pendingAttackUnitId);
+}
+
+function renderSquadPreview(unit) {
+  elements.squadPreview.hidden = !unit;
+  if (!unit) return;
+  squadPreviewId = unit.id;
+  elements.squadPreviewImage.src = unit.image;
+  elements.squadPreviewLocation.textContent = !unit.alive ? "DEFEATED" : unit.location ? "ON THE FIELD" : "IN YOUR SQUAD";
+  elements.squadPreviewName.textContent = unit.name;
+  elements.squadPreviewHp.textContent = `${unit.health} / ${unit.maxHealth}`;
+  elements.squadPreviewHealthBar.style.width = `${healthPercent(unit)}%`;
+  elements.squadPreviewMove.textContent = unit.move;
+  elements.squadPreviewDefense.textContent = unit.defenseDice;
+  renderAttackDice(elements.squadPreviewDice, unit.dice);
+  renderAbilities(elements.squadPreviewAbilities, unit.abilities);
+  elements.squadPreviewAction.disabled = !canUseSquadUnit(unit);
+  elements.squadPreviewAction.textContent = isOwnAttackPhase() && unit.id === state.pendingAttackUnitId ? "View attack targets" : unit.location ? "Move Mythos" : "Deploy Mythos";
+  elements.squadPreviewMessage.textContent = !unit.alive ? "This Mythos has been defeated." : state.gameOver ? "The match has ended." : !canUseSquadUnit(unit) ? "This Mythos cannot act right now." : "Select this Mythos to return to the battlefield.";
 }
 
 function renderBoard() {
@@ -544,21 +623,40 @@ function renderRoster() {
   const fragment = document.createDocumentFragment();
   const bench = document.createDocumentFragment();
   const units = state.units.filter((unit) => unit.player === state.currentPlayer);
+  const commander = document.body.classList.contains("commander-theme");
+  const preview = units.find((unit) => unit.id === squadPreviewId)
+    || units.find((unit) => unit.id === state.inspectedId)
+    || units.find((unit) => unit.alive) || units[0];
+  if (commander) renderSquadPreview(preview);
 
   for (const unit of units) {
     const button = document.createElement("button");
+    const unavailable = !unit.alive || state.gameOver || Boolean(isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId);
     button.type = "button";
-    button.className = `roster-item ${state.inspectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
-    button.disabled = !unit.alive || state.gameOver || Boolean(isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId);
+    button.className = `roster-item ${(commander ? preview?.id : state.inspectedId) === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
+    button.disabled = !commander && unavailable;
+    if (commander) button.setAttribute("aria-pressed", String(preview?.id === unit.id));
     button.innerHTML = `
       <span class="roster-sigil ${unit.player === 2 ? "player-two" : ""}"><img src="${unit.image}" alt=""></span>
       <span class="roster-copy">
         <strong>${unit.name}</strong>
         <small>${unit.alive ? (unit.location ? "On board" : "In bench") : "Defeated"} · HP ${unit.health}/${unit.maxHealth} · Move ${unit.move}</small>
+        <span class="roster-health commander-only" aria-hidden="true"><span></span></span>
       </span>
       <span class="roster-move">${unit.location ? "LIVE" : "READY"}</span>
     `;
+    button.querySelector(".roster-health > span").style.width = `${healthPercent(unit)}%`;
     button.addEventListener("click", () => {
+      if (document.body.classList.contains("commander-theme")) {
+        elements.roster.querySelectorAll(".roster-item").forEach((item) => {
+          const active = item === button;
+          item.classList.toggle("is-active", active);
+          item.setAttribute("aria-pressed", String(active));
+        });
+        renderSquadPreview(unit);
+        if (window.matchMedia("(max-width: 700px)").matches) elements.squadPreview.scrollIntoView({ block: "nearest" });
+        return;
+      }
       chooseUnit(unit);
       elements.squadPanel.close();
       if (!getSelected()) focusInspector();
@@ -568,7 +666,7 @@ function renderRoster() {
     const benchButton = document.createElement("button");
     benchButton.type = "button";
     benchButton.className = `bench-unit ${state.inspectedId === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
-    benchButton.disabled = button.disabled;
+    benchButton.disabled = unavailable;
     benchButton.setAttribute("aria-label", `${unit.name}, ${unit.alive ? (unit.location ? "on board" : "in bench") : "defeated"}, HP ${unit.health} of ${unit.maxHealth}`);
     const image = document.createElement("img");
     image.src = unit.image;
@@ -577,7 +675,11 @@ function renderRoster() {
     name.textContent = unit.name;
     const position = document.createElement("span");
     position.textContent = unit.alive ? (unit.location ? "ON FIELD" : "READY") : "DEFEATED";
-    benchButton.append(image, name, position);
+    const health = document.createElement("span");
+    health.className = "bench-health commander-only";
+    health.textContent = `HP ${unit.health}/${unit.maxHealth}`;
+    benchButton.style.setProperty("--health", `${healthPercent(unit)}%`);
+    benchButton.append(image, name, position, health);
     benchButton.addEventListener("click", () => chooseUnit(unit));
     bench.append(benchButton);
   }
@@ -721,7 +823,7 @@ function moveUnit(unit, x, y) {
   unit.location = keyFor(x, y);
   state.board[y][x] = unit.id;
   state.lastMove = { x, y };
-  addLog(`${unit.name} advances along the lane.`);
+  addLog(`${unit.name} moves across the field.`);
 
   finishMovement(unit);
 }
@@ -1038,7 +1140,7 @@ function clearDuelDisplay() {
   document.querySelector("#defender-die").textContent = "·";
   document.querySelector("#attacker-label").textContent = "—";
   document.querySelector("#defender-label").textContent = "—";
-  document.querySelector("#duel-result").textContent = "A duel appears here when units meet.";
+  document.querySelector("#duel-result").textContent = "Attack a rival to see your last duel.";
   elements.duelRecap.hidden = true;
 }
 
@@ -1208,7 +1310,34 @@ document.querySelector("#delete-map").addEventListener("click", () => {
     showToast("Could not remove this saved map.");
   }
 });
-elements.openSquad.addEventListener("click", () => elements.squadPanel.showModal());
+function openSquad() {
+  if (document.body.classList.contains("commander-theme")) {
+    const inspected = getInspected();
+    squadPreviewId = inspected?.player === state.currentPlayer ? inspected.id : null;
+    renderRoster();
+  }
+  elements.squadPanel.showModal();
+}
+elements.openSquad.addEventListener("click", openSquad);
+document.querySelector("#open-squad-top").addEventListener("click", openSquad);
+document.querySelector("#open-win-conditions").addEventListener("click", () => document.querySelector("#win-conditions-panel").showModal());
+document.querySelector("#close-win-conditions").addEventListener("click", () => document.querySelector("#win-conditions-panel").close());
+document.querySelector("#win-conditions-panel").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.currentTarget.close();
+  }
+});
+elements.squadPreviewAction.addEventListener("click", () => {
+  const unit = state.units.find((item) => item.id === squadPreviewId && item.player === state.currentPlayer);
+  if (!unit || !canUseSquadUnit(unit)) {
+    showToast("This Mythos cannot act right now.");
+    return;
+  }
+  elements.squadPanel.close();
+  chooseUnit(unit);
+  if (!getSelected()) focusInspector();
+});
 document.querySelector("#close-squad").addEventListener("click", () => elements.squadPanel.close());
 elements.squadPanel.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
@@ -1224,6 +1353,7 @@ function refreshMythosData(maxAge = 0) {
   return MythosData.refresh({ maxAge });
 }
 MythosData.onUpdate(() => {
+  commanderShowcase.sync();
   if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
 });
 refreshMythosData();

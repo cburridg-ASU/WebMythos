@@ -21,6 +21,10 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.commander-only, .commander-copy, .battle-top-control.commander-only { display: none; }
+body:not(.commander-theme) .menu-play { order: -1; }
+body:not(.commander-theme) .menu-profile { order: 1; }
+body:not(.commander-theme) .menu-guide { order: 2; }
 
 body {
   min-width: 320px;

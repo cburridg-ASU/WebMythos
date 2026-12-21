@@ -8,12 +8,16 @@ Open `index.html` in a browser for local two-player play. For online rooms, inst
 
 The main menu offers local match modes, the team builder, profile, online lobby, and a field guide. Choose a local mode and **Start match** to enter the battlefield. Use **Main menu** and **Return to match** to move between the menu and an ongoing match; returning to the menu does not pause it.
 
+## Art direction
+
+The experimental Battle Commander theme is isolated in `commander-theme.css`. Remove `commander-theme` from the `<body>` class in `index.html` to restore the previous interface; add it back to re-enable the theme. The menu features a random Mythos on each visit and cycles randomly through the landscapes in `assets/backgrounds/orig1.png` through `orig8.png`; the battlefield retains its existing biome backgrounds. The battlefield's top-bar icons open the win conditions and squad menus. The squad menu lets you review your team's current stats and abilities before selecting a Mythos to deploy or move. Ability effects are not active yet. Reduced-motion settings disable the landscape rotation and particle animations.
+
 ## Objectives and mana
 
 - The four deploy tiles and the center tile are objectives. A player's points at an objective are their Mythos on or adjacent to it plus permanent points earned by damaging it (objectives have 3 defense dice). The player with the most points controls it; ties keep the current controller.
 - At the start of your turn you gain 1 mana while at least one of your two home objectives is not occupied by an opposing Mythos, plus 1 more if you control the center objective. You gain nothing while you have no Mythos on the board. Player 2 starts with 1 mana. Reaching 30 mana wins; reaching the opposing goal or defeating every rival still wins.
 - You can always deploy to your own side's two tiles; other objectives (including the center) need your control, and occupied tiles cannot be deployed to.
-- After moving or deploying, a Mythos can attack an empty objective in range. Any damage adds a permanent point there.
+- After moving or deploying, a Mythos can attack the unoccupied center objective in range. A damaging attack adds one permanent point there.
 
 ## Live Mythos stats
 
@@ -43,7 +47,7 @@ Mythos stats and ability names come straight from the [Mythos Realms Google Shee
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
 - After moving or deploying, if an opponent is adjacent or within ranged-die range, the Mythos may attack or end the turn. It cannot move again during that decision.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
-- In random mode each Mythos starts with 2 or 3 HP, 3 to 6 attack dice, 2 to 5 defense dice, and movement of 2 or 3. Attack dice share one randomly chosen type, with a 5% chance that a random minority use a different type. Built teams may choose 2–5 HP, 2–8 attack dice, 2–8 defense dice and 1–3 movement, as well as each die's type. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.
+- Random teams use each Mythos's live roster stats when available; the built-in offline fallback rolls 2 or 3 HP, 3 to 6 attack dice, 2 to 5 defense dice, and movement of 2 or 3. Fallback attack dice share one randomly chosen type, with a 5% chance that a random minority use a different type. Saved teams use their Mythos's locked roster stats. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.
 - Melee faces are two misses, three 1-damage hits and one 2-damage hit. Ranged faces are two misses, two half hits, one 1-damage hit and one 2-damage hit. Magic faces are three misses and three 1-damage hits. Defense faces are three misses and three blocks.
 - Each block cancels one opposing melee or ranged hit die, highest potential damage first; magic ignores blocks. After blocks, each pair of ranged half hits deals 1 damage, with an unpaired half dealing none. Ranged damage doubles against a Mythos with any melee attack dice, and melee damage doubles against one with any magic attack dice; the ranged half hits are paired before doubling. Magic has no extra damage against ranged.
 - A Mythos is removed when its HP reaches zero.

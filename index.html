@@ -11,19 +11,32 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="commander-theme.css">
     <script src="art.js" defer></script>
     <script src="combat.js" defer></script>
     <script src="objectives.js" defer></script>
     <script src="mythos-data.js" defer></script>
+    <script src="commander-showcase.js" defer></script>
+    <script src="commander-backdrop.js" defer></script>
     <script src="map-layout.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
     <script src="online.js" defer></script>
     <script src="team-builder.js" defer></script>
   </head>
-  <body>
+  <body class="commander-theme">
     <div class="world-backdrop" aria-hidden="true">
       <div class="door-backdrop"></div>
+      <div class="commander-landscapes">
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+        <div class="commander-scene"></div>
+      </div>
       <div class="biome-backdrop" data-biome="Woodlands"></div>
       <div class="biome-backdrop" data-biome="Desert"></div>
       <div class="biome-backdrop" data-biome="Mountain"></div>
@@ -34,22 +47,33 @@
       <section class="main-menu" id="main-menu" aria-labelledby="menu-title">
         <header class="menu-header">
           <div class="wordmark">
-          <img class="wordmark-mark" src="assets/ui/Token%20Back.png" alt="">
-          <span>MYTHOS REALMS</span>
+            <img class="wordmark-mark" src="assets/ui/Token%20Back.png" alt="">
+            <img class="commander-header-logo commander-only" src="assets/backgrounds/cameron-burridge-mythoslogosmall.png" alt="">
+            <span>MYTHOS REALMS</span>
           </div>
           <span class="menu-version">A TACTICAL MONSTER BATTLE</span>
         </header>
+        <div class="commander-showcase commander-only" id="commander-showcase" hidden>
+          <div class="commander-showcase-ring" aria-hidden="true"></div>
+          <img id="featured-mythos-image" alt="">
+          <div class="commander-showcase-label"><span>FEATURED MYTHOS</span><strong id="featured-mythos-name"></strong></div>
+        </div>
         <div class="menu-intro">
-          <p class="menu-kicker">GATHER YOUR MYTHOS</p>
-          <h1 id="menu-title">Your realm<br>awaits.</h1>
-          <p>Build your squad, claim the field, and bring your strategy to life.</p>
+          <p class="menu-kicker"><span class="legacy-copy">GATHER YOUR MYTHOS</span></p>
+          <img class="commander-logo commander-only" src="assets/backgrounds/cameron-burridge-mythoslogosmall.png" alt="">
+          <h1 id="menu-title"><span class="legacy-copy">Your realm<br>awaits.</span><span class="commander-copy">MYTHOS<br><em>REALMS</em></span></h1>
+          <p><span class="legacy-copy">Build your squad, claim the field, and bring your strategy to life.</span></p>
         </div>
         <div class="menu-grid">
+          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" src="assets/monsters/Used/1Dum%20Roc_Idle.png" alt=""><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and their abilities.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" src="assets/monsters/Used/71Fiasco_Idle.png" alt=""><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" src="assets/monsters/Used/54Polyp_Idle.png" alt=""><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" src="assets/monsters/Used/107Akontista_Idle.png" alt=""><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
           <section class="menu-tile menu-play" aria-labelledby="play-title">
             <img class="menu-art" src="assets/monsters/Used/3Tatsu_Idle.png" alt="">
             <span class="menu-tile-number">01 / THE BATTLEFIELD</span>
-            <h2 id="play-title">Play local</h2>
-            <p>Challenge a friend or test your team against the AI.</p>
+            <h2 id="play-title"><span class="legacy-copy">Play local</span><span class="commander-copy">DEPLOY TO BATTLE</span></h2>
+            <p><span class="legacy-copy">Challenge a friend or test your team against the AI.</span><span class="commander-copy">Choose your match and enter the field.</span></p>
             <label for="local-mode">MATCH MODE</label>
             <div class="menu-play-controls">
               <select id="local-mode"><option value="random">Random teams</option><option value="custom">Saved teams</option><option value="ai">Versus AI (random teams)</option><option value="ai-custom">Versus AI (my saved team)</option></select>
@@ -58,10 +82,6 @@
             <p class="menu-status" id="local-start-status" role="status"></p>
             <button class="menu-resume" id="resume-match" type="button" hidden>Return to match →</button>
           </section>
-          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" src="assets/monsters/Used/1Dum%20Roc_Idle.png" alt=""><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and their abilities.</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" src="assets/monsters/Used/71Fiasco_Idle.png" alt=""><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" src="assets/monsters/Used/107Akontista_Idle.png" alt=""><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
-          <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" src="assets/monsters/Used/54Polyp_Idle.png" alt=""><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
         </div>
         <p class="menu-footnote">SUMMON &nbsp; / &nbsp; STRATEGIZE &nbsp; / &nbsp; CONQUER</p>
       </section>
@@ -72,6 +92,12 @@
         <span class="match-brand">MYTHOS REALMS <small>/ BATTLEFIELD</small></span>
         <div class="top-actions">
           <button class="top-action" id="match-lobby" type="button" hidden>Lobby</button>
+          <button class="icon-button battle-top-control commander-only" id="open-win-conditions" type="button" aria-label="Win conditions" title="Win conditions" aria-haspopup="dialog" aria-controls="win-conditions-panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v4a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 11v6m-4 4h8m-7-4h6v4H9z"/></svg>
+          </button>
+          <button class="icon-button battle-top-control commander-only" id="open-squad-top" type="button" aria-label="Your squad" title="Your squad" aria-haspopup="dialog" aria-controls="squad-panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </button>
           <button class="icon-button" id="new-game" type="button" title="Start a new game on a new map" aria-label="Start a new game on a new map">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4.8 9A7.5 7.5 0 0 1 18 6.5L20 12M4 17v-5h5m10.2 3A7.5 7.5 0 0 1 6 17.5L4 12"/></svg>
           </button>
@@ -141,7 +167,9 @@
               <div><span>MOVE</span><strong id="inspector-move"></strong></div>
               <div><span>DEFENSE</span><strong id="inspector-defense"></strong></div>
             </div>
+            <div class="inspector-health-meter commander-only" aria-hidden="true"><span></span></div>
             <div class="inspector-attack"><span>ATTACK DICE</span><div class="inspector-faces" id="inspector-faces"></div></div>
+            <div class="inspector-abilities commander-only"><span>ABILITIES · EFFECTS NOT ACTIVE</span><div id="inspector-abilities"></div></div>
             <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
           </section>
           <div class="win-strip" aria-label="Win conditions">
@@ -181,14 +209,30 @@
             <div class="section-heading"><h2>UNIT</h2><span id="selection-state">NO SELECTION</span></div>
             <div class="legend-card" id="legend-card">
               <div class="empty-portrait" aria-hidden="true">✳</div>
-              <div class="legend-info"><p class="legend-name">Choose a unit</p><p class="legend-description">Bench, lane cover, and duel details appear here.</p></div>
+              <div class="legend-info"><p class="legend-name">Choose a unit</p><p class="legend-description">Squad and battlefield details appear here.</p></div>
             </div>
             <div class="legend-stats" id="legend-stats" hidden></div>
           </section>
 
           <section class="panel-section roster-section">
-            <div class="section-heading"><h2>BENCH</h2><span>6 UNITS</span></div>
+            <div class="section-heading"><h2>YOUR SQUAD</h2><span>6 MYTHOS</span></div>
             <div class="roster" id="roster"></div>
+          </section>
+
+          <section class="squad-preview commander-only" id="squad-preview" aria-label="Selected squad member" aria-live="polite">
+            <div class="squad-preview-hero">
+              <img id="squad-preview-image" alt="">
+              <div><span class="squad-preview-location" id="squad-preview-location"></span><h3 id="squad-preview-name"></h3></div>
+            </div>
+            <div class="squad-preview-health"><span>HEALTH</span><strong id="squad-preview-hp"></strong><div class="health-track" aria-hidden="true"><span id="squad-preview-health-bar"></span></div></div>
+            <div class="squad-preview-stats">
+              <div><span>MOVE</span><strong id="squad-preview-move"></strong></div>
+              <div><span>DEFENSE DICE</span><strong id="squad-preview-defense"></strong></div>
+            </div>
+            <div class="squad-preview-dice"><span>ATTACK DICE</span><div class="inspector-faces" id="squad-preview-dice"></div></div>
+            <div class="squad-preview-abilities"><span>ABILITIES · EFFECTS NOT ACTIVE</span><div id="squad-preview-abilities"></div></div>
+            <button class="squad-button" id="squad-preview-action" type="button">Deploy</button>
+            <p class="squad-preview-message" id="squad-preview-message"></p>
           </section>
 
           <section class="panel-section duel-section">
@@ -198,7 +242,7 @@
               <span class="versus">VS</span>
               <div class="die-wrap"><span id="defender-label">—</span><div class="die" id="defender-die">·</div></div>
             </div>
-            <p class="duel-result" id="duel-result">A duel appears here when units meet.</p>
+            <p class="duel-result" id="duel-result">Attack a rival to see your last duel.</p>
           </section>
 
           <section class="panel-section log-section">
@@ -206,9 +250,22 @@
             <ol class="field-log" id="field-log" aria-live="polite"></ol>
           </section>
         </dialog>
+
+        <dialog class="side-panel win-conditions-panel commander-only" id="win-conditions-panel" aria-labelledby="win-conditions-title">
+          <div class="squad-header">
+            <div><span class="squad-kicker">BATTLEFIELD GUIDE</span><h2 id="win-conditions-title">Win conditions</h2></div>
+            <button class="icon-button" id="close-win-conditions" type="button" aria-label="Close win conditions" title="Close win conditions">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <div class="win-conditions-content">
+            <p>Win by reaching <strong>30 mana</strong>, reaching the opposing goal, or defeating every rival Mythos.</p>
+            <p>At the start of your turn, gain 1 mana if a home objective is not occupied by an opponent, plus 1 if you control the center. You gain no mana without a Mythos on the field.</p>
+          </div>
+        </dialog>
       </section>
       <footer class="footer-note">
-        <span><kbd>CLICK</kbd> Inspect a unit, then choose Move or Deploy</span>
+        <span><kbd>CLICK</kbd> Select a Mythos, then choose a highlighted destination</span>
         <span><i class="legend-dot move-dot"></i> Move <i class="legend-dot duel-dot"></i> Duel <i class="legend-dot goal-dot"></i> Goal</span>
       </footer>
       </div>
@@ -227,15 +284,22 @@
       <dialog class="side-panel team-panel" id="team-panel" aria-labelledby="team-title">
         <div class="squad-header"><div><span class="squad-kicker">TEAM BUILDER</span><h2 id="team-title">Your teams</h2></div><button class="icon-button" id="close-teams" type="button" aria-label="Close team builder">×</button></div>
         <div class="team-content">
-          <p>Save a team for each local player. Your Player 1 team is used for online rooms. Stats are locked to the Mythos Realms sheet; pick the Mythos and the ability each one favors.</p>
+          <p>Save a team for each local player. Your Player 1 team is used for online rooms. Stats are locked to the Mythos Realms sheet; pick the Mythos and two abilities for each.</p>
           <label for="team-player">Editing</label>
           <select id="team-player"><option value="1">Player 1 / Your online team</option><option value="2">Player 2 (local)</option></select>
           <form id="team-form">
-            <p id="team-count" aria-live="polite"></p>
-            <div class="team-overview" id="team-overview" role="group" aria-label="Team slots"></div>
-            <div id="team-slots"></div>
-            <button class="room-leave" id="add-mythos" type="button">Add Mythos</button>
-            <button class="squad-button" type="submit">Save team</button>
+            <div class="team-roster-pane">
+              <p id="team-count" aria-live="polite"></p>
+              <div class="team-overview" id="team-overview" role="group" aria-label="Team slots"></div>
+            </div>
+            <div class="team-editor-pane">
+              <div id="team-slots"></div>
+              <p class="team-empty commander-only" id="team-empty" hidden>Select Add Mythos to start building your squad.</p>
+            </div>
+            <div class="team-form-actions">
+              <button class="room-leave" id="add-mythos" type="button">Add Mythos</button>
+              <button class="squad-button" type="submit">Save team</button>
+            </div>
           </form>
           <p id="team-status" role="status"></p>
         </div>
@@ -244,11 +308,12 @@
       <dialog class="side-panel guide-panel" id="guide-panel" aria-labelledby="guide-title">
         <div class="squad-header"><div><span class="squad-kicker">FIELD GUIDE</span><h2 id="guide-title">How to play</h2></div><button class="icon-button" id="close-guide" type="button" aria-label="Close field guide">×</button></div>
         <div class="guide-content">
-          <section><span>01</span><div><h3>Summon your squad</h3><p>Choose a Mythos from your squad and deploy it to an open home objective, or an open objective you control. A deployed Mythos can attack immediately.</p></div></section>
-          <section><span>02</span><div><h3>Move &amp; attack</h3><p>Take turns moving one Mythos up to its speed. Mythos block movement. Attack an adjacent rival, or strike from two hexes away with ranged dice. You may attack after moving or end your turn.</p></div></section>
-          <section><span>03</span><div><h3>Control the field</h3><p>Each Mythos on or adjacent to an objective contributes a point. Damage the empty center objective to add permanent points. The player with more points controls it; ties keep the current controller. Goal, spawn, and center objective positions vary by map.</p></div></section>
-          <section><span>04</span><div><h3>Claim victory</h3><p>Win by reaching 30 mana, reaching the opposing goal, or defeating every rival. Gain mana at the start of your turn while you have a Mythos on the board: one for an unblocked home objective and one for controlling the center.</p></div></section>
-          <section><span>05</span><div><h3>Roll the dice</h3><p>Attackers roll attack dice; defenders roll defense dice. Blocks cancel melee and ranged hits, while magic ignores blocks. Ranged damage doubles against melee; melee doubles against magic.</p></div></section>
+          <section><span>01</span><div><h3>Summon your squad</h3><p>Choose a Mythos from your bench and deploy it to an unoccupied home objective or an unoccupied objective you control. It can attack immediately after deployment.</p></div></section>
+          <section><span>02</span><div><h3>Move &amp; attack</h3><p>On your turn, move one Mythos up to its speed; other Mythos block movement. Attack an adjacent rival or, with ranged dice, a rival two hexes away. You can attack after moving or deploying, or end your turn.</p></div></section>
+          <section><span>03</span><div><h3>Control the field</h3><p>Each Mythos on or next to an objective contributes one point. Attack the unoccupied center from one hex away, or two with ranged dice. It rolls three defense dice; each damaging attack adds one permanent point. The player with more points controls an objective; ties keep its current controller.</p></div></section>
+          <section><span>04</span><div><h3>Claim victory</h3><p>Win by reaching 30 mana, reaching the opposing goal, or defeating every rival. At the start of your turn, while you have a Mythos on the board, gain one mana if either home objective is free of an opposing Mythos, plus one if you control the center. Player 2 starts with one mana.</p></div></section>
+          <section><span>05</span><div><h3>Roll the dice</h3><p>The attacker rolls attack dice and the defender rolls defense dice; there is no counterattack. Blocks cancel melee and ranged hits, while magic ignores blocks. Ranged damage doubles against a defender with melee dice; melee damage doubles against one with magic dice. Two ranged half hits combine for one damage before doubling.</p></div></section>
+          <section><span>06</span><div><h3>Build your team</h3><p>Choose six Mythos and two available abilities for each. Their stats come from the roster and cannot be changed in the team builder. Ability effects are not active yet.</p></div></section>
         </div>
       </dialog>
 

@@ -4,6 +4,7 @@
   const form = document.querySelector("#team-form");
   const slots = document.querySelector("#team-slots");
   const overview = document.querySelector("#team-overview");
+  const emptyTeam = document.querySelector("#team-empty");
   const countLabel = document.querySelector("#team-count");
   const addButton = document.querySelector("#add-mythos");
   const status = document.querySelector("#team-status");
@@ -33,6 +34,7 @@
     team = team.filter((member) => MythosData.catalog.some((item) => item.id === member.mythosId));
     slots.replaceChildren();
     overview.replaceChildren();
+    emptyTeam.hidden = team.length > 0;
     countLabel.textContent = `${team.length} / ${MythosData.teamSize} Mythos${team.length ? "" : " — add a Mythos to get started."}`;
     addButton.disabled = team.length >= MythosData.teamSize;
     team.forEach((member, index) => {
@@ -43,9 +45,12 @@
       card.hidden = index !== openIndex;
       card.innerHTML = `<summary><img class="team-summary-portrait" alt=""><span class="team-summary-name"></span></summary><div class="team-card-body">
         <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options"></div></fieldset>
+        <div class="team-feature commander-only"><img alt=""><strong></strong></div>
         <p class="team-readout"></p>
-        <label>Ability 1<select name="${prefix}-ability-0"></select></label>
-        <label>Ability 2<select name="${prefix}-ability-1"></select></label>
+        <div class="team-stat-grid commander-only"><div><span>HEALTH</span><strong></strong></div><div><span>MOVE</span><strong></strong></div><div><span>DEFENSE DICE</span><strong></strong></div><div><span>ATTACK DICE</span><strong></strong></div></div>
+        <label class="team-ability-one">Ability 1<select name="${prefix}-ability-0"></select></label>
+        <label class="team-ability-two">Ability 2<select name="${prefix}-ability-1"></select></label>
+        <p class="team-ability-note commander-only">Ability effects are not active yet.</p>
         <button class="room-leave team-remove" type="button">Remove Mythos</button>
       </div>`;
       slots.append(card);
@@ -56,10 +61,15 @@
       const slotImage = document.createElement("img");
       slotImage.alt = "";
       const slotName = document.createElement("span");
-      slot.append(slotImage, slotName);
+      slotName.className = "team-slot-name";
+      const slotMeta = document.createElement("small");
+      slotMeta.className = "team-slot-meta commander-only";
+      slot.append(slotImage, slotName, slotMeta);
       slot.addEventListener("click", () => {
         Array.from(slots.children).forEach((item, itemIndex) => { item.hidden = itemIndex !== index; });
-        Array.from(overview.children).forEach((item, itemIndex) => { item.setAttribute("aria-pressed", String(itemIndex === index)); });
+        Array.from(overview.children).forEach((item, itemIndex) => {
+          if (item.hasAttribute("aria-pressed")) item.setAttribute("aria-pressed", String(itemIndex === index));
+        });
         card.open = true;
       });
       overview.append(slot);
@@ -88,8 +98,13 @@
         const counts = stats.dice.reduce((total, type) => ({ ...total, [type]: (total[type] || 0) + 1 }), {});
         card.querySelector(".team-summary-name").textContent = `${index + 1}. ${mythos.name}`;
         card.querySelector(".team-summary-portrait").src = mythos.image;
+        card.querySelector(".team-feature img").src = mythos.image;
+        card.querySelector(".team-feature strong").textContent = mythos.name;
+        const statValues = card.querySelectorAll(".team-stat-grid strong");
+        [stats.health, stats.move, stats.defenseDice, Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(" · ")].forEach((value, statIndex) => { statValues[statIndex].textContent = value; });
         slotImage.src = mythos.image;
         slotName.textContent = `${index + 1}. ${mythos.name}`;
+        slotMeta.textContent = `HP ${stats.health} · MOVE ${stats.move} · DEF ${stats.defenseDice}`;
         card.querySelector(".team-readout").textContent = `Locked stats: Health ${stats.health} · Speed ${stats.move} · Defense dice ${stats.defenseDice} · Attack ${Object.entries(counts).map(([type, count]) => `${count} ${type}`).join(", ")}`;
         const names = (mythos.abilities || []).map((ability) => ability.name);
         const picked = (preferred || []).filter((name, slot, list) => names.includes(name) && list.indexOf(name) === slot);
@@ -128,6 +143,14 @@
       });
       updateMythos(member.abilities);
     });
+    if (document.body.classList.contains("commander-theme")) {
+      for (let index = team.length; index < MythosData.teamSize; index++) {
+        const empty = document.createElement("div");
+        empty.className = "team-slot team-slot-empty";
+        empty.textContent = `${index + 1}. Empty`;
+        overview.append(empty);
+      }
+    }
   }
 
   document.querySelector("#open-teams").addEventListener("click", async () => {
@@ -162,7 +185,8 @@
     drafts[editingPlayer] = draft;
     markDirty();
     renderTeam(draft, draft.length - 1);
-    slots.lastElementChild.querySelector("summary").focus();
+    if (document.body.classList.contains("commander-theme")) overview.querySelectorAll("button")[draft.length - 1].focus();
+    else slots.lastElementChild.querySelector("summary").focus();
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();

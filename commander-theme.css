@@ -1,0 +1,858 @@
+body.commander-theme .commander-landscapes,
+body.commander-theme .commander-scene,
+body.commander-theme .commander-scene::before {
+  position: absolute;
+  inset: 0;
+}
+
+body.commander-theme:has(#main-menu[hidden]) .commander-landscapes { display: none; }
+body.commander-theme:has(#main-menu:not([hidden])) .biome-backdrop { opacity: 0; }
+body.commander-theme .commander-landscapes { z-index: 0; }
+body.commander-theme .commander-scene {
+  opacity: 0;
+  transition: opacity 4s ease;
+}
+body.commander-theme .commander-scene.is-active { opacity: 1; }
+body.commander-theme .commander-scene::before {
+  inset: -5%;
+  background: var(--landscape) center / cover no-repeat;
+  content: "";
+  image-rendering: pixelated;
+  animation: commander-pan 40s ease-in-out infinite alternate;
+}
+body.commander-theme .commander-scene:nth-child(1) { --landscape: url("assets/backgrounds/orig1.png"); }
+body.commander-theme .commander-scene:nth-child(2) { --landscape: url("assets/backgrounds/orig2.png"); }
+body.commander-theme .commander-scene:nth-child(3) { --landscape: url("assets/backgrounds/orig3.png"); }
+body.commander-theme .commander-scene:nth-child(4) { --landscape: url("assets/backgrounds/orig4.png"); }
+body.commander-theme .commander-scene:nth-child(5) { --landscape: url("assets/backgrounds/orig5.png"); }
+body.commander-theme .commander-scene:nth-child(6) { --landscape: url("assets/backgrounds/orig6.png"); }
+body.commander-theme .commander-scene:nth-child(7) { --landscape: url("assets/backgrounds/orig7.png"); }
+body.commander-theme .commander-scene:nth-child(8) { --landscape: url("assets/backgrounds/orig8.png"); }
+body.commander-theme:has(#main-menu:not([hidden])) .world-backdrop::after {
+  background: linear-gradient(90deg, #20271bc9 0%, #163b3980 45%, #162b3555 100%),
+    linear-gradient(0deg, #221b1cdb, transparent 55%);
+}
+body.commander-theme .commander-landscapes::after {
+  position: absolute;
+  z-index: 3;
+  inset: -10%;
+  background-image: radial-gradient(circle, #f8d991a6 0 1px, transparent 2px),
+    radial-gradient(circle, #a9ddd89c 0 1px, transparent 2px);
+  background-position: 0 0, 67px 110px;
+  background-size: 210px 190px, 280px 240px;
+  content: "";
+  opacity: .48;
+  animation: commander-drift 24s linear infinite;
+}
+@keyframes commander-pan {
+  from { transform: translateX(-3%); }
+  to { transform: translateX(3%); }
+}
+@keyframes commander-drift {
+  from { transform: translateY(0); }
+  to { transform: translateY(-45px); }
+}
+
+body.commander-theme .commander-copy { display: inline; }
+body.commander-theme .legacy-copy { display: none; }
+body.commander-theme .main-menu {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) repeat(4, minmax(110px, 145px));
+  grid-template-rows: 76px minmax(320px, 1fr) auto auto;
+  grid-template-areas:
+    "brand teams online guide profile"
+    "hero hero hero hero hero"
+    "deploy deploy deploy deploy deploy"
+    "footer footer footer footer footer";
+  align-items: stretch;
+  padding-bottom: 0;
+}
+body.commander-theme .menu-grid { display: contents; }
+body.commander-theme .menu-header {
+  position: relative;
+  z-index: 1;
+  grid-area: brand;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+}
+body.commander-theme .main-menu::before {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 75px;
+  border-bottom: 1px solid #f6d59080;
+  background: #332b29f2;
+  content: "";
+  pointer-events: none;
+}
+body.commander-theme .menu-header .wordmark { color: #f9f0d7; font-size: 15px; letter-spacing: .08em; }
+body.commander-theme .menu-header .wordmark-mark { width: 42px; height: 42px; }
+body.commander-theme .commander-header-logo { display: none; }
+body.commander-theme .menu-version { display: none; }
+body.commander-theme .menu-teams { grid-area: teams; }
+body.commander-theme .menu-online { grid-area: online; }
+body.commander-theme .menu-guide { grid-area: guide; }
+body.commander-theme .menu-profile { grid-area: profile; }
+body.commander-theme button.menu-tile {
+  z-index: 2;
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  text-align: center;
+}
+body.commander-theme button.menu-tile::before,
+body.commander-theme button.menu-tile .menu-art,
+body.commander-theme button.menu-tile .menu-tile-number,
+body.commander-theme button.menu-tile > span:not(.menu-tile-number),
+body.commander-theme button.menu-tile > b { display: none; }
+body.commander-theme button.menu-tile strong {
+  color: #fffaf0;
+  font: 800 13px "Alegreya Sans", sans-serif;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+body.commander-theme button.menu-tile:hover,
+body.commander-theme button.menu-tile:focus-visible {
+  border-color: #fff3bd;
+  filter: brightness(1.2);
+  transform: none;
+}
+body.commander-theme button.menu-tile:focus-visible { outline: 2px solid #efcf83; outline-offset: -4px; }
+body.commander-theme button.menu-teams { background: linear-gradient(135deg, #257c45, #165f43); }
+body.commander-theme button.menu-online { background: linear-gradient(135deg, #087c91, #12667a); }
+body.commander-theme button.menu-guide { background: linear-gradient(135deg, #996222, #764321); }
+body.commander-theme button.menu-profile { background: linear-gradient(135deg, #7a4c86, #583767); }
+body.commander-theme .menu-intro {
+  z-index: 1;
+  grid-area: hero;
+  align-self: center;
+  max-width: 52%;
+  padding: 36px 0;
+}
+body.commander-theme .menu-intro > p { display: none; }
+body.commander-theme .commander-logo {
+  display: block;
+  width: clamp(220px, 24vw, 340px);
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 12px;
+  filter: drop-shadow(0 8px 12px #24140e99);
+}
+body.commander-theme .menu-intro h1 {
+  color: #fff8e9;
+  font: 800 clamp(50px, 7vw, 98px)/.87 "Cinzel", serif;
+  letter-spacing: -.055em;
+  text-shadow: 0 4px 24px #06111f;
+}
+body.commander-theme .menu-intro h1 em { color: #ffe08c; font-style: normal; }
+body.commander-theme .commander-showcase {
+  position: absolute;
+  z-index: 0;
+  top: 12%;
+  right: 2%;
+  bottom: 20%;
+  display: grid;
+  width: min(47%, 640px);
+  place-items: center;
+  pointer-events: none;
+}
+body.commander-theme .commander-showcase-ring {
+  position: absolute;
+  width: min(85%, 440px);
+  aspect-ratio: 1;
+  background: #ffe091b8;
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+body.commander-theme .commander-showcase-ring::after {
+  position: absolute;
+  inset: 3px;
+  background: radial-gradient(circle, #52d4c7a6, #327c628c 65%, #173c3bd9);
+  clip-path: inherit;
+  content: "";
+}
+body.commander-theme .commander-showcase img {
+  position: relative;
+  width: 85%;
+  height: 90%;
+  object-fit: contain;
+  filter: drop-shadow(0 15px 18px #041019aa);
+  animation: commander-idle 5s ease-in-out infinite alternate;
+}
+body.commander-theme .commander-showcase-label {
+  position: absolute;
+  right: 2%;
+  bottom: 4%;
+  display: grid;
+  gap: 3px;
+  padding: 10px 16px;
+  border-left: 3px solid #ffd66f;
+  background: #63402bea;
+  color: #ffebc5;
+  font: 800 10px "Alegreya Sans", sans-serif;
+  letter-spacing: .15em;
+}
+body.commander-theme .commander-showcase-label strong { color: #fff4dc; font: 700 22px "Cinzel", serif; letter-spacing: .08em; }
+@keyframes commander-idle { to { transform: translateY(-10px); } }
+body.commander-theme .menu-play {
+  z-index: 1;
+  grid-area: deploy;
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(320px, 1.3fr);
+  grid-template-areas: "number label" "title controls" "description controls" "status status" "resume resume";
+  align-items: center;
+  gap: 4px 32px;
+  min-height: 0;
+  padding: 20px 26px;
+  border: 1px solid #f1bd86cc;
+  border-left: 4px solid #ffd675;
+  border-radius: 0;
+  background: linear-gradient(110deg, #9b4134f5, #74352eef 48%, #25675eef);
+  box-shadow: 0 12px 32px #020913a8;
+}
+body.commander-theme .menu-play::before { display: none; }
+body.commander-theme .menu-play > .menu-art { display: none; }
+body.commander-theme .menu-play .menu-tile-number { grid-area: number; margin: 0; color: #ffe19c; }
+body.commander-theme .menu-play h2 { grid-area: title; margin: 0; font: 800 clamp(22px, 2vw, 29px)/1.1 "Cinzel", serif; }
+body.commander-theme .menu-play > p:not(.menu-status) { grid-area: description; color: #fff0d4; font-size: 14px; }
+body.commander-theme .menu-play label { grid-area: label; margin: 0; color: #fff1d2; }
+body.commander-theme .menu-play-controls { grid-area: controls; align-self: start; }
+body.commander-theme .menu-play-controls select { min-height: 48px; }
+body.commander-theme .menu-play-controls button {
+  min-height: 48px;
+  padding: 8px 25px;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+body.commander-theme .menu-play-controls button:focus-visible { outline: 3px solid #fff9d1; outline-offset: -5px; }
+body.commander-theme .menu-play .menu-status { grid-area: status; }
+body.commander-theme .menu-play .menu-resume { grid-area: resume; justify-self: start; }
+body.commander-theme .menu-play-controls button,
+body.commander-theme .squad-button {
+  border-color: #edcc8c;
+  border-radius: 2px;
+  background: linear-gradient(120deg, #ffe384, #e6ac3d);
+  color: #382417;
+  transition: filter .16s ease, box-shadow .16s ease;
+}
+body.commander-theme .menu-play-controls button:hover,
+body.commander-theme .menu-play-controls button:focus-visible,
+body.commander-theme .squad-button:hover,
+body.commander-theme .squad-button:focus-visible {
+  filter: brightness(1.14);
+  box-shadow: 0 0 18px #f4ce8066;
+}
+body.commander-theme .menu-footnote {
+  grid-area: footer;
+  margin: 0;
+  padding: 16px 0 20px;
+  color: #fff0c8;
+  font-size: 10px;
+}
+
+body.commander-theme .team-panel,
+body.commander-theme .account-dialog,
+body.commander-theme .guide-panel {
+  border: 1px solid #e8ca85;
+  border-radius: 2px;
+  background: #292e2c;
+  color: #f2efdf;
+  box-shadow: 0 18px 60px #020a15d9;
+}
+body.commander-theme .team-panel {
+  inset: 20px 0;
+  width: min(1180px, calc(100% - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+}
+body.commander-theme .team-panel::backdrop,
+body.commander-theme .account-dialog::backdrop,
+body.commander-theme .guide-panel::backdrop { background: #07131cdb; }
+body.commander-theme .team-panel .squad-header,
+body.commander-theme .account-dialog .squad-header,
+body.commander-theme .guide-panel .squad-header {
+  border-bottom: 1px solid #f0d7a080;
+  background: #755087;
+}
+body.commander-theme .team-panel .squad-header { background: #358052; }
+body.commander-theme #lobby-panel .squad-header { background: #137f8c; }
+body.commander-theme .guide-panel .squad-header { background: #996222; }
+body.commander-theme .team-panel .team-content p,
+body.commander-theme .team-panel .team-content label,
+body.commander-theme .team-panel .team-mythos legend,
+body.commander-theme .account-content label,
+body.commander-theme .avatar-field legend { color: #d3e2dd; }
+body.commander-theme .team-panel select,
+body.commander-theme .account-content input,
+body.commander-theme .account-content select {
+  border-color: #7d9ca5;
+  background: #eff3e9;
+  color: #203239;
+}
+body.commander-theme .team-panel .team-overview {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+body.commander-theme .team-panel .team-card {
+  border-color: #849287;
+  background: #303833;
+}
+body.commander-theme .team-panel .team-card summary {
+  min-height: 110px;
+  color: #f4e3bc;
+  font: 700 23px "Cinzel", serif;
+  background: linear-gradient(90deg, #4b584e, #343d37);
+}
+body.commander-theme .team-panel .team-summary-portrait { width: 96px; height: 96px; }
+body.commander-theme .team-panel .team-card-body { border-color: #849287; }
+body.commander-theme .team-panel .team-mythos,
+body.commander-theme .team-panel .team-readout { border-color: #849287; }
+body.commander-theme .team-panel .team-readout { background: #252d28; }
+body.commander-theme .team-panel .team-mythos-options label > span {
+  border-color: #849287;
+  background: #3a453e;
+  color: #e4ede8;
+}
+body.commander-theme .team-panel .team-mythos-options input:checked + span {
+  border-color: #f2ce80;
+  background: #556a45;
+}
+body.commander-theme .team-panel .team-mythos-options input:focus-visible + span { outline-color: #f2ce80; }
+body.commander-theme .team-panel .room-leave,
+body.commander-theme .account-dialog .room-leave { border-color: #a9c1c3; color: #e2eee8; }
+body.commander-theme .account-dialog .lobby-status { color: #d3e2dd; }
+body.commander-theme .account-dialog .room-heading,
+body.commander-theme .account-dialog .room-player { border-color: #76949c; background: #e9eedf; }
+body.commander-theme .guide-content section { border-color: #8a8b7280; }
+body.commander-theme .guide-content section > span { color: #ffd47c; }
+body.commander-theme .guide-content h3 { color: #fff0c8; }
+body.commander-theme .guide-content p { color: #e3e5d7; }
+
+body.commander-theme #team-form {
+  display: grid;
+  grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
+  gap: 12px 18px;
+  align-items: start;
+}
+body.commander-theme .team-roster-pane,
+body.commander-theme .team-editor-pane { min-width: 0; }
+body.commander-theme .team-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+body.commander-theme .team-panel .team-overview,
+body.commander-theme #squad-panel .roster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 8px 0 0;
+}
+body.commander-theme .team-panel .team-slot,
+body.commander-theme #squad-panel .roster-item {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 68px;
+  padding: 5px 9px 5px 5px;
+  border: 1px solid #83978980;
+  border-left: 3px solid transparent;
+  border-radius: 2px 16px 3px 2px;
+  background: linear-gradient(100deg, #485a4e, #303a35);
+  color: #fff4dc;
+  text-align: left;
+}
+body.commander-theme .team-panel .team-slot img,
+body.commander-theme #squad-panel .roster-sigil {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(circle, #718679, #34433d);
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+  object-fit: contain;
+}
+body.commander-theme .team-panel .team-slot-name,
+body.commander-theme #squad-panel .roster-copy strong {
+  color: #fff6e3;
+  font: 800 15px/1.1 "Alegreya Sans", sans-serif;
+  overflow-wrap: anywhere;
+}
+body.commander-theme .team-panel .team-slot-name { align-self: end; }
+body.commander-theme .team-panel .team-slot-meta {
+  display: block;
+  align-self: start;
+  color: #c3d6c6;
+  font: 700 11px "Alegreya Sans", sans-serif;
+}
+body.commander-theme .team-panel .team-slot[aria-pressed="true"],
+body.commander-theme #squad-panel .roster-item.is-active {
+  border-color: #e6c77e;
+  border-left-color: #ffe391;
+  background: linear-gradient(100deg, #738b61, #435744);
+  box-shadow: none;
+}
+body.commander-theme .team-panel .team-slot:not(.team-slot-empty):hover,
+body.commander-theme #squad-panel .roster-item:hover:not(:disabled),
+body.commander-theme .game-view .bench-unit:hover:not(:disabled) { background: #617961; }
+body.commander-theme .team-panel .team-slot:focus-visible,
+body.commander-theme #squad-panel .roster-item:focus-visible,
+body.commander-theme .game-view .bench-unit:focus-visible { outline: 3px solid #fff0b6; outline-offset: -3px; }
+body.commander-theme .team-panel .team-slot-empty {
+  display: flex;
+  min-height: 52px;
+  padding-left: 15px;
+  border: 1px dashed #7b8b7b;
+  background: #303833;
+  color: #c9d4c8;
+  cursor: default;
+}
+body.commander-theme .team-panel .team-empty:not([hidden]) {
+  display: grid;
+  min-height: 260px;
+  place-items: center;
+  padding: 20px;
+  border: 1px dashed #849287;
+  background: #252d28;
+  color: #e5e6d3;
+  text-align: center;
+}
+body.commander-theme .team-panel #team-slots { margin: 0; }
+body.commander-theme .team-panel .team-card {
+  display: block;
+}
+body.commander-theme .team-panel .team-card[hidden] { display: none; }
+body.commander-theme .team-panel .team-card summary { display: none; }
+body.commander-theme .team-panel .team-card-body {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.25fr) minmax(185px, 1fr);
+  grid-template-areas: "catalog feature" "catalog stats" "catalog ability1" "catalog ability2" "catalog note" "catalog remove";
+  gap: 10px;
+  padding: 10px;
+  border: 0;
+}
+body.commander-theme .team-panel .team-mythos { grid-area: catalog; }
+body.commander-theme .team-panel .team-feature {
+  grid-area: feature;
+  display: flex;
+  min-width: 0;
+  min-height: 165px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  background: radial-gradient(circle at 30% 50%, #71846c, #3e4c40 65%, #303a33);
+  color: #fff0c8;
+  font: 700 20px/1.1 "Cinzel", serif;
+  overflow-wrap: anywhere;
+}
+body.commander-theme .team-panel .team-feature img { width: 135px; height: 135px; max-width: 50%; object-fit: contain; }
+body.commander-theme .team-panel .team-stat-grid {
+  grid-area: stats;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+body.commander-theme .team-panel .team-stat-grid > div { min-width: 0; padding: 7px; border: 1px solid #87938480; background: #222b26; }
+body.commander-theme .team-panel .team-stat-grid span { display: block; color: #c4d5c4; font: 800 10px "Alegreya Sans", sans-serif; }
+body.commander-theme .team-panel .team-stat-grid strong { display: block; margin-top: 2px; color: #fff2d6; font: 800 14px "Alegreya Sans", sans-serif; overflow-wrap: anywhere; }
+body.commander-theme .team-panel .team-mythos-options {
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  max-height: 440px;
+  gap: 5px;
+}
+body.commander-theme .team-panel .team-mythos-options label > span {
+  display: grid;
+  min-height: 88px;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 4px;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: center;
+}
+body.commander-theme .team-panel .team-mythos-options img { width: 52px; height: 52px; }
+body.commander-theme .team-panel .team-readout { display: none; }
+body.commander-theme .team-panel .team-ability-one { grid-area: ability1; }
+body.commander-theme .team-panel .team-ability-two { grid-area: ability2; }
+body.commander-theme .team-panel .team-ability-note { grid-area: note; display: block; font-size: 12px; }
+body.commander-theme .team-panel .team-remove { grid-area: remove; }
+body.commander-theme .team-panel .team-card-body > label { display: grid; gap: 4px; }
+
+body.commander-theme .game-view .bench-roster {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+body.commander-theme .game-view .bench-unit {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  justify-items: start;
+  align-content: center;
+  gap: 1px 7px;
+  min-height: 68px;
+  padding: 5px;
+  border: 1px solid #899e92;
+  border-radius: 3px 12px 3px 3px;
+  background: #3a4b41;
+  color: #fff4dc;
+  text-align: left;
+}
+body.commander-theme .game-view .bench-unit.is-active { border-color: #ffe391; background: #607955; }
+body.commander-theme .game-view .bench-unit img {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  width: 50px;
+  height: 50px;
+  border: 0;
+  border-radius: 0;
+  background: #52695a;
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+  object-fit: contain;
+}
+body.commander-theme .game-view .bench-unit strong {
+  max-width: 100%;
+  color: #fff4dc;
+  font-size: 13px;
+}
+body.commander-theme .game-view .bench-unit > span { color: #cfe0d0; font-size: 10px; }
+body.commander-theme .game-view .bench-unit .bench-health {
+  display: block;
+  width: min(100%, 105px);
+  padding-bottom: 5px;
+  background: linear-gradient(90deg, #91dc9b var(--health), #7b877c var(--health)) left bottom / 100% 3px no-repeat;
+}
+
+body.commander-theme #squad-panel {
+  inset: 16px 0;
+  width: min(960px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  border: 1px solid #e8ca85;
+  border-radius: 2px;
+  background: #292e2c;
+  color: #f5efde;
+  box-shadow: 0 18px 60px #020a15d9;
+}
+body.commander-theme #squad-panel[open] {
+  display: grid;
+  grid-template-columns: minmax(240px, .8fr) minmax(0, 1.2fr);
+  grid-template-areas: "header header" "roster preview" "duel log";
+  align-items: start;
+}
+body.commander-theme #squad-panel .squad-header { grid-area: header; background: #66503a; }
+body.commander-theme #squad-panel .active-legend-section { display: none; }
+body.commander-theme #squad-panel .roster-section { grid-area: roster; }
+body.commander-theme #squad-panel .duel-section { grid-area: duel; }
+body.commander-theme #squad-panel .log-section { grid-area: log; }
+body.commander-theme #squad-panel .panel-section { border-color: #9c9b8180; }
+body.commander-theme #squad-panel .section-heading h2 { color: #ffe0a0; }
+body.commander-theme #squad-panel .section-heading > span { color: #bdc9bc; }
+body.commander-theme #squad-panel .roster { margin-top: 0; }
+body.commander-theme #squad-panel .roster-copy { min-width: 0; }
+body.commander-theme #squad-panel .roster-copy small { color: #d7e3d5; font-size: 11px; }
+body.commander-theme #squad-panel .roster-health {
+  display: block;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 3px;
+  background: #829084;
+}
+body.commander-theme #squad-panel .roster-health > span,
+body.commander-theme .health-track > span { display: block; height: 100%; border-radius: inherit; background: #8fe29a; }
+body.commander-theme #squad-panel .roster-item.is-defeated { opacity: .6; }
+body.commander-theme #squad-panel .squad-preview:not([hidden]) {
+  grid-area: preview;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+}
+body.commander-theme .squad-preview-hero {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid #c8b07b80;
+  background: radial-gradient(circle at 20% 50%, #72876c, #3a443c 55%, #30342e);
+}
+body.commander-theme .squad-preview-hero img { width: 150px; height: 150px; max-width: 100%; object-fit: contain; }
+body.commander-theme .squad-preview-location { color: #c8e3cc; font: 800 11px "Alegreya Sans", sans-serif; letter-spacing: .1em; }
+body.commander-theme .squad-preview-hero h3 { margin: 6px 0 0; color: #fff1d2; font: 700 25px/1.1 "Cinzel", serif; overflow-wrap: anywhere; }
+body.commander-theme .squad-preview-health,
+body.commander-theme .squad-preview-stats,
+body.commander-theme .squad-preview-dice,
+body.commander-theme .squad-preview-abilities { padding: 10px; border: 1px solid #87938480; background: #222b26; }
+body.commander-theme .squad-preview-health { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+body.commander-theme .squad-preview-health > span,
+body.commander-theme .squad-preview-stats span,
+body.commander-theme .squad-preview-dice > span,
+body.commander-theme .squad-preview-abilities > span { color: #c4d5c4; font: 800 11px "Alegreya Sans", sans-serif; letter-spacing: .06em; }
+body.commander-theme .squad-preview-health strong,
+body.commander-theme .squad-preview-stats strong { color: #fff2d6; font: 800 17px "Alegreya Sans", sans-serif; }
+body.commander-theme .health-track { grid-column: 1 / -1; height: 7px; border-radius: 4px; background: #718076; }
+body.commander-theme .squad-preview-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body.commander-theme .squad-preview-stats div { display: flex; justify-content: space-between; gap: 6px; }
+body.commander-theme .squad-preview-abilities > div,
+body.commander-theme .inspector-abilities > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; color: #fff2d6; font-size: 13px; }
+body.commander-theme .squad-preview-abilities > div span,
+body.commander-theme .inspector-abilities > div span { padding: 4px 7px; border: 1px solid #9985aa; background: #504359; }
+body.commander-theme .squad-preview-message { margin: 0; color: #cbd9c8; font-size: 13px; }
+body.commander-theme #squad-panel .duel-result,
+body.commander-theme #squad-panel .field-log li { color: #e4e6d6; }
+body.commander-theme #squad-panel .die-wrap > span,
+body.commander-theme #squad-panel .field-log time { color: #c9d7c6; }
+
+body.commander-theme .game-view .topbar { border-color: #e4be7180; }
+body.commander-theme .game-view .battle-top-control { display: grid; flex: 0 0 auto; }
+body.commander-theme .game-view .battle-top-control svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.commander-theme .game-view .board-column {
+  grid-template-areas: "match match" "board sidebar" "bench sidebar" "recap recap";
+}
+body.commander-theme .game-view .win-strip,
+body.commander-theme .game-view .battle-hud { display: none; }
+body.commander-theme .game-view .bench-roster { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
+body.commander-theme .win-conditions-panel[open] {
+  display: block;
+  inset: 16px 0;
+  width: min(460px, calc(100% - 32px));
+  margin: auto;
+  border: 1px solid #e8ca85;
+  border-radius: 2px;
+  background: #292e2c;
+  color: #fff0c8;
+}
+body.commander-theme .win-conditions-panel::backdrop { background: #07131cdb; }
+body.commander-theme .win-conditions-panel .squad-header { background: #66503a; }
+body.commander-theme .win-conditions-content { display: grid; gap: 12px; padding: 18px; }
+body.commander-theme .win-conditions-content p { margin: 0; color: #e3e5d7; line-height: 1.45; }
+body.commander-theme .win-conditions-content strong { color: #ffe091; }
+body.commander-theme .game-view .matchbar {
+  border-color: #e6bb76;
+  background: linear-gradient(100deg, #733c36, #302d2b 48%, #285a61);
+}
+body.commander-theme .game-view .board-frame {
+  border-color: #d29d57;
+  background: #5b4531;
+  box-shadow: inset 0 0 0 2px #f0c77e, 0 8px 24px #100f0aaa;
+}
+body.commander-theme .game-view .win-strip,
+body.commander-theme .game-view .battle-hud,
+body.commander-theme .game-view .battle-bench {
+  border-color: #d3ad7280;
+  background: #30332def;
+}
+body.commander-theme .game-view .unit-inspector {
+  border-color: #e5c27d;
+  background: linear-gradient(155deg, #61503a, #30352e);
+}
+body.commander-theme .game-view .inspector-hero {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 5px;
+  text-align: center;
+}
+body.commander-theme .game-view .inspector-portrait {
+  width: 100%;
+  height: 130px;
+  border: 0;
+  background: radial-gradient(circle, #718971, #34443b 70%, transparent);
+}
+body.commander-theme .game-view .inspector-name { font-size: 19px; }
+body.commander-theme .game-view .inspector-health-meter {
+  display: block;
+  height: 6px;
+  border-radius: 4px;
+  background: #78877b;
+}
+body.commander-theme .game-view .inspector-health-meter > span { display: block; width: var(--health); height: 100%; border-radius: inherit; background: #8fe29a; }
+body.commander-theme .game-view .inspector-abilities {
+  display: block;
+  padding: 8px;
+  border: 1px solid #ffffff24;
+  background: #222b26;
+}
+body.commander-theme .game-view .inspector-abilities > span { color: #c4d5c4; font: 800 10px "Alegreya Sans", sans-serif; letter-spacing: .05em; }
+body.commander-theme .squad-preview .squad-button:disabled { opacity: .5; cursor: default; }
+body.commander-theme .combat-overlay {
+  border: 2px solid #e8c175;
+  background-size: cover;
+  box-shadow: inset 0 0 0 2px #3a251d, 0 10px 40px #120d0ac9;
+}
+body.commander-theme .combat-overlay::before {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #421a1acc, #211d1abb 50%, #124550cc);
+  content: "";
+  pointer-events: none;
+}
+body.commander-theme .combat-content { position: relative; width: min(100%, 560px); }
+body.commander-theme .combat-content h2 { color: #ffe39a; font-size: 24px; letter-spacing: .2em; }
+body.commander-theme .combat-contenders { grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr); align-items: stretch; gap: 8px; }
+body.commander-theme .combat-contender {
+  align-content: start;
+  padding: 9px;
+  border: 1px solid #ffac88aa;
+  background: linear-gradient(145deg, #9b4134dc, #482727ed);
+}
+body.commander-theme .combat-player-two {
+  border-color: #91e8e2aa;
+  background: linear-gradient(215deg, #168a90dc, #1d4248ed);
+}
+body.commander-theme .combat-contender img { width: 105px; height: 105px; }
+body.commander-theme .combat-contender strong { color: #fff4d8; }
+body.commander-theme .combat-versus { align-self: center; color: #ffe39a; font-size: 19px; }
+body.commander-theme .combat-die {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+  background: #bf513d;
+  box-shadow: none;
+}
+body.commander-theme .combat-player-two .combat-die { background: #167f92; box-shadow: none; }
+body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
+
+@media (max-width: 700px) {
+  body.commander-theme { min-width: 0; }
+  body.commander-theme .game-view .match-brand { display: none; }
+  body.commander-theme .game-view .top-actions { margin-left: auto; }
+  body.commander-theme .game-view .board-column {
+    grid-template-areas: "match" "board" "bench" "prompt" "inspector" "recap";
+  }
+  body.commander-theme .game-view .battle-sidebar { display: contents; }
+  body.commander-theme .game-view .turn-prompt { grid-area: prompt; }
+  body.commander-theme .game-view .unit-inspector { grid-area: inspector; }
+  body.commander-theme .main-menu {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: 78px 52px minmax(270px, 1fr) auto auto;
+    grid-template-areas:
+      "brand brand brand brand"
+      "teams online guide profile"
+      "hero hero hero hero"
+      "deploy deploy deploy deploy"
+      "footer footer footer footer";
+  }
+  body.commander-theme .main-menu::before { left: -10px; width: calc(100% + 20px); height: 77px; }
+  body.commander-theme .menu-header .wordmark { font-size: 14px; }
+  body.commander-theme .menu-header .wordmark-mark { display: none; }
+  body.commander-theme .commander-header-logo { display: block; width: 66px; height: 66px; object-fit: contain; }
+  body.commander-theme button.menu-tile { padding: 8px 10px; }
+  body.commander-theme button.menu-tile strong { font-size: 11px; letter-spacing: .03em; }
+  body.commander-theme .menu-intro {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+    white-space: nowrap;
+  }
+  body.commander-theme .commander-showcase {
+    position: relative;
+    grid-area: hero;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    min-height: 270px;
+  }
+  body.commander-theme .commander-showcase-ring { width: min(75%, 270px); }
+  body.commander-theme .commander-showcase img { width: min(78%, 300px); height: 80%; }
+  body.commander-theme .commander-showcase-label {
+    right: auto;
+    bottom: 0;
+    left: 50%;
+    padding: 6px 8px;
+    font-size: 8px;
+    text-align: center;
+    transform: translateX(-50%);
+  }
+  body.commander-theme .commander-showcase-label strong { font-size: 15px; }
+  body.commander-theme .menu-play {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "number" "title" "description" "label" "controls" "status" "resume";
+    gap: 7px;
+    padding: 17px;
+  }
+  body.commander-theme .menu-play label { margin-top: 7px; }
+  body.commander-theme .team-panel { inset: 8px 0; width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
+  body.commander-theme .team-panel .team-content { padding: 14px; }
+  body.commander-theme #team-form { grid-template-columns: minmax(0, 1fr); }
+  body.commander-theme .team-panel .team-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.commander-theme .team-panel .team-slot,
+  body.commander-theme #squad-panel .roster-item {
+    grid-template-columns: 42px minmax(0, 1fr);
+    min-height: 54px;
+    gap: 2px 6px;
+  }
+  body.commander-theme .team-panel .team-slot img,
+  body.commander-theme #squad-panel .roster-sigil { width: 42px; height: 42px; }
+  body.commander-theme .team-panel .team-slot-name,
+  body.commander-theme #squad-panel .roster-copy strong { font-size: 13px; }
+  body.commander-theme .team-panel .team-slot-meta,
+  body.commander-theme #squad-panel .roster-copy small { font-size: 10px; }
+  body.commander-theme .team-panel .team-card-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "feature" "stats" "ability1" "ability2" "note" "catalog" "remove";
+  }
+  body.commander-theme .team-panel .team-feature { min-height: 110px; font-size: 18px; }
+  body.commander-theme .team-panel .team-feature img { width: 100px; height: 100px; }
+  body.commander-theme .team-panel .team-mythos-options { max-height: 250px; }
+  body.commander-theme .game-view .bench-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.commander-theme .game-view .bench-unit { grid-template-columns: 42px minmax(0, 1fr); }
+  body.commander-theme .game-view .bench-unit img { width: 42px; height: 42px; }
+  body.commander-theme #squad-panel { inset: 8px 0; width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
+  body.commander-theme #squad-panel[open] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "header" "roster" "preview" "duel" "log";
+  }
+  body.commander-theme #squad-panel .roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.commander-theme #squad-panel .squad-preview:not([hidden]) { padding: 12px; }
+  body.commander-theme .squad-preview-hero { grid-template-columns: 100px minmax(0, 1fr); }
+  body.commander-theme .squad-preview-hero img { width: 100px; height: 100px; }
+  body.commander-theme .squad-preview-hero h3 { font-size: 19px; }
+  body.commander-theme .game-view .unit-inspector { grid-template-columns: minmax(0, 1fr); }
+  body.commander-theme .game-view .inspector-hero { grid-column: 1; grid-template-columns: 100px minmax(0, 1fr); text-align: left; }
+  body.commander-theme .game-view .inspector-portrait { width: 100px; height: 100px; }
+  body.commander-theme .combat-content h2 { margin-bottom: 6px; font-size: 17px; }
+  body.commander-theme .combat-contenders { grid-template-columns: minmax(0, 1fr) 25px minmax(0, 1fr); gap: 4px; }
+  body.commander-theme .combat-contender { gap: 3px; padding: 5px; }
+  body.commander-theme .combat-contender img { width: 60px; height: 60px; }
+  body.commander-theme .combat-contender strong { min-height: 0; font-size: 12px; }
+  body.commander-theme .combat-dice { gap: 3px; }
+  body.commander-theme .combat-die { width: 28px; height: 28px; font-size: 9px; }
+  body.commander-theme .combat-content p { margin-top: 6px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.commander-theme .commander-scene { transition: none; }
+  body.commander-theme .commander-scene::before,
+  body.commander-theme .commander-landscapes::after,
+  body.commander-theme .commander-showcase img { animation: none; }
+}
