@@ -4,7 +4,7 @@
 globalThis.MythosCardLayouts = {
   "Dum Roc":   { background: "orig2.png", x: 0, y: 0, width: "auto", height: 100 },
   Hyemire:     { background: "orig5.png", x: 0, y: 0, width: "auto", height: 100 },
-  Tatsu:       { background: "orig49.png", x: 0, y: 0, width: "auto", height: 100 },
+  Tatsu:       { background: "orig21.png", x: 0, y: 0, width: "auto", height: 100 },
   Stagger:     { background: "orig37.png", x: 0, y: 0, width: "auto", height: 100 },
   Leawi:       { background: "orig7.png", x: 0, y: 0, width: "auto", height: 100 },
   Crystoderm:  { background: "orig48.png", x: 0, y: 0, width: "auto", height: 100 },
