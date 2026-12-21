@@ -16,11 +16,13 @@ The Battle Commander theme is enabled by default and isolated in `commander-them
 
 Image right-click and dragging are disabled as a casual deterrent, not copy protection: browsers must receive artwork to display it.
 
-### Card artwork editor
+### Card backgrounds
 
-The team builder previews each Mythos as a card, using its biome frame (split diagonally for dual biomes) and selected abilities. Ability text scales to fit; exceptionally long descriptions can be scrolled. To position backgrounds, start the Node server locally with `MYTHOS_DEV_PASSWORD` set in its environment, open `http://localhost:3000`, and press **Ctrl+Shift+D**. For example, in PowerShell set `$env:MYTHOS_DEV_PASSWORD` to your chosen password before running `npm start`; do not commit the password. The editor only accepts requests from the same local server and is not available on GitHub Pages or when opening the file directly.
+The team builder previews each Mythos as a card, using its biome frame (split diagonally for dual biomes) and selected abilities. Ability text scales to fit; exceptionally long descriptions can be scrolled.
 
-Choose a Mythos and an `orig` background, then adjust the position and zoom. Export the layouts and replace the project's `card-layouts.js` with the downloaded file. Commit and deploy that file to make the layouts available to everyone, including static and offline players. Changes remain previews until published. Editor sessions expire after 15 minutes; reopen the editor and log in again if export reports an expired session. The password protects the local export endpoint, not the public artwork or the layout file.
+Edit [card-layouts.js](./card-layouts.js) to choose each Mythos's `orig` PNG from `assets/backgrounds/` and adjust its placement. `x` and `y` are percentage offsets from the center of the card's artwork area: positive values move right and down, negative values move left and up. `width` and `height` are percentages of that area; use `"auto"` for either dimension to preserve the image's proportions, or set both to numbers to size them independently. For example, `Topaz: { background: "orig2.png", x: -10, y: 5, width: 180, height: 110 }` moves the image left and down and sets its dimensions. The file includes all available Mythos artwork, including artwork not yet live; sheet names matched to the same artwork use the same entry. Add an entry for newly added artwork; unlisted Mythos use the centered `orig1.png` default. Invalid values and missing images are reported in the browser console.
+
+Save the file and refresh the game to preview changes. Commit and deploy it to publish the layouts for everyone, including static and offline players.
 
 ## Objectives and mana
 

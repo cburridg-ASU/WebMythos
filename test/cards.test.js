@@ -3,13 +3,24 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { server } = require("../server");
+const MythosData = require("../mythos-data");
 
-function cardModule(document, ResizeObserver) {
-  const context = { globalThis: { MythosCardLayouts: {} }, document, ResizeObserver };
+function cardModule(document, ResizeObserver, logger = console, data) {
+  const context = { globalThis: { MythosCardLayouts: {} }, document, ResizeObserver, console: logger, MythosData: data };
   vm.runInNewContext(`${fs.readFileSync(path.join(__dirname, "..", "mythos-card.js"), "utf8")}\nglobalThis.card = MythosCard;`, context);
   return context.globalThis.card;
 }
+
+test("every available Mythos artwork has an editable background layout", () => {
+  const context = { globalThis: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "card-layouts.js"), "utf8"), context);
+  const configured = new Set(Object.keys(context.globalThis.MythosCardLayouts).map(MythosData.artworkId));
+  const artDir = path.join(__dirname, "..", ".github", "workflows", "Assets", "2D", "Mythos");
+  const artwork = fs.readdirSync(artDir).map((file) => file.match(/^(\d+)(.+)_Idle\.png$/)).filter(Boolean);
+  assert.ok(artwork.length > 0);
+  const missing = artwork.filter((entry) => !configured.has(entry[1])).map((entry) => entry[2]);
+  assert.deepEqual(missing, []);
+});
 
 test("card frames follow biome names and preserve dual biome order", () => {
   const card = cardModule();
@@ -85,34 +96,47 @@ test("ability text fits as cards resize and remains scrollable when too long", (
   assert.match(attributes["aria-label"], /scroll/i);
 });
 
-test("local card editor requires a password and validates exports", async () => {
-  const old = process.env.MYTHOS_DEV_PASSWORD;
-  process.env.MYTHOS_DEV_PASSWORD = "temporary-test-password";
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const request = (route, body, token, origin = base) => fetch(`${base}${route}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Origin: origin, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
-  try {
-    assert.equal((await request("/api/card-editor/login", { password: "wrong" })).status, 401);
-    assert.equal((await request("/api/card-editor/login", { password: "temporary-test-password" }, null, "http://example.test")).status, 403);
-    assert.equal((await request("/api/card-editor/export", {})).status, 401);
-    const login = await request("/api/card-editor/login", { password: "temporary-test-password" });
-    assert.equal(login.status, 200);
-    const { token } = await login.json();
-    const layout = { "123": { background: "assets/backgrounds/orig1.png", x: 25, y: 75, zoom: 150 } };
-    const exported = await request("/api/card-editor/export", layout, token);
-    assert.equal(exported.status, 200);
-    const context = { globalThis: {} };
-    vm.runInNewContext(await exported.text(), context);
-    assert.equal(context.globalThis.MythosCardLayouts["123"].x, 25);
-    layout["123"].background = "https://example.test/image.png";
-    assert.equal((await request("/api/card-editor/export", layout, token)).status, 400);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (old === undefined) delete process.env.MYTHOS_DEV_PASSWORD;
-    else process.env.MYTHOS_DEV_PASSWORD = old;
+test("background settings apply by Mythos name with independent movement and dimensions", () => {
+  class Element {
+    constructor() { this.children = []; this.style = {}; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute() {}
   }
+  const document = { createElement: () => new Element(), createTextNode: (text) => text };
+  const errors = [];
+  const card = cardModule(document, undefined, { error: (message) => errors.push(message) }, MythosData);
+  const mythos = { id: "1", name: "Topaz", biome: "Desert", image: "example.png", abilities: [],
+    baseStats: { health: 4, move: 1, defenseDice: 5, dice: [] } };
+  const layouts = { Topaz: { background: "orig2.png", x: -10, y: 5, width: 180, height: 110 },
+    Tatsu: { background: "orig3.png", x: 20, y: -15, width: 90, height: "auto" } };
+  const background = (item) => {
+    const target = new Element();
+    card.render(target, item, [], layouts);
+    return target.children[0].children[0].children[0];
+  };
+  const topaz = background(mythos);
+  assert.equal(topaz.src, "assets/backgrounds/orig2.png");
+  assert.deepEqual(topaz.style, { left: "40%", top: "55%", width: "180%", height: "110%" });
+  const tatsu = background({ ...mythos, name: "Tatsu" });
+  assert.equal(tatsu.src, "assets/backgrounds/orig3.png");
+  assert.deepEqual(tatsu.style, { left: "70%", top: "35%", width: "90%", height: "auto" });
+  const unlisted = background({ ...mythos, name: "Unlisted" });
+  assert.equal(unlisted.src, "assets/backgrounds/orig1.png");
+  assert.deepEqual(unlisted.style, { left: "50%", top: "50%", width: "auto", height: "100%" });
+  layouts.Turberus = { background: "orig4.png" };
+  assert.equal(background({ ...mythos, id: "44", name: "Turborus" }).src, "assets/backgrounds/orig4.png");
+  layouts.Turborus = { background: "orig5.png" };
+  assert.equal(background({ ...mythos, id: "44", name: "Turborus" }).src, "assets/backgrounds/orig5.png");
+  layouts.Topaz.width = -1;
+  assert.equal(background(mythos).style.width, "auto");
+  assert.match(errors[0], /Invalid card background width for Topaz/);
+  topaz.onerror();
+  assert.match(errors[1], /Could not load card background/);
+  layouts.Topaz = { widht: 120 };
+  assert.equal(background(mythos).style.width, "auto");
+  assert.match(errors[2], /Unknown card background setting widht for Topaz/);
+  layouts.Topaz = null;
+  assert.equal(background(mythos).src, "assets/backgrounds/orig1.png");
+  assert.match(errors[3], /Invalid card background settings for Topaz/);
 });

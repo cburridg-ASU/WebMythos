@@ -19,14 +19,6 @@
   let drafts = {};
   const dirty = { 1: false, 2: false };
 
-  document.addEventListener("mythos-card-layouts-changed", () => {
-    Array.from(slots.children).forEach((card, index) => {
-      const mythos = MythosData.catalog.find((item) => item.id === field(`member-${index}-mythos`).value);
-      if (mythos) MythosCard.render(card.querySelector(".team-card-preview"), mythos,
-        [0, 1].map((slot) => field(`member-${index}-ability-${slot}`).value));
-    });
-  });
-
   function defaultMember() {
     return { mythosId: MythosData.catalog[0].id, abilities: [] };
   }

@@ -1,6 +1,13 @@
 const MythosCard = (() => {
   const biomes = ["Darklands", "Desert", "Glacial", "Mountains", "Ocean", "Skylands", "Woodlands"];
-  const defaultLayout = { background: "assets/backgrounds/orig1.png", x: 50, y: 50, zoom: 100 };
+  const defaultLayout = { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 };
+  const validLayoutFields = {
+    background: (value) => typeof value === "string" && /^orig\d+\.png$/.test(value),
+    x: (value) => typeof value === "number" && Number.isFinite(value),
+    y: (value) => typeof value === "number" && Number.isFinite(value),
+    width: (value) => value === "auto" || (typeof value === "number" && Number.isFinite(value) && value > 0),
+    height: (value) => value === "auto" || (typeof value === "number" && Number.isFinite(value) && value > 0),
+  };
 
   function fitAbilities(abilities) {
     if (!abilities.clientHeight) return;
@@ -58,20 +65,44 @@ const MythosCard = (() => {
   }
 
   function render(target, mythos, selected, layouts = globalThis.MythosCardLayouts) {
-    const layout = { ...defaultLayout, ...(layouts[mythos.id] || {}) };
+    let settings = layouts[mythos.name];
+    if (settings === undefined && mythos.id && typeof MythosData !== "undefined") {
+      const artworkName = Object.keys(layouts).find((name) => MythosData.artworkId(name) === mythos.id);
+      if (artworkName !== undefined) settings = layouts[artworkName];
+    }
+    if (settings !== undefined && (!settings || typeof settings !== "object" || Array.isArray(settings))) {
+      console.error(`Invalid card background settings for ${mythos.name}; using the defaults.`);
+      settings = {};
+    }
+    for (const field of Object.keys(settings || {})) {
+      if (!Object.hasOwn(validLayoutFields, field)) console.error(`Unknown card background setting ${field} for ${mythos.name}.`);
+    }
+    const layout = { ...defaultLayout, ...settings };
+    for (const [field, check] of Object.entries(validLayoutFields)) {
+      if (!check(layout[field])) {
+        console.error(`Invalid card background ${field} for ${mythos.name}; using the default.`);
+        layout[field] = defaultLayout[field];
+      }
+    }
     const card = document.createElement("div");
     card.className = "mythos-trading-card";
     card.setAttribute("aria-label", `${mythos.name} card`);
     const scene = document.createElement("div");
     scene.className = "mythos-card-scene";
-    scene.style.backgroundImage = `url("${layout.background}")`;
-    scene.style.backgroundPosition = `${layout.x}% ${layout.y}%`;
-    scene.style.backgroundSize = `auto ${layout.zoom}%`;
+    const background = document.createElement("img");
+    background.className = "mythos-card-background";
+    background.src = `assets/backgrounds/${layout.background}`;
+    background.alt = "";
+    background.style.left = `${50 + layout.x}%`;
+    background.style.top = `${50 + layout.y}%`;
+    background.style.width = layout.width === "auto" ? "auto" : `${layout.width}%`;
+    background.style.height = layout.height === "auto" ? "auto" : `${layout.height}%`;
+    background.onerror = () => console.error(`Could not load card background ${background.src} for ${mythos.name}.`);
     const creature = document.createElement("img");
     creature.className = "mythos-card-creature";
     creature.src = mythos.image;
     creature.alt = "";
-    scene.append(creature);
+    scene.append(background, creature);
     card.append(scene);
     const frameNames = frames(mythos.biome);
     if (!frameNames.length) frameNames.push("Woodlands");
@@ -128,5 +159,5 @@ const MythosCard = (() => {
     if (observer) observer.observe(card);
   }
 
-  return { render, clear, frames, defaultLayout };
+  return { render, clear, frames };
 })();

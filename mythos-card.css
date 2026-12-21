@@ -10,15 +10,21 @@
 .mythos-card-scene {
   position: absolute;
   inset: 4%;
+  overflow: hidden;
   background-color: #9a7956;
-  background-repeat: no-repeat;
+}
+.mythos-card-background {
+  position: absolute;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 .mythos-card-creature {
   position: absolute;
   left: 12%;
-  top: 17%;
+  top: 14%;
   width: 76%;
-  height: 45%;
+  height: 42%;
   object-fit: contain;
   image-rendering: pixelated;
 }
@@ -107,13 +113,6 @@
 .team-card-preview { min-width: 0; }
 body.commander-theme .team-panel .team-card-preview { grid-area: feature; }
 body.commander-theme .team-panel .team-card-body { grid-template-areas: "catalog feature" "catalog stats" "catalog ability1" "catalog ability2" "catalog note" "catalog remove"; }
-.card-editor { width: min(800px, calc(100% - 24px)); max-height: 90dvh; }
-.card-editor-content { padding: 18px; }
-.card-editor-content label { display: grid; gap: 4px; }
-.card-editor-content input, .card-editor-content select { max-width: 100%; }
-#card-editor-login, .card-editor-controls { display: grid; gap: 12px; }
-.card-editor-grid { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 1fr); gap: 20px; }
 @media (max-width: 700px) {
   body.commander-theme .team-panel .team-card-body { grid-template-areas: "feature" "stats" "ability1" "ability2" "note" "catalog" "remove"; }
-  .card-editor-grid { grid-template-columns: 1fr; }
 }

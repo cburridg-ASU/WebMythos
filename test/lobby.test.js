@@ -43,7 +43,7 @@ test("hosted game serves Commander theme and artwork", async () => {
   await once(server, "listening");
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js"]) {
+    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js", "card-layouts.js", "mythos-card.js", "mythos-card.css"]) {
       const response = await fetch(`${base}/${file}`);
       assert.equal(response.status, 200, file);
       assert.equal(await response.text(), fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
@@ -57,6 +57,7 @@ test("hosted game serves Commander theme and artwork", async () => {
     assert.equal(manifest.status, 200);
     assert.equal(manifest.headers.get("cache-control"), "no-cache");
     assert.equal(await manifest.text(), manifestSource());
+    assert.equal((await fetch(`${base}/api/card-editor/login`, { method: "POST" })).status, 404);
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

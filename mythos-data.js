@@ -417,7 +417,7 @@ const MythosData = (() => {
   }
 
   restoreCache();
-  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
+  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;
