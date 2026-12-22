@@ -54,7 +54,10 @@
 .basic-list button, .basic-deck-list button { width: 100%; text-align: left; }
 .basic-list button[aria-pressed="true"] { outline: 2px solid #e8c273; }
 .basic-deck-list button { display: flex; justify-content: space-between; gap: 8px; }
-.basic-equipment { font-weight: 700; }
+.basic-equipment { padding: 8px; border: 1px solid #d3ad72; border-radius: 4px; background: #293b34; color: #fff0c8; font: 700 13px "Alegreya Sans", sans-serif; text-align: left; cursor: pointer; }
+.basic-equipment:hover, .basic-equipment:focus-visible { outline: 2px solid #ffe391; }
+.attachment-token-preview { padding: 18px; border: 2px solid #d3ad72; background: #293b34; color: #fff0c8; font: 700 15px/1.35 "Alegreya Sans", sans-serif; }
+.attachment-token-preview p { margin-bottom: 0; }
 .deck-editor { margin-top: 10px; }
 .deck-editor #deck-preview { width: 100%; max-width: 360px; margin: auto; }
 .deck-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -198,4 +201,70 @@ body.commander-theme .team-panel .team-slot .basic-card-portrait img { object-fi
 @media (prefers-reduced-motion: reduce) {
   .basic-hand-card { transition: none; }
   .basic-hand-card.is-drawn { animation: none; }
+}
+
+.board-ability-bar, .board-action-prompt {
+  position: absolute;
+  z-index: 5;
+  left: 16px;
+  right: 16px;
+  padding: 8px 10px;
+  border: 1px solid #e8c175;
+  border-radius: 5px;
+  background: #1d302df0;
+  color: #fff2d6;
+  box-shadow: 0 4px 14px #0009;
+  font: 700 13px/1.25 "Alegreya Sans", sans-serif;
+}
+.board-ability-bar { bottom: 30px; }
+.board-ability-bar strong, .board-ability-bar small { display: block; }
+.board-ability-bar small { margin-top: 4px; color: #cbd9c7; }
+#board-abilities { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+#board-abilities button { padding: 6px 9px; border: 1px solid #b6dfaf; border-radius: 4px; background: #315a3b; color: #fff6db; font: inherit; cursor: pointer; }
+#board-abilities button:disabled { opacity: .55; cursor: not-allowed; }
+.board-action-prompt { top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.board-action-prompt button { pointer-events: auto; }
+.board-action-prompt button, .spell-window-heading button { padding: 4px 8px; border: 1px solid #dfbf72; border-radius: 3px; background: #28332f; color: #fff2d6; cursor: pointer; }
+.card-presentation {
+  position: absolute;
+  z-index: 6;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  width: min(165px, 30%);
+  gap: 5px;
+  padding: 8px;
+  border: 1px solid #e8c175;
+  border-radius: 5px;
+  background: #1d302df2;
+  color: #fff2d6;
+  box-shadow: 0 5px 20px #000b;
+  font: 800 12px/1.2 "Alegreya Sans", sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.card-presentation span { font-weight: 600; }
+.cell.is-card-effect::after { z-index: 3; background: #ffe291bb; animation: card-effect-flash 1s ease-out forwards; }
+.card-effect-label { position: absolute; z-index: 4; top: 20%; color: #fff8cc; font: 800 clamp(9px, 1.3vw, 15px) "Alegreya Sans", sans-serif; text-shadow: 0 2px 4px #38200a; pointer-events: none; animation: combat-map-text 1s ease-out forwards; }
+@keyframes card-effect-flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
+.spell-window {
+  position: fixed;
+  z-index: 25;
+  top: 72px;
+  right: 12px;
+  width: min(330px, calc(100vw - 24px));
+  max-height: min(55vh, 390px);
+  overflow: auto;
+  box-shadow: 0 8px 25px #000b;
+}
+.spell-window-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.spell-window #spell-pass { width: 100%; margin-top: 6px; border-color: #ffe09a; background: #785b2e; }
+.spell-window.is-collapsed #spell-window-stack, .spell-window.is-collapsed #spell-window-choices, .spell-window.is-collapsed #spell-window-help { display: none; }
+@media (max-width: 700px) {
+  .spell-window { top: 8px; width: min(290px, calc(100vw - 16px)); max-height: 45vh; }
+  .board-ability-bar { left: 8px; right: 8px; bottom: 22px; }
+  .board-action-prompt { left: 8px; right: 8px; top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell.is-card-effect::after, .card-effect-label { animation: none; }
 }

@@ -57,6 +57,9 @@ test("Counter Spell discards a countered Polymorph without transforming its targ
   resolve(game);
   assert.equal(game.reaction, null);
   assert.equal(target.name, name);
+  assert.deepEqual(game.cardEvents.map((event) => [event.phase, event.cardId]), [
+    ["play", "polymorph"], ["play", "counter-spell"], ["effect", "counter-spell"],
+  ]);
   assert.deepEqual(game.basicCards[0].discard, ["polymorph"]);
   assert.deepEqual(game.basicCards[1].discard, ["counter-spell"]);
   assert.deepEqual(game.mana, [19, 19]);
@@ -86,6 +89,7 @@ test("Polymorph restores its original form and returns to the deck when cast on 
   assert.equal(BasicCards.play(game, 1, 0, target.id), true);
   resolve(game);
   assert.deepEqual([target.name, target.health, target.move, target.defenseDice], ["Fluffle", 2, 1, 1]);
+  assert.deepEqual(game.cardEvents.at(-1).targets, [{ x: 2, y: 3, unitId: target.id }]);
   assert.deepEqual(target.dice, ["melee"]);
   BasicCards.discardEquipment(game, target);
   assert.equal(target.name, original.name);
@@ -155,9 +159,11 @@ test("Rune Summon keeps deck search private, deploys to an objective, and shuffl
   assert.ok(!UnifiedCards.viewForPlayer(game, 2).units.some((item) => item.id === unit.id));
   assert.equal(BasicCards.chooseSpell(game, 1, unit.id), true);
   assert.equal(UnifiedCards.viewForPlayer(game, 2).reaction.choice.unitId, undefined);
+  assert.ok(!JSON.stringify(UnifiedCards.viewForPlayer(game, 2).cardEvents).includes(unit.id));
   const spot = game.objectives.find((item) => item.home === 1);
   assert.equal(BasicCards.chooseSpell(game, 1, `${spot.x},${spot.y}`, () => 0), true);
   assert.equal(unit.location, `${spot.x},${spot.y}`);
+  assert.deepEqual(game.cardEvents.at(-1).targets, [{ x: spot.x, y: spot.y, unitId: unit.id }]);
   assert.deepEqual(game.basicCards[0].deck, ["mana-potion", "healing-potion"]);
   assert.equal(game.deployedUnitId, null);
   assert.ok(game.recentDeployments.includes(unit.id));

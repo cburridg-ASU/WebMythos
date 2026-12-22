@@ -107,6 +107,36 @@ test("a match uses its original basic card definition after a catalog change", (
   }
 });
 
+test("playing a card emits ordered public play and target effect events, but invalid plays emit none", () => {
+  const game = {
+    currentPlayer: 1, gameOver: false, mana: [2, 0], basicCardCatalog: cards.snapshot(),
+    basicCards: [{ hand: ["hunters-bow"], discard: [] }, { hand: [], discard: [] }],
+    units: [{ id: "ally", player: 1, alive: true, location: "1,3", x: 1, y: 3 }],
+  };
+  assert.equal(cards.play(game, 1, 0, "missing"), false);
+  assert.equal(game.cardEvents, undefined);
+  assert.equal(cards.play(game, 1, 0, "ally"), true);
+  assert.deepEqual(game.cardEvents.map(({ id, phase, player, cardId, targets }) => ({ id, phase, player, cardId, targets })), [
+    { id: 1, phase: "play", player: 1, cardId: "hunters-bow", targets: [{ x: 1, y: 3, unitId: "ally" }] },
+    { id: 2, phase: "effect", player: 1, cardId: "hunters-bow", targets: [{ x: 1, y: 3, unitId: "ally" }] },
+  ]);
+});
+
+test("deployment presentation preserves the revealed Mythos card after its state changes", () => {
+  const game = {};
+  const unit = { id: "ally", player: 1, x: 1, y: 3, name: "Example", mythosId: "example",
+    health: 3, move: 2, defenseDice: 1, dice: ["melee"], abilities: [{ name: "Ability" }], tags: ["Beast"] };
+  cards.recordDeployment(game, unit);
+  unit.name = "Changed";
+  unit.dice.push("ranged");
+  unit.abilities[0].name = "Changed";
+  assert.deepEqual(game.cardEvents.map((event) => event.phase), ["play", "effect"]);
+  assert.equal(game.cardEvents[0].unit.name, "Example");
+  assert.deepEqual(game.cardEvents[0].unit.dice, ["melee"]);
+  assert.equal(game.cardEvents[0].unit.abilities[0].name, "Ability");
+  assert.deepEqual(game.cardEvents[1].targets, [{ x: 1, y: 3, unitId: "ally" }]);
+});
+
 test("random decks cap copies and turns draw until the deck is empty", () => {
   const deck = cards.randomDeck(() => 0);
   assert.equal(cards.validDeck(deck), true);

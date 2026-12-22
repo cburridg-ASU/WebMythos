@@ -117,6 +117,9 @@ test("online players can respond to and counter spells without revealing their h
     const spell = hostView.game.basicCards[0].hand[index];
     await update(host, { type: "basic-card", handIndex: index });
     assert.equal(hostView.game.reaction.priority, 2);
+    assert.deepEqual(hostView.game.cardEvents, guestView.game.cardEvents);
+    assert.equal(guestView.game.cardEvents.at(-1).cardId, spell);
+    assert.equal(guestView.game.cardEvents.at(-1).phase, "play");
     assert.equal(guestView.game.basicCards[0].hand, null);
     assert.equal(hostView.game.basicCards[1].hand, null);
     host.send({ type: "spell-pass" });
@@ -125,6 +128,9 @@ test("online players can respond to and counter spells without revealing their h
     await update(host, { type: "spell-pass" });
     await update(guest, { type: "spell-pass" });
     assert.equal(hostView.game.reaction, null);
+    assert.deepEqual(hostView.game.cardEvents, guestView.game.cardEvents);
+    assert.equal(guestView.game.cardEvents.at(-1).phase, "effect");
+    assert.equal(guestView.game.cardEvents.at(-1).cardId, "counter-spell");
     assert.ok(hostView.game.basicCards[0].discard.includes(spell));
     assert.ok(guestView.game.basicCards[1].discard.includes("counter-spell"));
   } finally {
@@ -205,6 +211,10 @@ test("two clients share a room and only the active player can move", async () =>
     host.send({ type: "action", unitId: unit.id, x: 0, y: 1 });
     const [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
     assertSamePublicGame(hostMove.game, guestMove.game);
+    assert.deepEqual(hostMove.game.cardEvents, guestMove.game.cardEvents);
+    assert.deepEqual(guestMove.game.cardEvents.map((event) => [event.phase, event.unit.id, event.targets[0].unitId]), [
+      ["play", unit.id, unit.id], ["effect", unit.id, unit.id],
+    ]);
     assert.equal(guestMove.game.basicCards[1].hand.length, 4);
     assert.equal(hostMove.game.currentPlayer, 2);
     assert.equal(hostMove.game.deployedUnitId, null);

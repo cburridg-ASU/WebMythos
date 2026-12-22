@@ -282,6 +282,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     unit.location = `${destination.x},${destination.y}`;
     game.board[destination.y][destination.x] = unit.id;
     MythosCombat.onDeployment(game, unit);
+    BasicCards.recordDeployment(game, unit);
   }
   game.lastMove = { x: destination.x, y: destination.y };
   if (target) {

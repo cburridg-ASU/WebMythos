@@ -39,6 +39,8 @@ const state = {
   movementBoosts: [0, 0],
   basicCards: [],
   basicCardCatalog: [],
+  cardEvents: [],
+  cardEventSequence: 0,
   reaction: null,
 };
 let squadPreviewId = null;
@@ -49,6 +51,10 @@ let pendingMovementAbility = null;
 let pendingTargetedMana = null;
 let pendingHeavySlam = null;
 let localSpellHand = null;
+let cardEventCursor = 0;
+let cardPresentationTimer = null;
+let cardPresentationQueue = [];
+let cardEffectTargets = [];
 
 const elements = {
   board: document.querySelector("#board"),
@@ -242,6 +248,7 @@ function getInspected() {
 }
 
 function setupGame() {
+  resetCardPresentation();
   pendingMovementAbility = null;
   pendingTargetedMana = null;
   pendingHeavySlam = null;
@@ -265,6 +272,8 @@ function setupGame() {
   state.deployedUnitId = null;
   state.recentDeployments = [];
   state.reaction = null;
+  state.cardEvents = [];
+  state.cardEventSequence = 0;
   localSpellHand = null;
   state.reachable = new Map();
   state.round = 1;
@@ -387,6 +396,7 @@ function updateBasicSelection() {
   elements.board.classList.toggle("is-card-drop", Boolean(card && !card.target && !card.unit && !reason));
   renderSpellWindow();
   renderBoard();
+  renderBoardPrompts();
 }
 
 function selectBasicCard(index) {
@@ -519,10 +529,15 @@ function showBasicPreview(button, card) {
   const preview = document.querySelector("#basic-hand-preview");
   renderHandCard(preview, card);
   preview.hidden = false;
+  positionBasicPreview(button, preview);
+}
+
+function positionBasicPreview(button, preview) {
   const rect = button.getBoundingClientRect();
   const size = preview.getBoundingClientRect();
   preview.style.left = `${Math.max(8, Math.min(window.innerWidth - size.width - 8, rect.left + rect.width / 2 - size.width / 2))}px`;
-  preview.style.top = `${Math.max(8, rect.top - size.height - 8)}px`;
+  const above = rect.top - size.height - 8;
+  preview.style.top = `${above >= 8 ? above : Math.max(8, Math.min(window.innerHeight - size.height - 8, rect.bottom + 8))}px`;
 }
 
 function hideBasicPreview() {
@@ -690,11 +705,17 @@ function renderSpellWindow() {
   const panel = document.querySelector("#spell-window");
   const reaction = state.reaction;
   panel.hidden = !reaction;
+  if (!reaction || reaction.choice) {
+    panel.classList.remove("is-collapsed");
+    const toggle = document.querySelector("#spell-window-toggle");
+    toggle.textContent = "Minimize";
+    toggle.setAttribute("aria-expanded", "true");
+  }
   if (!reaction) return;
   const player = reaction.choice?.player || reaction.priority;
   const viewer = window.onlineSession?.inRoom ? window.onlineSession.player : localAI ? 1 : player;
   const canAct = viewer === player && (!window.onlineSession?.inRoom || window.onlineSession.canRespond(viewer));
-  document.querySelector("#spell-window-title").textContent = reaction.choice ? "Spell choice" : "Response window";
+  document.querySelector("#spell-window-title").textContent = reaction.choice ? "Choose spell effect" : "Response opportunity";
   document.querySelector("#spell-window-status").textContent = reaction.choice
     ? `Player ${player} ${canAct ? "must make a choice" : "is choosing"}.`
     : `Player ${player} ${canAct ? "may cast a spell or pass" : "has priority"}.`;
@@ -757,6 +778,8 @@ function renderSpellWindow() {
   }
   const pass = document.querySelector("#spell-pass");
   pass.hidden = Boolean(choice || !canAct);
+  document.querySelector("#spell-window-help").textContent = choice ? "Complete this choice to continue."
+    : canAct ? "Select a spell in your hand to respond, or pass priority to continue." : "Waiting for the other player.";
 }
 
 function chooseSpellOption(choice) {
@@ -791,6 +814,11 @@ function passSpellPriority() {
 }
 
 document.querySelector("#spell-pass").addEventListener("click", passSpellPriority);
+document.querySelector("#spell-window-toggle").addEventListener("click", (event) => {
+  const collapsed = document.querySelector("#spell-window").classList.toggle("is-collapsed");
+  event.currentTarget.textContent = collapsed ? "Expand" : "Minimize";
+  event.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+});
 
 function scheduleReactionAI() {
   if (!localAI || window.onlineSession?.inRoom || !state.reaction
@@ -1074,7 +1102,7 @@ function render() {
     renderAbilities(elements.inspectorAbilities, inspected.abilities, inspected);
     const equipment = document.querySelector("#inspector-equipment");
     equipment.hidden = !inspected.equipment;
-    equipment.textContent = inspected.equipment ? `Equipped: ${BasicCards.attachmentName(inspected.equipment, state)}` : "";
+    equipment.textContent = inspected.equipment ? `Attached: ${BasicCards.attachmentName(inspected.equipment, state)} · View card` : "";
     const status = document.querySelector("#inspector-status");
     status.hidden = !inspected.stuck;
     status.textContent = inspected.stuck ? "Stuck: cannot move until the end of its owner's turn." : "";
@@ -1091,11 +1119,154 @@ function render() {
   elements.hudLabel.textContent = state.gameOver ? "MATCH ENDED" : `PLAYER ${inspected?.player ?? state.currentPlayer}`;
   elements.hudUnit.textContent = inspected ? inspected.name : state.gameOver ? "Battle complete" : "Choose a Mythos";
   elements.squadPlayer.textContent = `PLAYER ${state.currentPlayer}`;
+  renderBoardPrompts();
+  syncCardPresentation();
 }
 
 function healthPercent(unit) {
   return Math.max(0, Math.min(100, unit.health / unit.maxHealth * 100));
 }
+
+function renderBoardPrompts() {
+  const unit = getInspected();
+  const pending = pendingMovementAbility || pendingTargetedMana || pendingHeavySlam;
+  const active = (unit?.abilities || []).filter((ability) => MythosAbilities.isMovement(ability)
+    || MythosAbilities.isAction(ability) || MythosAbilities.isHeavySlam(ability)
+    || MythosAbilities.isMana(ability) || MythosAbilities.targetedManaInfo(ability));
+  const bar = document.querySelector("#board-ability-bar");
+  bar.hidden = !unit?.location || unit.player !== state.currentPlayer || !active.length
+    || state.gameOver || Boolean(state.reaction) || Boolean(pending) || aiTurnActive()
+    || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(unit.player));
+  if (!bar.hidden) {
+    document.querySelector("#board-ability-title").textContent = `${unit.name} · Active abilities`;
+    renderAbilities(document.querySelector("#board-abilities"), active, unit);
+    document.querySelector("#board-ability-help").textContent = unit.id === state.deployedUnitId || state.recentDeployments.includes(unit.id)
+      ? "Newly deployed Mythos cannot use movement abilities this turn."
+      : MythosCombat.isSilenced(unit) ? "Silenced Mythos cannot use abilities."
+      : "Choose an ability, then follow the highlighted targets.";
+  }
+  const prompt = document.querySelector("#board-action-prompt");
+  const card = currentBasicCard();
+  const cardTarget = card && (card.unit || (card.target && card.target !== "spell" && card.target !== "discard"))
+    && !basicCardReason(card, basicHandPlayer());
+  prompt.hidden = !pending && !cardTarget;
+  if (!prompt.hidden) {
+    document.querySelector("#board-action-text").textContent = pending
+      ? elements.promptText.textContent : `${card.name}: choose a highlighted ${card.unit ? "deployment objective" : card.target === "region" ? "biome hex" : "Mythos"}.`;
+  }
+}
+
+document.querySelector("#board-cancel-action").addEventListener("click", () => {
+  if (pendingMovementAbility || pendingTargetedMana || pendingHeavySlam) {
+    cancelMovementSelection();
+    render();
+  } else document.querySelector("#cancel-basic-card").click();
+});
+
+function resetCardPresentation() {
+  clearTimeout(cardPresentationTimer);
+  cardPresentationTimer = null;
+  cardPresentationQueue = [];
+  cardEffectTargets = [];
+  cardEventCursor = 0;
+  document.querySelector("#card-presentation").hidden = true;
+}
+
+function syncCardPresentation() {
+  for (const event of state.cardEvents || []) {
+    if (event.id <= cardEventCursor) continue;
+    cardEventCursor = event.id;
+    cardPresentationQueue.push(event);
+  }
+  showNextCardPresentation();
+}
+
+function showNextCardPresentation() {
+  if (cardPresentationTimer || !cardPresentationQueue.length) return;
+  const event = cardPresentationQueue.shift();
+  const card = event.unit || BasicCards.get(event.cardId, state);
+  if (!card) {
+    console.error("Cannot display played card.", event.cardId);
+    showToast(`Cannot display played card: ${event.cardId}.`);
+    showNextCardPresentation();
+    return;
+  }
+  const panel = document.querySelector("#card-presentation");
+  document.querySelector("#card-presentation-title").textContent = `PLAYER ${event.player} · ${event.phase === "play" ? "PLAYS" : "EFFECT"}`;
+  document.querySelector("#card-presentation-message").textContent = event.message || card.name;
+  if (event.unit) MythosCard.renderUnit(document.querySelector("#card-presentation-card"), card);
+  else BasicCard.render(document.querySelector("#card-presentation-card"), card);
+  panel.hidden = false;
+  cardEffectTargets = event.phase === "effect" ? event.targets : [];
+  paintCardEffects();
+  cardPresentationTimer = setTimeout(() => {
+    cardPresentationTimer = null;
+    cardEffectTargets = [];
+    panel.hidden = true;
+    paintCardEffects();
+    showNextCardPresentation();
+  }, reducedMotion.matches ? 700 : event.phase === "play" ? 1400 : 1000);
+}
+
+function markCardEffect(cell, x, y) {
+  const affected = cardEffectTargets.some((target) => {
+    const unit = state.units.find((item) => item.id === target.unitId && item.alive && item.location);
+    return (unit?.x ?? target.x) === x && (unit?.y ?? target.y) === y;
+  });
+  if (!affected) return;
+  cell.classList.add("is-card-effect");
+  const effect = document.createElement("span");
+  effect.className = "card-effect-label";
+  effect.textContent = "EFFECT";
+  effect.setAttribute("aria-hidden", "true");
+  cell.append(effect);
+}
+
+function paintCardEffects() {
+  elements.board.querySelectorAll(".is-card-effect").forEach((cell) => {
+    cell.classList.remove("is-card-effect");
+    cell.querySelector(".card-effect-label")?.remove();
+  });
+  if (!cardEffectTargets.length) return;
+  elements.board.querySelectorAll(".cell").forEach((cell) => markCardEffect(cell, Number(cell.dataset.x), Number(cell.dataset.y)));
+}
+
+function showEquipmentPreview() {
+  const attachment = getInspected()?.equipment;
+  if (!attachment) return;
+  const button = document.querySelector("#inspector-equipment");
+  const card = BasicCards.get(attachment.cardId, state);
+  if (card) return showBasicPreview(button, card);
+  const labels = {
+    "token:burned": "Attack dice are halved, rounding up.",
+    "token:freezing": "This Mythos cannot roll defense dice.",
+    "token:silenced": "This Mythos cannot use its abilities.",
+    "token:decay": "This Mythos has one defense die.",
+  };
+  const preview = document.querySelector("#basic-hand-preview");
+  const token = document.createElement("div");
+  token.className = "attachment-token-preview";
+  const title = document.createElement("strong");
+  title.textContent = BasicCards.attachmentName(attachment, state);
+  const text = document.createElement("p");
+  text.textContent = labels[attachment.cardId] || "Attached status token.";
+  token.append(title, text);
+  preview.replaceChildren(token);
+  preview.hidden = false;
+  positionBasicPreview(button, preview);
+}
+
+const equipmentButton = document.querySelector("#inspector-equipment");
+let equipmentPreviewVisibleOnPointerDown = false;
+equipmentButton.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") showEquipmentPreview(); });
+equipmentButton.addEventListener("pointerleave", () => { if (document.activeElement !== equipmentButton) hideBasicPreview(); });
+equipmentButton.addEventListener("pointerdown", () => { equipmentPreviewVisibleOnPointerDown = !document.querySelector("#basic-hand-preview").hidden; });
+equipmentButton.addEventListener("focus", showEquipmentPreview);
+equipmentButton.addEventListener("blur", hideBasicPreview);
+equipmentButton.addEventListener("click", (event) => {
+  if (event.detail ? !equipmentPreviewVisibleOnPointerDown : document.querySelector("#basic-hand-preview").hidden) showEquipmentPreview();
+  else hideBasicPreview();
+});
 
 function renderAttackDice(container, dice) {
   container.replaceChildren(...dice.map((die) => {
@@ -1117,7 +1288,8 @@ function renderAbilities(container, abilities = [], unit = null) {
     const mana = MythosAbilities.isMana(ability) || Boolean(MythosAbilities.targetedManaInfo(ability));
     const element = document.createElement((movement || action || mana) && unit ? "button" : "span");
     const implemented = movement || action || mana || MythosCombat.isAbilityImplemented(ability);
-    element.textContent = `${ability.name}${implemented ? "" : " (not active yet)"}`;
+    element.textContent = `${ability.name}${(movement || action || mana) && unit && ability.cost ? ` · ${ability.cost}` : ""}${implemented ? "" : " (not active yet)"}`;
+    element.title = `${ability.cost || "Passive"}: ${MythosAbilities.displayText(ability) || ability.text || ""}`;
     if (movement && unit) {
       element.type = "button";
       element.disabled = !canUseMovementAbility(unit);
@@ -1309,6 +1481,7 @@ function renderBoard() {
       if (isSpawnTile(x, y, 2)) cell.classList.add("is-spawn-two");
       if (isGoalTile(x, y, 1) || isGoalTile(x, y, 2)) cell.classList.add("is-goal");
       if (target) cell.classList.add(target.occupant || target.objective ? "is-duel" : "is-move");
+      markCardEffect(cell, x, y);
       if (isSelected) cell.classList.add("is-selected");
       if (lastMove) cell.classList.add("is-last-move");
       const basicCard = currentBasicCard();
@@ -1639,6 +1812,7 @@ function deployUnit(unit, x, y) {
   unit.location = keyFor(x, y);
   unit.alive = true;
   MythosCombat.onDeployment(state, unit);
+  BasicCards.recordDeployment(state, unit);
   state.deployedUnitId = unit.id;
   state.lastMove = { x, y };
   addLog(`${unit.name} deploys onto the field.`);

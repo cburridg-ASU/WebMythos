@@ -238,6 +238,24 @@
     return unit ? { index, ref, unit } : null;
   }
 
+  function cardEvent(game, phase, player, cardId, targets = [], message = "", unit = null) {
+    game.cardEventSequence = (game.cardEventSequence || 0) + 1;
+    game.cardEvents = [...(game.cardEvents || []), {
+      id: game.cardEventSequence, phase, player, cardId, targets, message, ...(unit ? { unit } : {}),
+    }].slice(-30);
+  }
+
+  function recordDeployment(game, unit) {
+    const snapshot = {
+      id: unit.id, mythosId: unit.mythosId, name: unit.name, image: unit.image,
+      biome: unit.biome, tags: [...(unit.tags || [])], abilities: (unit.abilities || []).map((ability) => ({ ...ability })),
+      health: unit.health, move: unit.move, defenseDice: unit.defenseDice, dice: [...unit.dice],
+    };
+    const targets = [{ x: unit.x, y: unit.y, unitId: unit.id }];
+    cardEvent(game, "play", unit.player, `unit:${unit.id}`, targets, "", snapshot);
+    cardEvent(game, "effect", unit.player, `unit:${unit.id}`, targets, `${unit.name} deploys.`, snapshot);
+  }
+
   function damageRegion(game, x, y) {
     const biome = game.map.biomes[y][x];
     const region = new Set([`${x},${y}`]);
@@ -251,14 +269,17 @@
         queue.push(next);
       }
     }
+    const affected = [];
     for (const unit of game.units) {
       if (!unit.alive || !unit.location || !region.has(`${unit.x},${unit.y}`)) continue;
+      affected.push({ x: unit.x, y: unit.y, unitId: unit.id });
       if (unit.equipment?.cardId === "wardens-shield") {
         discardEquipment(game, unit);
         continue;
       }
       damageUnit(game, unit, biome === "Woodlands" ? 2 : 1);
     }
+    return affected;
   }
 
   function damageUnit(game, unit, amount) {
@@ -332,6 +353,7 @@
     let target = null;
     let region = null;
     let recovered = null;
+    let affected = [];
     if (card.target === "region") {
       const match = typeof targetId === "string" && /^hex:([0-6]),([0-6])$/.exec(targetId);
       if (!match || !validRegionTarget(game, Number(match[1]), Number(match[2]))) return false;
@@ -347,7 +369,7 @@
     zone.hand.splice(handIndex, 1);
     if (card.id === "healing-potion") target.health = Math.min(target.maxHealth, target.health + 2);
     if (card.id === "mana-potion") game.mana[player - 1] += 4;
-    if (card.id === "shernade") damageRegion(game, region.x, region.y);
+    if (card.id === "shernade") affected = damageRegion(game, region.x, region.y);
     if (card.id === "blacksmith-tools") {
       zone.discard.splice(recovered.index, 1);
       if (recovered.unit) {
@@ -369,6 +391,9 @@
       discardEquipment(game, target);
       target.equipment = { cardId: card.id, owner: player };
     } else zone.discard.push(card.id);
+    if (target) affected = [{ x: target.x, y: target.y, unitId: target.id }];
+    cardEvent(game, "play", player, card.id, affected);
+    cardEvent(game, "effect", player, card.id, affected);
     return true;
   }
 
@@ -487,6 +512,7 @@
     active.priority = 3 - player;
     active.passes = 0;
     game.message = `Player ${player} casts ${card.name}.`;
+    cardEvent(game, "play", player, card.id);
     return true;
   }
 
@@ -506,6 +532,7 @@
     const target = game.units.find((unit) => unit.id === entry.targetId);
     const card = get(entry.cardId, game);
     let attached = false;
+    let affected = [];
     let outcome = `${card.name} resolves.`;
     if (entry.cardId === "counter-spell") {
       const index = game.reaction.stack.findIndex((spell) => spell.id === entry.targetId && spell.player !== entry.player);
@@ -538,6 +565,7 @@
           damageTaken: 0, desertKingBonus: 0, stuck: false, guardianBlessings: [], manaAbilitiesUsed: [], doomDefensePlayer: null });
         target.equipment = { cardId: "polymorph", owner: entry.player, returnToDeck: game.map.biomes[target.y][target.x] === "Glacial" };
         attached = true;
+        affected = [{ x: target.x, y: target.y, unitId: target.id }];
         outcome = `${card.name} transforms its target into Fluffle.`;
       }
     } else if (entry.cardId === "quick-switch") {
@@ -552,6 +580,7 @@
     }
     if (!attached) zone.discard.push(entry.cardId);
     game.message = outcome;
+    cardEvent(game, "effect", entry.player, entry.cardId, affected, outcome);
   }
 
   function passReaction(game, player, random = Math.random) {
@@ -613,6 +642,7 @@
       combat.onDeployment(game, replacement);
       objectives.updateControl(game);
       game.message = `Player ${player} switches ${target.name} for ${replacement.name}.`;
+      cardEvent(game, "effect", player, "quick-switch", [{ x, y, unitId: replacement.id }], game.message);
     } else if (pending.kind === "rune-summon" && pending.stage === "unit") {
       const ref = typeof choice === "string" ? mythosData.unitRef(choice) : null;
       if (!zone.deck.includes(ref) || !game.units.some((unit) => unit.id === choice && unit.player === player && unit.alive && !unit.location)) return false;
@@ -633,6 +663,7 @@
       combat.onDeployment(game, unit);
       objectives.updateControl(game);
       game.message = `Player ${player} deploys ${unit.name} with Rune Summon.`;
+      cardEvent(game, "effect", player, "rune-summon", [{ x, y, unitId: unit.id }], game.message);
     } else return false;
     reaction.choice = null;
     resumeReaction(game);
@@ -660,6 +691,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, viewForPlayer,
+    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
   };
 });
