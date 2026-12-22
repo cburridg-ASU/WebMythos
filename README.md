@@ -18,7 +18,9 @@ Image right-click and dragging are disabled as a casual deterrent, not copy prot
 
 ### Card backgrounds
 
-The team builder previews each Mythos as a card, using its biome frame (split diagonally for dual biomes) and selected abilities. Ability text scales to fit; exceptionally long descriptions can be scrolled.
+The team builder previews each Mythos as a card, using its biome frame (split diagonally for dual biomes) and selected abilities. In battle, the inspector and squad preview show the same cards with current health. Ability text scales to fit; exceptionally long descriptions can be scrolled.
+
+Use **Random team** in the team builder to replace the current draft with six random live Mythos and abilities. It avoids previous picks and duplicates where possible; save the team to keep the result.
 
 Edit [card-layouts.js](./card-layouts.js) to choose each Mythos's `orig` PNG from `assets/backgrounds/` and adjust its placement. `x` and `y` are percentage offsets from the center of the card's artwork area: positive values move right and down, negative values move left and up. `width` and `height` are percentages of that area; use `"auto"` for either dimension to preserve the image's proportions, or set both to numbers to size them independently. For example, `Topaz: { background: "orig2.png", x: -10, y: 5, width: 180, height: 110 }` moves the image left and down and sets its dimensions. The file includes all available Mythos artwork, including artwork not yet live; sheet names matched to the same artwork use the same entry. Add an entry for newly added artwork; unlisted Mythos use the centered `orig1.png` default. Invalid values and missing images are reported in the browser console.
 
@@ -55,13 +57,15 @@ Mythos stats and ability names come straight from the [Mythos Realms Google Shee
 
 ## Rules in this prototype
 
-- Two players take alternating turns. Inspect any Mythos to view its stats, then choose Move or Deploy for one of your own Mythos and select a highlighted tile.
+- Two players take alternating turns. Each turn, you may deploy one Mythos, then either attack with it or move and attack with a different Mythos already on the field. You may instead move and attack without deploying, or end your turn after deploying.
 - Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
-- After moving or deploying, if an opponent is adjacent or within ranged-die range, the Mythos may attack or end the turn. It cannot move again during that decision.
+- A newly deployed Mythos cannot move that turn. After moving or deploying, if an opponent is adjacent or within ranged-die range, that Mythos may attack or end the turn. Attacking ends the turn.
+- If a deployment leaves no attack or action available for another Mythos, the turn ends automatically.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
 - Random and saved teams use each Mythos's roster stats. Random matches need at least 12 live Mythos; saved teams can use duplicates. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.
 - Melee faces are two misses, three 1-damage hits and one 2-damage hit. Ranged faces are two misses, two half hits, one 1-damage hit and one 2-damage hit. Magic faces are three misses and three 1-damage hits. Defense faces are three misses and three blocks.
 - Each block cancels one opposing melee or ranged hit die, highest potential damage first; magic ignores blocks. After blocks, each pair of ranged half hits deals 1 damage, with an unpaired half dealing none. Ranged damage doubles against a Mythos with any melee attack dice, and melee damage doubles against one with any magic attack dice; the ranged half hits are paired before doubling. Magic has no extra damage against ranged.
+- The duel screen animates the actual rolls, blocks, misses, damage and defeats, then repeats the outcome on the map. Closing the duel skips the animation; reduced-motion settings show the result without moving dice.
 - A Mythos is removed when its HP reaches zero.
 - Reach the opposing gate or remove all opposing legends to win.
 - Use the circular-arrow button to restart the match.

@@ -99,7 +99,17 @@ const MythosObjectives = (() => {
     return { ...result, range, hit };
   }
 
-  return { SIZE, WIN_MANA, DEFENSE_DICE, createObjectives, startMana, objectiveAt, unitAt, points, updateControl, controlled, manaGain, canDeployAt, deploySpots, startTurn, attackableObjectives, attack };
+  function duelResult(unit, objective, result, outcome) {
+    return {
+      objective: true, attackerPosition: { x: unit.x, y: unit.y }, defenderPosition: { x: objective.x, y: objective.y },
+      attackerRolls: result.attacker, defenderRolls: result.defender, damageToAttacker: 0, damageToDefender: result.damageToDefender,
+      attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: null, defenderMaxHealth: null,
+      range: result.range, attackerName: unit.name, defenderName: "Objective", attackerPlayer: unit.player,
+      defenderPlayer: unit.player === 1 ? 2 : 1, attackerImage: unit.image, defenderImage: null, outcome,
+    };
+  }
+
+  return { SIZE, WIN_MANA, DEFENSE_DICE, createObjectives, startMana, objectiveAt, unitAt, points, updateControl, controlled, manaGain, canDeployAt, deploySpots, startTurn, attackableObjectives, attack, duelResult };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosObjectives;

@@ -17,7 +17,7 @@ const SEED_PATTERN = MythosMap.SEED_PATTERN;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "objectives.js", "ai-strategy.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js", "mythos-card.js", "mythos-card.css", "card-layouts.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "combat-presentation.js", "objectives.js", "ai-strategy.js", "mythos-data.js", "map-layout.js", "game.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js", "mythos-card.js", "mythos-card.css", "card-layouts.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/landscapes.js", (request, response) => {
@@ -88,7 +88,7 @@ function createGame(seed, teams = null) {
     [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
   }
   const units = teams ? teams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index))) : [1, 2].flatMap((player) => pool.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => MythosData.makeBaseUnit(mythos, player, index)));
-  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  const game = { id: crypto.randomUUID(), seed, board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units, currentPlayer: 1, pendingAttackUnitId: null, deployedUnitId: null, objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
   MythosObjectives.startTurn(game, 1);
   return game;
 }
@@ -132,8 +132,18 @@ function attackableFrom(game, unit) {
   }));
 }
 
+function otherUnitCanAct(game, deployed) {
+  return game.units.some((unit) => unit.id !== deployed.id && unit.player === deployed.player && unit.alive && unit.location && (
+    (unit.move > 0 && neighbors(unit.x, unit.y).some((spot) =>
+      MythosMap.isPlayable(game.seed, spot.x, spot.y) && occupant(game, spot.x, spot.y)?.player !== unit.player))
+    || (unit.dice.includes("ranged") && game.units.some((target) =>
+      target.alive && target.location && target.player !== unit.player && MythosCombat.hexDistance(unit, target) === 2))
+  ));
+}
+
 function advanceTurn(game, player) {
   game.pendingAttackUnitId = null;
+  game.deployedUnitId = null;
   if (player === 2) game.round += 1;
   game.currentPlayer = player === 1 ? 2 : 1;
   const winner = MythosObjectives.startTurn(game, game.currentPlayer);
@@ -154,13 +164,18 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   }
   if (!MythosMap.isPlayable(game.seed, action.x, action.y)) return false;
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
-  if (!unit || (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id)) return false;
+  if (!unit) return false;
+  const deploymentChoice = game.pendingAttackUnitId && game.pendingAttackUnitId === game.deployedUnitId;
+  if (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id && !(deploymentChoice && unit.location)) return false;
+  if (!unit.location && game.deployedUnitId) return false;
+  const attackOnly = game.pendingAttackUnitId === unit.id;
   const target = occupant(game, action.x, action.y);
-  if (game.pendingAttackUnitId === unit.id && !target) {
+  if (attackOnly && !target) {
     const objective = MythosObjectives.objectiveAt(game, action.x, action.y);
     if (!objective || !MythosObjectives.attackableObjectives(game, unit).includes(objective)) return false;
     const result = MythosObjectives.attack(game, MythosCombat, unit, objective, random);
     game.message = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
+    game.lastDuel = { id: crypto.randomUUID(), ...MythosObjectives.duelResult(unit, objective, result, game.message) };
     advanceTurn(game, player);
     return true;
   }
@@ -168,13 +183,14 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   const ranged = action.attackMode === "ranged";
   const range = ranged && unit.location ? MythosCombat.hexDistance(unit, { x: action.x, y: action.y }) : 1;
   if (ranged && (!target || target.player === player || !unit.location || !unit.dice.includes("ranged") || range < 1 || range > 2)) return false;
-  if (game.pendingAttackUnitId) {
+  if (attackOnly) {
     const distance = target && target.player !== player ? MythosCombat.hexDistance(unit, target) : 0;
     if (distance !== 1 && !(distance === 2 && ranged)) return false;
   }
-  const destination = ranged || game.pendingAttackUnitId ? { x: unit.x, y: unit.y } : canReach(game, unit, action.x, action.y);
+  const destination = ranged || attackOnly ? { x: unit.x, y: unit.y } : canReach(game, unit, action.x, action.y);
   if (!destination) return false;
   const wasDeployed = Boolean(unit.location);
+  if (!wasDeployed) game.deployedUnitId = unit.id;
   if (wasDeployed) game.board[unit.y][unit.x] = null;
   unit.x = destination.x;
   unit.y = destination.y;
@@ -182,6 +198,8 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   game.board[destination.y][destination.x] = unit.id;
   game.lastMove = { x: destination.x, y: destination.y };
   if (target) {
+    const defenderPosition = { x: target.x, y: target.y };
+    const defenderHealthBefore = target.health;
     const combat = MythosCombat.resolve(unit, target, range, random);
     const damage = MythosCombat.applyDamage(unit, target, combat);
     for (const defeated of [unit, target]) {
@@ -192,7 +210,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       defeated.y = null;
       defeated.location = null;
     }
-    game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
+    game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
     game.message = damage.outcome;
   } else {
     game.message = wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys onto the field.`;
@@ -206,13 +224,17 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
   } else {
     const remaining = [1, 2].filter((side) => game.units.some((candidate) => candidate.player === side && candidate.alive));
+    const canAttack = !target && attackableFrom(game, unit);
+    const anotherCanAct = !target && !wasDeployed && otherUnitCanAct(game, unit);
     if (remaining.length < 2) {
       game.gameOver = true;
       game.winner = remaining[0] ?? null;
       game.message = remaining.length ? `Player ${remaining[0]} wins. The final rival is defeated.` : "Both sides are defeated. The match is a draw.";
-    } else if (!target && attackableFrom(game, unit)) {
+    } else if (canAttack || anotherCanAct) {
       game.pendingAttackUnitId = unit.id;
-      game.message = `${unit.name} can attack or end the turn.`;
+      game.message = !canAttack ? "Select another Mythos on the field to move or attack, or end the turn."
+        : anotherCanAct ? `${unit.name} can attack, or another Mythos already on the field can move.`
+          : `${unit.name} can attack or end the turn.`;
     } else {
       advanceTurn(game, player);
     }

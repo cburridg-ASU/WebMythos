@@ -458,7 +458,6 @@ body.commander-theme #team-form {
   align-items: start;
 }
 body.commander-theme .team-catalog:not([hidden]) { border-color: #849287; background: #303833; color: #fff0c8; }
-body.commander-theme .catalog-feature { background: radial-gradient(circle, #71846c, #303a33); color: #fff0c8; }
 body.commander-theme .catalog-stats > div { border-color: #87938480; background: #222b26; color: #fff2d6; }
 body.commander-theme .catalog-stats span { color: #c4d5c4; }
 body.commander-theme .catalog-abilities { color: #e4ede8; }
@@ -669,12 +668,9 @@ body.commander-theme .team-panel .team-mythos-options .has-mythos-biome,
 body.commander-theme .team-panel .team-mythos-options input:checked + span.has-mythos-biome {
   background-image: linear-gradient(#17221ec9, #17221ec9), var(--mythos-biome);
 }
-body.commander-theme .team-panel .team-feature.has-mythos-biome,
-body.commander-theme .catalog-feature.has-mythos-biome,
-body.commander-theme .squad-preview-hero.has-mythos-biome {
+body.commander-theme .team-panel .team-feature.has-mythos-biome {
   background-image: linear-gradient(#17221e99, #17221ee6), var(--mythos-biome);
 }
-body.commander-theme .game-view .inspector-portrait.has-mythos-biome,
 body.commander-theme .game-view .piece.has-mythos-biome,
 body.commander-theme .game-view .legend-portrait.has-mythos-biome {
   background-image: var(--mythos-biome);
@@ -739,18 +735,7 @@ body.commander-theme #squad-panel .squad-preview:not([hidden]) {
   min-width: 0;
   padding: 18px;
 }
-body.commander-theme .squad-preview-hero {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 12px;
-  border: 1px solid #c8b07b80;
-  background: radial-gradient(circle at 20% 50%, #72876c, #3a443c 55%, #30342e);
-}
-body.commander-theme .squad-preview-hero img { width: 150px; height: 150px; max-width: 100%; object-fit: contain; }
 body.commander-theme .squad-preview-location { color: #c8e3cc; font: 800 11px "Alegreya Sans", sans-serif; letter-spacing: .1em; }
-body.commander-theme .squad-preview-hero h3 { margin: 6px 0 0; color: #fff1d2; font: 700 25px/1.1 "Cinzel", serif; overflow-wrap: anywhere; }
 body.commander-theme .squad-preview-health,
 body.commander-theme .squad-preview-stats,
 body.commander-theme .squad-preview-dice,
@@ -826,19 +811,6 @@ body.commander-theme .game-view .unit-inspector {
   border-color: #e5c27d;
   background: linear-gradient(155deg, #61503a, #30352e);
 }
-body.commander-theme .game-view .inspector-hero {
-  grid-template-columns: 1fr;
-  justify-items: center;
-  gap: 5px;
-  text-align: center;
-}
-body.commander-theme .game-view .inspector-portrait {
-  width: 100%;
-  height: 130px;
-  border: 0;
-  background: radial-gradient(circle, #718971, #34443b 70%, transparent);
-}
-body.commander-theme .game-view .inspector-name { font-size: 19px; }
 body.commander-theme .game-view .inspector-health-meter {
   display: block;
   height: 6px;
@@ -885,10 +857,10 @@ body.commander-theme .combat-versus { align-self: center; color: #ffe39a; font-s
 body.commander-theme .combat-die {
   border-radius: 0;
   clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
-  background: #bf513d;
+  background: var(--combat-die-color, #bf513d);
   box-shadow: none;
 }
-body.commander-theme .combat-player-two .combat-die { background: #167f92; box-shadow: none; }
+body.commander-theme .combat-player-two .combat-die { background: var(--combat-die-color, #167f92); box-shadow: none; }
 body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
 
 @media (min-width: 701px) {
@@ -1025,9 +997,6 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
   }
   body.commander-theme #squad-panel .roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.commander-theme #squad-panel .squad-preview:not([hidden]) { padding: 12px; }
-  body.commander-theme .squad-preview-hero { grid-template-columns: 100px minmax(0, 1fr); }
-  body.commander-theme .squad-preview-hero img { width: 100px; height: 100px; }
-  body.commander-theme .squad-preview-hero h3 { font-size: 19px; }
   body.commander-theme .game-view .unit-inspector { grid-template-columns: minmax(0, 1fr); }
   body.commander-theme .game-view .inspector-hero { grid-column: 1; grid-template-columns: 100px minmax(0, 1fr); text-align: left; }
   body.commander-theme .game-view .inspector-portrait { width: 100px; height: 100px; }

@@ -7,6 +7,7 @@
   container-type: inline-size;
   color: #080808;
 }
+.game-mythos-card { grid-column: 1 / -1; width: min(100%, 340px); min-width: 0; justify-self: center; }
 .mythos-card-scene {
   position: absolute;
   inset: 4%;

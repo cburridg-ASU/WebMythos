@@ -43,7 +43,7 @@ test("hosted game serves Commander theme and artwork", async () => {
   await once(server, "listening");
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js", "card-layouts.js", "mythos-card.js", "mythos-card.css"]) {
+    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js", "card-layouts.js", "mythos-card.js", "mythos-card.css", "combat-presentation.js"]) {
       const response = await fetch(`${base}/${file}`);
       assert.equal(response.status, 200, file);
       assert.equal(await response.text(), fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
@@ -71,6 +71,8 @@ test("two clients share a room and only the active player can move", async () =>
   let replacement;
   let customHost;
   let customGuest;
+  const firstMythos = MythosData.catalog[0];
+  const originalBiome = firstMythos.biome;
   try {
     const artwork = [
       ["characters", "Characters", "Screenshot 2026-12-09 143330.png"],
@@ -127,6 +129,7 @@ test("two clients share a room and only the active player can move", async () =>
     const [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
     assert.deepEqual(hostMove.game, guestMove.game);
     assert.equal(hostMove.game.currentPlayer, 2);
+    assert.equal(hostMove.game.deployedUnitId, null);
     guest.socket.terminate();
     assert.deepEqual((await host.next("room")).connected, [true, false]);
     guest = client(server.address().port);
@@ -176,6 +179,12 @@ test("two clients share a room and only the active player can move", async () =>
       return hostUpdate.game;
     };
     await play(guest, guestUnit.id, 6, 5);
+    const reinforcement = hostMove.game.units[1];
+    host.send({ type: "action", unitId: reinforcement.id, x: 0, y: 5 });
+    const [hostReinforced, guestReinforced] = await Promise.all([host.next("game"), guest.next("game")]);
+    assert.deepEqual(hostReinforced.game, guestReinforced.game);
+    assert.equal(hostReinforced.game.deployedUnitId, reinforcement.id);
+    assert.equal(hostReinforced.game.currentPlayer, 1);
     await play(host, unit.id, 2, 1);
     await play(guest, guestUnit.id, 5, 5);
     await play(host, unit.id, 4, 1);
@@ -217,6 +226,8 @@ test("two clients share a room and only the active player can move", async () =>
     assert.equal(duel.lastDuel.attackerPlayer, 1);
     assert.equal(duel.lastDuel.defenderPlayer, 2);
     assert.deepEqual(duel.lastDuel.attackerPosition, { x: 3, y: 1 });
+    assert.deepEqual(duel.lastDuel.defenderPosition, { x: 4, y: 1 });
+    assert.equal(duel.lastDuel.defenderHealthBefore, rematchDefender.health);
     assert.equal(duel.lastDuel.attackerRolls.length, rematchAttacker.dice.length);
     assert.equal(duel.lastDuel.defenderRolls.length, rematchDefender.defenseDice);
     assert.ok(duel.lastDuel.defenderRolls.every((roll) => roll.type === "defense"));
@@ -242,6 +253,7 @@ test("two clients share a room and only the active player can move", async () =>
     customGuest = client(server.address().port);
     await Promise.all([once(customHost.socket, "open"), once(customGuest.socket, "open")]);
     const makeTeam = (mythosId) => Array.from({ length: 6 }, () => ({ mythosId, abilities: [] }));
+    firstMythos.biome = "Ocean Mountains";
     const hostTeam = makeTeam(MythosData.catalog[0].id);
     const guestTeam = makeTeam(MythosData.catalog[1].id);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom" });
@@ -274,6 +286,8 @@ test("two clients share a room and only the active player can move", async () =>
     assert.equal(customGame.game.seed, "v6-00000048");
     assert.deepEqual(customGame.game.objectives.map(({ x, y }) => [x, y]), [[2, 0], [0, 1], [5, 6], [6, 5], [3, 3]]);
     assert.equal(customGame.game.units.length, 12);
+    assert.equal(customGame.game.units[0].biome, "Ocean Mountains");
+    firstMythos.biome = "Desert";
     for (const [unit, expected] of [[customGame.game.units[0], hostTeam[0]], [customGame.game.units[6], guestTeam[0]]]) {
       assert.equal(unit.mythosId, expected.mythosId);
       const { baseStats } = MythosData.catalog.find((item) => item.id === expected.mythosId);
@@ -288,7 +302,9 @@ test("two clients share a room and only the active player can move", async () =>
     const [hostDeploy, guestDeploy] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
     assert.deepEqual(hostDeploy.game, guestDeploy.game);
     assert.equal(hostDeploy.game.board[0][2], customGame.game.units[0].id);
+    assert.equal(hostDeploy.game.units[0].biome, "Ocean Mountains");
   } finally {
+    firstMythos.biome = originalBiome;
     host?.socket.terminate();
     guest?.socket.terminate();
     replacement?.socket.terminate();

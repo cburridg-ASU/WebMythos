@@ -159,5 +159,14 @@ const MythosCard = (() => {
     if (observer) observer.observe(card);
   }
 
-  return { render, clear, frames };
+  function renderUnit(target, unit) {
+    const abilities = unit.abilities || [];
+    const biome = unit.biome ?? MythosData.catalog.find((item) => item.id === unit.mythosId)?.biome;
+    render(target, {
+      id: unit.mythosId, name: unit.name, image: unit.image, biome, abilities,
+      baseStats: { health: unit.health, move: unit.move, defenseDice: unit.defenseDice, dice: unit.dice },
+    }, abilities.map((ability) => ability.name));
+  }
+
+  return { render, renderUnit, clear, frames };
 })();

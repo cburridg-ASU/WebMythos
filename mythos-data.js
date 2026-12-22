@@ -397,11 +397,33 @@ const MythosData = (() => {
     return chosen.slice(0, abilityPicks);
   }
 
+  function randomTeam(previous, random = Math.random) {
+    if (!Array.isArray(previous)) throw new Error("Cannot replace an invalid team draft.");
+    if (!catalog.length) throw new Error("No live Mythos are available.");
+    const result = [];
+    let remaining = catalog.filter((mythos) => !previous.some((member) => member.mythosId === mythos.id));
+    let fallback = catalog.filter((mythos) => previous.some((member) => member.mythosId === mythos.id));
+    while (result.length < teamSize) {
+      if (!remaining.length) {
+        remaining = fallback.length ? fallback : [...catalog];
+        fallback = [];
+      }
+      const mythos = remaining.splice(Math.floor(random() * remaining.length), 1)[0];
+      const abilities = [...new Set((mythos.abilities || []).map((ability) => ability.name))];
+      const picks = [];
+      while (picks.length < abilityPicks && abilities.length) {
+        picks.push(abilities.splice(Math.floor(random() * abilities.length), 1)[0]);
+      }
+      result.push({ mythosId: mythos.id, abilities: picks });
+    }
+    return result;
+  }
+
   function makeUnit(member, player, index) {
     const mythos = catalog.find((item) => item.id === member.mythosId);
     const stats = mythos.baseStats;
     return {
-      name: mythos.name, image: mythos.image, mythosId: mythos.id,
+      name: mythos.name, image: mythos.image, mythosId: mythos.id, biome: mythos.biome,
       player, id: `mythos-${player}-${index}`, move: stats.move,
       health: stats.health, maxHealth: stats.health, dice: [...stats.dice],
       defenseDice: stats.defenseDice, abilities: chooseAbilities(mythos, member.abilities), abilityPool: mythos.abilities || [],
@@ -417,7 +439,7 @@ const MythosData = (() => {
   }
 
   restoreCache();
-  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
+  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, randomTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;

@@ -7,11 +7,13 @@
   const emptyTeam = document.querySelector("#team-empty");
   const countLabel = document.querySelector("#team-count");
   const addButton = document.querySelector("#add-mythos");
+  const randomFillButton = document.querySelector("#random-fill-team");
   const status = document.querySelector("#team-status");
   const startStatus = document.querySelector("#local-start-status");
   const mode = document.querySelector("#local-mode");
   const catalogPanel = document.querySelector("#team-catalog");
-  const catalogSelect = document.querySelector("#catalog-mythos");
+  const catalogOptions = document.querySelector("#catalog-mythos-options");
+  const catalogCard = document.querySelector("#catalog-card");
   const browseButton = document.querySelector("#browse-mythos");
   const editButton = document.querySelector("#edit-team");
   const editingControls = document.querySelector("#team-editing-controls");
@@ -35,6 +37,29 @@
     });
   }
 
+  function renderMythosOptions(container, name, selectedId) {
+    container.replaceChildren();
+    MythosData.catalog.forEach((mythos) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = name;
+      input.value = mythos.id;
+      input.checked = mythos.id === selectedId;
+      const content = document.createElement("span");
+      MythosData.paintBiome(content, mythos);
+      const image = document.createElement("img");
+      image.src = mythos.image;
+      image.alt = "";
+      image.loading = "lazy";
+      const title = document.createElement("span");
+      title.textContent = mythos.name;
+      content.append(image, title);
+      label.append(input, content);
+      container.append(label);
+    });
+  }
+
   function renderTeam(team, openIndex = 0) {
     team = team.filter((member) => MythosData.catalog.some((item) => item.id === member.mythosId));
     MythosCard.clear(slots);
@@ -43,6 +68,7 @@
     emptyTeam.hidden = team.length > 0;
     countLabel.textContent = `${team.length} / ${MythosData.teamSize} Mythos${team.length ? "" : " — add a Mythos to get started."}`;
     addButton.disabled = !MythosData.catalog.length || team.length >= MythosData.teamSize;
+    randomFillButton.disabled = !MythosData.catalog.length;
     team.forEach((member, index) => {
       const prefix = `member-${index}`;
       const card = document.createElement("details");
@@ -83,25 +109,7 @@
       });
       overview.append(slot);
       const mythosOptions = card.querySelector(".team-mythos-options");
-      MythosData.catalog.forEach((mythos) => {
-        const label = document.createElement("label");
-        const input = document.createElement("input");
-        input.type = "radio";
-        input.name = `${prefix}-mythos`;
-        input.value = mythos.id;
-        input.checked = mythos.id === member.mythosId;
-        const content = document.createElement("span");
-        MythosData.paintBiome(content, mythos);
-        const image = document.createElement("img");
-        image.src = mythos.image;
-        image.alt = "";
-        image.loading = "lazy";
-        const name = document.createElement("span");
-        name.textContent = mythos.name;
-        content.append(image, name);
-        label.append(input, content);
-        mythosOptions.append(label);
-      });
+      renderMythosOptions(mythosOptions, `${prefix}-mythos`, member.mythosId);
       function updateMythos(preferred) {
         const mythos = MythosData.catalog.find((item) => item.id === field(`${prefix}-mythos`).value);
         const stats = mythos.baseStats;
@@ -181,9 +189,7 @@
   function renderCatalog(mythos) {
     const stats = mythos.baseStats;
     const counts = stats.dice.reduce((total, type) => ({ ...total, [type]: (total[type] || 0) + 1 }), {});
-    document.querySelector("#catalog-image").src = mythos.image;
-    MythosData.paintBiome(document.querySelector(".catalog-feature"), mythos);
-    document.querySelector("#catalog-name").textContent = mythos.name;
+    MythosCard.render(catalogCard, mythos, (mythos.abilities || []).slice(0, MythosData.abilityPicks).map((ability) => ability.name));
     const description = document.querySelector("#catalog-description");
     description.textContent = mythos.description || "";
     description.hidden = !mythos.description;
@@ -219,14 +225,20 @@
       status.textContent = "The Mythos catalog is empty.";
       return;
     }
-    catalogSelect.replaceChildren(...MythosData.catalog.map((item) => new Option(item.name, item.id)));
-    catalogSelect.value = mythos ? mythos.id : MythosData.catalog[0].id;
-    renderCatalog(mythos || MythosData.catalog[0]);
+    const selected = mythos || MythosData.catalog[0];
+    renderMythosOptions(catalogOptions, "catalog-mythos", selected.id);
     form.hidden = true;
     editingControls.hidden = true;
     browseButton.hidden = true;
     editButton.hidden = false;
     catalogPanel.hidden = false;
+    renderCatalog(selected);
+    const checked = catalogOptions.querySelector("input:checked");
+    const listRect = catalogOptions.getBoundingClientRect();
+    const selectedRect = checked.parentElement.getBoundingClientRect();
+    if (selectedRect.top < listRect.top || selectedRect.bottom > listRect.bottom) {
+      catalogOptions.scrollTop += selectedRect.top - listRect.top;
+    }
   }
 
   async function openTeams(featuredId = null) {
@@ -243,17 +255,17 @@
     if (featuredId !== null) showCatalog(featuredId);
     else showTeam();
     if (!panel.open) panel.showModal();
-    if (featuredId !== null && !catalogPanel.hidden) catalogSelect.focus();
+    if (featuredId !== null && !catalogPanel.hidden) catalogOptions.querySelector("input:checked").focus({ preventScroll: true });
   }
   document.querySelector("#open-teams").addEventListener("click", () => openTeams());
   document.querySelector("#featured-view").addEventListener("click", () => openTeams(commanderShowcase.currentId));
   browseButton.addEventListener("click", () => {
     showCatalog(MythosData.catalog[0]?.id);
-    if (!catalogPanel.hidden) catalogSelect.focus();
+    if (!catalogPanel.hidden) catalogOptions.querySelector("input:checked").focus({ preventScroll: true });
   });
   editButton.addEventListener("click", () => { showTeam(); browseButton.focus(); });
-  catalogSelect.addEventListener("change", () => {
-    const mythos = MythosData.catalog.find((item) => item.id === catalogSelect.value);
+  catalogOptions.addEventListener("change", (event) => {
+    const mythos = MythosData.catalog.find((item) => item.id === event.target.value);
     if (mythos) renderCatalog(mythos);
     else status.textContent = "That Mythos is no longer available. Reopen the catalog to refresh it.";
   });
@@ -268,7 +280,7 @@
       showTeam();
       status.textContent = "No live Mythos are available. Saved teams have not been changed.";
     } else if (viewingCatalog) {
-      showCatalog(catalogSelect.value);
+      showCatalog(catalogOptions.querySelector("input:checked")?.value);
     }
     if (removed) status.textContent = "Some Mythos are no longer live. Review your team; saved teams have not been changed.";
   });
@@ -297,6 +309,18 @@
     renderTeam(draft, draft.length - 1);
     if (document.body.classList.contains("commander-theme")) overview.querySelectorAll("button")[draft.length - 1].focus();
     else slots.lastElementChild.querySelector("summary").focus();
+  });
+  randomFillButton.addEventListener("click", () => {
+    if (!MythosData.catalog.length) {
+      status.textContent = "No live Mythos are available. Saved teams have not been changed.";
+      return;
+    }
+    const filled = MythosData.randomTeam(readDraft());
+    drafts[editingPlayer] = filled;
+    markDirty();
+    renderTeam(filled);
+    if (document.body.classList.contains("commander-theme")) overview.querySelector("button").focus();
+    else slots.firstElementChild.querySelector("summary").focus();
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();

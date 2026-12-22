@@ -79,6 +79,9 @@ test("the relocated center objective can be attacked after moving", () => {
   assert.equal(game.pendingAttackUnitId, unit.id);
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 3, y: 1 }, rolls([0, 5, 5, 5])), true);
   assert.equal(game.objectives.find((objective) => objective.home === 0).bonus[0], 1);
+  assert.equal(game.lastDuel.objective, true);
+  assert.deepEqual(game.lastDuel.defenderPosition, { x: 3, y: 1 });
+  assert.equal(game.lastDuel.defenderRolls.length, 3);
 });
 
 test("corner maps deploy on both adjoining edges and win at the opposite base", () => {
@@ -113,6 +116,58 @@ test("server validates turns and spawn positions", () => {
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
   assert.equal(game.board[1][0], unit.id);
   assert.equal(game.currentPlayer, 2);
+  assert.equal(game.pendingAttackUnitId, null);
+  assert.equal(performAction(game, 1, { unitId: unit.id, endTurn: true }), false);
+});
+
+test("deployment ends automatically when another friendly Mythos has no legal action", () => {
+  const game = createGame("v2-1234abcd");
+  const deployed = game.units[0];
+  const stuck = game.units[1];
+  Object.assign(stuck, { x: 2, y: 2, location: "2,2", move: 0, dice: ["melee"] });
+  game.board[2][2] = stuck.id;
+  assert.equal(performAction(game, 1, { unitId: deployed.id, x: 0, y: 1 }), true);
+  assert.equal(game.currentPlayer, 2);
+  assert.equal(game.pendingAttackUnitId, null);
+});
+
+test("deployment keeps the turn when an existing immobile Mythos can attack at range", () => {
+  const game = createGame("v2-1234abcd");
+  const deployed = game.units[0];
+  const archer = game.units[1];
+  const defender = game.units[6];
+  Object.assign(archer, { x: 2, y: 3, location: "2,3", move: 0, dice: ["ranged"] });
+  Object.assign(defender, { x: 4, y: 3, location: "4,3", health: 5, dice: [] });
+  game.board[3][2] = archer.id;
+  game.board[3][4] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: deployed.id, x: 0, y: 1 }), true);
+  assert.equal(game.currentPlayer, 1);
+  assert.equal(game.pendingAttackUnitId, deployed.id);
+  assert.equal(performAction(game, 1, { unitId: archer.id, x: 4, y: 3, attackMode: "ranged" }, rolls([0])), true);
+  assert.equal(defender.health, 4);
+  assert.equal(game.currentPlayer, 2);
+});
+
+test("deployment allows one existing unit to move and attack, but not another deployment or moving the newcomer", () => {
+  const game = createGame("v2-1234abcd");
+  const deployed = game.units[0];
+  const existing = game.units[1];
+  const defender = game.units[6];
+  Object.assign(existing, { x: 1, y: 3, location: "1,3", move: 1, dice: ["melee"] });
+  Object.assign(defender, { x: 3, y: 3, location: "3,3", health: 5, dice: [] });
+  game.board[3][1] = existing.id;
+  game.board[3][3] = defender.id;
+  assert.equal(performAction(game, 1, { unitId: deployed.id, x: 0, y: 1 }), true);
+  assert.equal(game.deployedUnitId, deployed.id);
+  assert.equal(performAction(game, 1, { unitId: deployed.id, x: 1, y: 1 }), false);
+  assert.equal(performAction(game, 1, { unitId: game.units[2].id, x: 0, y: 5 }), false);
+  assert.equal(performAction(game, 1, { unitId: existing.id, x: 2, y: 3 }), true);
+  assert.equal(game.pendingAttackUnitId, existing.id);
+  assert.equal(performAction(game, 1, { unitId: deployed.id, x: 1, y: 1 }), false);
+  assert.equal(performAction(game, 1, { unitId: existing.id, x: 3, y: 3 }, rolls([0])), true);
+  assert.equal(defender.health, 4);
+  assert.equal(game.currentPlayer, 2);
+  assert.equal(game.deployedUnitId, null);
 });
 
 test("deployment stays on an open eligible objective regardless of speed", () => {
@@ -203,6 +258,8 @@ test("server attacks from an adjacent hex and prevents passing through opponents
   assert.equal(game.board[3][3], attacker.id);
   assert.equal(game.board[3][4], null);
   assert.equal(game.lastDuel.damageToDefender, 1);
+  assert.equal(game.lastDuel.defenderHealthBefore, 1);
+  assert.deepEqual(game.lastDuel.defenderPosition, { x: 4, y: 3 });
   assert.equal(game.lastDuel.defenderRolls.length, 0);
 });
 

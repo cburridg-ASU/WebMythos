@@ -52,6 +52,7 @@ const state = {
   selectedId: null,
   inspectedId: null,
   pendingAttackUnitId: null,
+  deployedUnitId: null,
   reachable: new Map(),
   round: 1,
   gameOver: false,
@@ -83,9 +84,8 @@ const elements = {
   duelRecap: document.querySelector("#duel-recap"),
   biomeBackdrops: document.querySelectorAll(".biome-backdrop"),
   inspector: document.querySelector("#unit-inspector"),
-  inspectorImage: document.querySelector("#inspector-image"),
+  inspectorCard: document.querySelector("#inspector-card"),
   inspectorTeam: document.querySelector("#inspector-team"),
-  inspectorName: document.querySelector("#inspector-name"),
   inspectorMove: document.querySelector("#inspector-move"),
   inspectorHp: document.querySelector("#inspector-hp"),
   inspectorDefense: document.querySelector("#inspector-defense"),
@@ -93,9 +93,8 @@ const elements = {
   inspectorAbilities: document.querySelector("#inspector-abilities"),
   moveInspected: document.querySelector("#move-inspected"),
   squadPreview: document.querySelector("#squad-preview"),
-  squadPreviewImage: document.querySelector("#squad-preview-image"),
+  squadPreviewCard: document.querySelector("#squad-preview-card"),
   squadPreviewLocation: document.querySelector("#squad-preview-location"),
-  squadPreviewName: document.querySelector("#squad-preview-name"),
   squadPreviewHp: document.querySelector("#squad-preview-hp"),
   squadPreviewHealthBar: document.querySelector("#squad-preview-health-bar"),
   squadPreviewMove: document.querySelector("#squad-preview-move"),
@@ -156,7 +155,7 @@ function showMainMenu() {
   if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
   if (document.querySelector("#victory-panel").open) document.querySelector("#victory-panel").close();
-  closeCombatOverlay();
+  cancelCombatOverlay();
   document.querySelector("#game-view").hidden = true;
   document.querySelector("#main-menu").hidden = false;
 }
@@ -311,13 +310,14 @@ function setupGame() {
   if (elements.squadPanel.open) elements.squadPanel.close();
   if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
-  closeCombatOverlay();
+  cancelCombatOverlay();
   state.board = makeBoard();
   state.units = createUnits();
   state.currentPlayer = 1;
   state.selectedId = null;
   state.inspectedId = null;
   state.pendingAttackUnitId = null;
+  state.deployedUnitId = null;
   state.reachable = new Map();
   state.round = 1;
   state.moveCount = 0;
@@ -407,16 +407,40 @@ function isOwnAttackPhase() {
   return Boolean(state.pendingAttackUnitId && (!window.onlineSession?.inRoom || window.onlineSession.player === state.currentPlayer));
 }
 
+function isDeploymentChoice() {
+  return isOwnAttackPhase() && state.pendingAttackUnitId === state.deployedUnitId;
+}
+
+function canSelectTurnUnit(unit) {
+  return !isOwnAttackPhase() || unit.id === state.pendingAttackUnitId
+    || Boolean(isDeploymentChoice() && unit.player === state.currentPlayer && unit.location);
+}
+
+function otherUnitCanAct(unit) {
+  return state.units.some((other) =>
+    other.id !== unit.id && other.player === unit.player && other.alive && other.location && collectReachable(other).size);
+}
+
+function attackPrompt() {
+  if (!isDeploymentChoice()) return "Choose a highlighted opponent to attack, or end your turn.";
+  const deployed = state.units.find((unit) => unit.id === state.deployedUnitId);
+  if (!deployed || !collectAttackTargets(deployed).size) return "Select another Mythos on the field to move or attack, or end your turn.";
+  return otherUnitCanAct(deployed)
+    ? "Attack with the deployed Mythos, select another on the field to move, or end your turn."
+    : "Attack with the deployed Mythos, or end your turn.";
+}
+
 function inspectUnit(unit) {
   if (!unit || !unit.alive || state.gameOver) return;
-  if (isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId) {
+  if (!canSelectTurnUnit(unit)) {
     showToast("Attack with the moved Mythos or end your turn.");
     return;
   }
   state.inspectedId = unit.id;
-  state.selectedId = isOwnAttackPhase() ? unit.id : null;
-  state.reachable = isOwnAttackPhase() ? collectAttackTargets(unit) : new Map();
-  elements.promptText.textContent = isOwnAttackPhase() ? "Choose a highlighted opponent to attack, or end your turn." : unit.player === state.currentPlayer
+  const attackOnly = isOwnAttackPhase() && unit.id === state.pendingAttackUnitId;
+  state.selectedId = attackOnly ? unit.id : null;
+  state.reachable = attackOnly ? collectAttackTargets(unit) : new Map();
+  elements.promptText.textContent = attackOnly ? attackPrompt() : unit.player === state.currentPlayer
     ? `${unit.name} is ready.`
     : `${unit.name} belongs to Player ${unit.player}.`;
   elements.cancel.hidden = true;
@@ -436,7 +460,7 @@ function focusInspector() {
 function chooseUnit(unit) {
   const ownTurn = unit?.alive && !state.gameOver && !aiTurnActive() && unit.player === state.currentPlayer
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player));
-  if (ownTurn && !isOwnAttackPhase()) selectUnit(unit);
+  if (ownTurn && canSelectTurnUnit(unit)) selectUnit(unit);
   else inspectUnit(unit);
 }
 
@@ -451,15 +475,16 @@ function selectUnit(unit) {
     showToast("It is not that side's turn.");
     return;
   }
-  if (isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId) {
+  if (!canSelectTurnUnit(unit)) {
     showToast("Attack with the moved Mythos or end your turn.");
     return;
   }
 
   state.selectedId = unit.id;
   state.inspectedId = unit.id;
-  state.reachable = isOwnAttackPhase() ? collectAttackTargets(unit) : collectReachable(unit);
-  elements.promptText.textContent = isOwnAttackPhase() ? "Choose a highlighted opponent to attack, or end your turn." : unit.location
+  const attackOnly = isOwnAttackPhase() && unit.id === state.pendingAttackUnitId;
+  state.reachable = attackOnly ? collectAttackTargets(unit) : collectReachable(unit);
+  elements.promptText.textContent = attackOnly ? attackPrompt() : unit.location
     ? `${unit.name} can move to a connected space or strike a rival.`
     : `${unit.name} is in the bench. Choose a highlighted open deployment objective.`;
   elements.cancel.hidden = isOwnAttackPhase();
@@ -482,10 +507,8 @@ function render() {
   elements.biomeBackdrops.forEach((backdrop) => backdrop.classList.toggle("is-visible", backdrop.dataset.biome === selectedBiome));
   elements.inspector.hidden = !inspected;
   if (inspected) {
-    elements.inspectorImage.src = inspected.image;
-    MythosData.paintBiome(elements.inspectorImage, inspected);
+    MythosCard.renderUnit(elements.inspectorCard, inspected);
     elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
-    elements.inspectorName.textContent = inspected.name;
     elements.inspectorHp.textContent = `${inspected.health}/${inspected.maxHealth}`;
     elements.inspector.style.setProperty("--health", `${healthPercent(inspected)}%`);
     elements.inspectorMove.textContent = inspected.move;
@@ -496,6 +519,8 @@ function render() {
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
   } else {
+    MythosCard.clear(elements.inspectorCard);
+    elements.inspectorCard.replaceChildren();
     elements.legendCard.innerHTML = '<div class="empty-portrait" aria-hidden="true">✳</div><div class="legend-info"><p class="legend-name">No unit selected</p></div>';
     elements.legendStats.hidden = true;
     document.querySelector(".mini-die")?.remove();
@@ -533,17 +558,19 @@ function renderAbilities(container, abilities = []) {
 function canUseSquadUnit(unit) {
   return unit.alive && !state.gameOver && !aiTurnActive()
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player))
-    && (!isOwnAttackPhase() || unit.id === state.pendingAttackUnitId);
+    && canSelectTurnUnit(unit);
 }
 
 function renderSquadPreview(unit) {
   elements.squadPreview.hidden = !unit;
-  if (!unit) return;
+  if (!unit) {
+    MythosCard.clear(elements.squadPreviewCard);
+    elements.squadPreviewCard.replaceChildren();
+    return;
+  }
   squadPreviewId = unit.id;
-  elements.squadPreviewImage.src = unit.image;
-  MythosData.paintBiome(elements.squadPreviewImage.parentElement, unit);
+  MythosCard.renderUnit(elements.squadPreviewCard, unit);
   elements.squadPreviewLocation.textContent = !unit.alive ? "DEFEATED" : unit.location ? "ON THE FIELD" : "IN YOUR SQUAD";
-  elements.squadPreviewName.textContent = unit.name;
   elements.squadPreviewHp.textContent = `${unit.health} / ${unit.maxHealth}`;
   elements.squadPreviewHealthBar.style.width = `${healthPercent(unit)}%`;
   elements.squadPreviewMove.textContent = unit.move;
@@ -571,6 +598,8 @@ function renderBoard() {
 
       cell.type = "button";
       cell.className = "cell";
+      cell.dataset.x = x;
+      cell.dataset.y = y;
       cell.style.left = `${(x + (y % 2) * 0.5 - 0.5) / SIZE * 100}%`;
       cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
       cell.style.setProperty("--terrain", `url("${artUrl("board", `${state.map.biomes[y][x]}.png`)}")`);
@@ -647,7 +676,7 @@ function renderRoster() {
 
   for (const unit of units) {
     const button = document.createElement("button");
-    const unavailable = !unit.alive || state.gameOver || Boolean(isOwnAttackPhase() && unit.id !== state.pendingAttackUnitId);
+    const unavailable = !unit.alive || state.gameOver || !canSelectTurnUnit(unit);
     button.type = "button";
     button.className = `roster-item ${(commander ? preview?.id : state.inspectedId) === unit.id ? "is-active" : ""} ${unit.alive ? "" : "is-defeated"}`;
     MythosData.paintBiome(button, unit);
@@ -804,7 +833,7 @@ function onCellClick(x, y) {
   }
 
   if (isOwnAttackPhase()) {
-    if (occupant?.id === state.pendingAttackUnitId) inspectUnit(occupant);
+    if (occupant && canSelectTurnUnit(occupant)) chooseUnit(occupant);
     else showToast("Choose a highlighted opponent or end your turn.");
     return;
   }
@@ -823,6 +852,7 @@ function onCellClick(x, y) {
 }
 
 function deployUnit(unit, x, y) {
+  if (state.deployedUnitId) return;
   if (getOccupant(x, y)) return;
   if (!MythosObjectives.canDeployAt(state, unit.player, x, y)) return;
 
@@ -831,13 +861,14 @@ function deployUnit(unit, x, y) {
   unit.y = y;
   unit.location = keyFor(x, y);
   unit.alive = true;
+  state.deployedUnitId = unit.id;
   state.lastMove = { x, y };
   addLog(`${unit.name} deploys onto the field.`);
   finishMovement(unit);
 }
 
 function moveUnit(unit, x, y) {
-  if (!unit.location) return;
+  if (!unit.location || unit.id === state.deployedUnitId) return;
 
   state.board[unit.y][unit.x] = null;
   unit.x = x;
@@ -857,12 +888,13 @@ function finishMovement(unit) {
   }
 
   const targets = collectAttackTargets(unit);
-  if (targets.size) {
+  const otherCanAct = state.deployedUnitId === unit.id && otherUnitCanAct(unit);
+  if (targets.size || otherCanAct) {
     state.pendingAttackUnitId = unit.id;
     state.selectedId = unit.id;
     state.inspectedId = unit.id;
     state.reachable = targets;
-    elements.promptText.textContent = "Choose a highlighted opponent to attack, or end your turn.";
+    elements.promptText.textContent = attackPrompt();
     elements.cancel.hidden = true;
     elements.selectionState.textContent = `PLAYER ${unit.player}`;
     render();
@@ -877,9 +909,10 @@ function resolveObjectiveAttack(unit, target) {
   const objective = MythosObjectives.objectiveAt(state, target.x, target.y);
   const result = MythosObjectives.attack(state, MythosCombat, unit, objective);
   const outcome = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
-  setDuelDisplay({ damageToDefender: result.damageToDefender, damageToAttacker: 0, attackerName: unit.name, defenderName: "Objective", outcome });
+  const duel = MythosObjectives.duelResult(unit, objective, result, outcome);
+  setDuelDisplay(duel);
+  showCombatOverlay(duel);
   addLog(outcome);
-  showToast(outcome);
   endTurn();
 }
 
@@ -891,6 +924,8 @@ function resolveDuel(attacker, defender, approach, range = 1) {
   state.board[approach.y][approach.x] = attacker.id;
   state.lastMove = { x: approach.x, y: approach.y };
 
+  const defenderPosition = { x: defender.x, y: defender.y };
+  const defenderHealthBefore = defender.health;
   const combat = MythosCombat.resolve(attacker, defender, range);
   const damage = MythosCombat.applyDamage(attacker, defender, combat);
   for (const defeated of [attacker, defender]) {
@@ -901,7 +936,7 @@ function resolveDuel(attacker, defender, approach, range = 1) {
     defeated.y = null;
     defeated.location = null;
   }
-  const duel = { attackerPosition: { x: approach.x, y: approach.y }, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
+  const duel = { attackerPosition: { x: approach.x, y: approach.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
   setDuelDisplay(duel);
   showCombatOverlay(duel);
   addLog(damage.outcome);
@@ -933,6 +968,7 @@ function endTurn() {
   state.selectedId = null;
   state.inspectedId = null;
   state.pendingAttackUnitId = null;
+  state.deployedUnitId = null;
   state.reachable = new Map();
   elements.round.textContent = String(state.round).padStart(2, "0");
   elements.promptText.textContent = `Player ${state.currentPlayer}, choose a unit from the bench or a highlighted tile.`;
@@ -963,7 +999,7 @@ function aiTurnActive() {
 
 function scheduleAI() {
   clearTimeout(aiTimer);
-  if (!aiTurnActive()) return;
+  if (!aiTurnActive() || elements.combatOverlay.open || combatMapTimer) return;
   aiTimer = setTimeout(takeAITurn, 900);
 }
 
@@ -1024,16 +1060,21 @@ function aiStrategicAction(action) {
 function takeAITurn() {
   if (!aiTurnActive()) return;
   const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
-  const inPlay = mine.filter((unit) => unit.location);
+  const inPlay = mine.filter((unit) => unit.location && unit.id !== state.deployedUnitId);
   const goal = state.positions.goals[2];
 
   // Finish a pending attack after moving.
   if (state.pendingAttackUnitId) {
     const unit = state.units.find((item) => item.id === state.pendingAttackUnitId);
     const target = unit && bestAITarget(unit, collectAttackTargets(unit));
-    if (target) aiStrike(unit, target);
-    else endTurn();
-    return;
+    if (target) {
+      aiStrike(unit, target);
+      return;
+    }
+    if (!isDeploymentChoice()) {
+      endTurn();
+      return;
+    }
   }
 
   // Taking the opponent's goal wins outright, so it beats everything else.
@@ -1046,7 +1087,7 @@ function takeAITurn() {
     return;
   }
 
-  const bench = mine.filter((unit) => !unit.location);
+  const bench = state.deployedUnitId ? [] : mine.filter((unit) => !unit.location);
   const openSpawns = bench.length ? MythosObjectives.deploySpots(state, 2) : [];
   const home = state.positions.goals[1];
   const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
@@ -1194,7 +1235,7 @@ function queueMatchResult(winner, reason) {
 }
 
 function showMatchResult() {
-  if (!matchResult || document.querySelector("#game-view").hidden || elements.combatOverlay.open) return;
+  if (!matchResult || document.querySelector("#game-view").hidden || elements.combatOverlay.open || combatMapTimer || combatQueue.length) return;
   const panel = document.querySelector("#victory-panel");
   panel.dataset.result = matchResult.title.toLowerCase();
   document.querySelector("#victory-title").textContent = matchResult.title;
@@ -1238,7 +1279,6 @@ function showQueuedMatchResult() {
 document.querySelector("#view-match-result").addEventListener("click", showMatchResult);
 document.querySelector("#victory-continue").addEventListener("click", () => document.querySelector("#victory-panel").close());
 document.querySelector("#victory-menu").addEventListener("click", showMainMenu);
-elements.combatOverlay.addEventListener("close", showQueuedMatchResult);
 
 function updateTurnStatus() {
   const one = document.querySelector("#player-one-chip");
@@ -1267,27 +1307,55 @@ function clearDuelDisplay() {
 }
 
 function setDuelDisplay(duel) {
+  const outcome = CombatPresentation.describe(duel, CombatPresentation.plan(duel).outcome);
   document.querySelector("#attacker-die").textContent = duel.damageToDefender;
   document.querySelector("#defender-die").textContent = duel.damageToAttacker;
   document.querySelector("#attacker-label").textContent = duel.attackerName;
   document.querySelector("#defender-label").textContent = duel.defenderName;
-  document.querySelector("#duel-result").textContent = duel.outcome;
+  document.querySelector("#duel-result").textContent = outcome;
   elements.duelRecap.hidden = false;
-  elements.duelRecap.textContent = duel.outcome;
+  elements.duelRecap.textContent = outcome;
 }
 
-let combatTimer;
+let combatTimers = [];
+let combatAnimations = [];
+let combatMapTimer = null;
+let activeCombat = null;
+let ignoredCombatCloses = 0;
+const combatQueue = [];
+
+function combatDelay(callback, delay) {
+  combatTimers.push(setTimeout(callback, delay));
+}
+
+function clearCombatTimers() {
+  combatTimers.forEach(clearTimeout);
+  combatTimers = [];
+  combatAnimations.forEach((animation) => animation.cancel());
+  combatAnimations = [];
+}
+
 function closeCombatOverlay() {
-  clearTimeout(combatTimer);
+  clearCombatTimers();
   if (elements.combatOverlay.open) elements.combatOverlay.close();
+}
+
+function cancelCombatOverlay() {
+  clearTimeout(combatMapTimer);
+  combatMapTimer = null;
+  combatQueue.length = 0;
+  activeCombat = null;
+  if (elements.combatOverlay.open) ignoredCombatCloses += 1;
+  closeCombatOverlay();
 }
 
 function positionCombatOverlay() {
   if (!elements.combatOverlay.open) return;
   const board = document.querySelector(".board-frame").getBoundingClientRect();
   const width = Math.min(board.width, window.innerWidth - 16);
-  const height = Math.min(Math.max(board.height, 320), window.innerHeight - 16);
   elements.combatOverlay.style.width = `${width}px`;
+  const contentHeight = elements.combatOverlay.querySelector(".combat-content").scrollHeight + 28;
+  const height = Math.min(Math.max(board.height, contentHeight, 320), window.innerHeight - 16);
   elements.combatOverlay.style.height = `${height}px`;
   elements.combatOverlay.style.left = `${Math.max(8, Math.min(board.left, window.innerWidth - width - 8))}px`;
   elements.combatOverlay.style.top = `${Math.max(8, Math.min(board.top, window.innerHeight - height - 8))}px`;
@@ -1295,18 +1363,32 @@ function positionCombatOverlay() {
 
 function showCombatOverlay(duel) {
   if (document.querySelector("#game-view").hidden) {
-    showToast(duel.outcome);
+    showToast(CombatPresentation.describe(duel, CombatPresentation.plan(duel).outcome));
     return;
   }
+  if (activeCombat || combatMapTimer) {
+    combatQueue.push(duel);
+    return;
+  }
+  activeCombat = duel;
+  const plan = CombatPresentation.plan(duel);
   const biome = state.map.biomes[duel.attackerPosition.y][duel.attackerPosition.x];
   elements.combatOverlay.style.backgroundImage = `url("${artUrl("backgrounds", `${biome}.png`)}")`;
-  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth, damage: duel.damageToAttacker };
-  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, role: "Defense", rolls: duel.defenderRolls, health: duel.defenderHealth, maxHealth: duel.defenderMaxHealth, damage: duel.damageToDefender };
+  const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth };
+  const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, role: "Defense", rolls: duel.defenderRolls, health: duel.defenderHealthBefore ?? duel.defenderHealth, maxHealth: duel.defenderMaxHealth, objective: duel.objective };
   for (const contender of [attacker, defender]) {
     const side = contender.player === 1 ? "one" : "two";
+    const portrait = document.querySelector(`#combat-${side}-portrait`);
+    portrait.className = "combat-portrait";
+    portrait.querySelector(".combat-impact").textContent = "";
+    document.querySelector(`#combat-${side}-label`).textContent = contender.objective ? "OBJECTIVE" : `PLAYER ${contender.player === 1 ? "ONE" : "TWO"}`;
     document.querySelector(`#combat-${side}-name`).textContent = contender.name;
-    document.querySelector(`#combat-${side}-image`).src = contender.image;
-    document.querySelector(`#combat-${side}-hp`).textContent = `HP ${contender.health}/${contender.maxHealth} · -${contender.damage}`;
+    const image = document.querySelector(`#combat-${side}-image`);
+    image.hidden = Boolean(contender.objective);
+    if (contender.image) image.src = contender.image;
+    else image.removeAttribute("src");
+    portrait.querySelector(".combat-objective").hidden = !contender.objective;
+    document.querySelector(`#combat-${side}-hp`).textContent = contender.objective ? "CENTER OBJECTIVE" : `HP ${contender.health}/${contender.maxHealth}`;
     const dice = document.querySelector(`#combat-${side}-dice`);
     dice.replaceChildren();
     const label = document.createElement("span");
@@ -1315,21 +1397,185 @@ function showCombatOverlay(duel) {
     dice.append(label);
     for (const roll of contender.rolls) {
       const die = document.createElement("span");
-      die.className = `combat-die is-roll ${roll.canceled ? "is-canceled" : ""}`;
+      die.className = `combat-die die-${roll.type} is-roll ${roll.canceled ? "is-canceled" : ""}`;
       die.textContent = `${dieLabel(roll.type)} ${dieLabel(roll.face)}`;
       die.title = `${roll.type}: ${roll.face}${roll.canceled ? ` (${roll.reason === "range" ? "out of range" : roll.reason === "miss" ? "miss" : `canceled by ${roll.reason}`})` : roll.reason ? ` (${roll.reason})` : ""}`;
       die.setAttribute("aria-label", die.title);
       dice.append(die);
     }
   }
-  document.querySelector("#combat-result").textContent = duel.outcome;
+  document.querySelector("#combat-result").textContent = "The dice are in motion...";
+  const layer = document.querySelector("#combat-motion-layer");
+  layer.replaceChildren();
   if (!elements.combatOverlay.open) elements.combatOverlay.showModal();
   positionCombatOverlay();
-  clearTimeout(combatTimer);
-  combatTimer = setTimeout(closeCombatOverlay, 6000);
+  const defenderSide = defender.player === 1 ? "one" : "two";
+  const target = document.querySelector(`#combat-${defenderSide}-portrait`);
+  const finish = () => {
+    target.classList.add(`outcome-${plan.outcome}`);
+    target.querySelector(".combat-impact").textContent = {
+      hit: `-${duel.damageToDefender}`, defeated: `-${duel.damageToDefender} DEFEATED`,
+      blocked: "BLOCKED", miss: "MISS", range: "OUT OF RANGE", "no-damage": "NO DAMAGE",
+    }[plan.outcome];
+    if (!duel.objective) document.querySelector(`#combat-${defenderSide}-hp`).textContent = `HP ${duel.defenderHealth}/${duel.defenderMaxHealth}`;
+    document.querySelector("#combat-result").textContent = CombatPresentation.describe(duel, plan.outcome);
+    positionCombatOverlay();
+    combatDelay(closeCombatOverlay, reducedMotion.matches ? 1400 : 2100);
+  };
+  if (reducedMotion.matches) {
+    finish();
+    return;
+  }
+  const attackerSide = attacker.player === 1 ? "one" : "two";
+  const bounds = layer.getBoundingClientRect();
+  const center = (element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2 - bounds.left, y: rect.top + rect.height / 2 - bounds.top };
+  };
+  const attackerPortrait = document.querySelector(`#combat-${attackerSide}-portrait`);
+  const start = center(attackerPortrait);
+  const end = center(target);
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const animateDie = (text, type, origin, destination, delay, duration, extraClass = "") => {
+    const die = document.createElement("span");
+    die.className = `combat-projectile projectile-${type} ${extraClass}`;
+    die.textContent = text;
+    die.style.left = `${origin.x}px`;
+    die.style.top = `${origin.y}px`;
+    layer.append(die);
+    combatAnimations.push(die.animate([
+      { transform: "translate(-50%, -50%) scale(.6)", opacity: 0 },
+      { transform: "translate(-50%, -50%) scale(1)", opacity: 1, offset: .15 },
+      { transform: `translate(calc(-50% + ${destination.x - origin.x}px), calc(-50% + ${destination.y - origin.y}px)) scale(.8)`, opacity: 0 },
+    ], { duration, delay, fill: "both", easing: "ease-in-out" }));
+  };
+  let time = 250;
+  let unusedBlocksShown = false;
+  for (const wave of plan.waves) {
+    if (wave.type === "magic") {
+      const gather = { x: start.x + dx * .2, y: start.y + dy * .2 };
+      const attackDice = document.querySelectorAll(`#combat-${attackerSide}-dice .combat-die`);
+      wave.dice.forEach(({ roll, index }, waveIndex) => {
+        const origin = center(attackDice[index]);
+        animateDie(`MAG ${dieLabel(roll.face)}`, "magic", origin, gather, time + waveIndex * 180, 450);
+      });
+      const launch = time + 650 + (wave.dice.length - 1) * 180;
+      const hits = wave.dice.filter(({ kind }) => kind === "hit");
+      const misses = wave.dice.filter(({ kind }) => kind === "miss");
+      const allMissed = misses.length === wave.dice.length;
+      const fraction = allMissed ? 1.25 : hits.length ? 1 : .45;
+      const destination = { x: start.x + dx * fraction, y: start.y + dy * fraction + (allMissed ? -60 : 0) };
+      const orb = document.createElement("span");
+      orb.className = `combat-projectile projectile-magic magic-orb${allMissed ? " magic-miss" : ""}`;
+      orb.textContent = `MAG ×${wave.dice.length}`;
+      orb.style.left = `${gather.x}px`;
+      orb.style.top = `${gather.y}px`;
+      layer.append(orb);
+      const buildup = launch - time;
+      const duration = buildup + 750;
+      const frames = [
+        { transform: "translate(-50%, -50%) scale(.12)", opacity: 0, offset: 0 },
+        { transform: "translate(-50%, -50%) scale(.2)", opacity: .7, offset: 180 / duration },
+      ];
+      wave.dice.forEach((_, index) => {
+        frames.push({
+          transform: `translate(-50%, -50%) scale(${.3 + .7 * (index + 1) / wave.dice.length})`,
+          opacity: 1,
+          offset: (450 + index * 180) / duration,
+        });
+      });
+      frames.push(
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 1, offset: buildup / duration },
+        { transform: `translate(calc(-50% + ${destination.x - gather.x}px), calc(-50% + ${destination.y - gather.y}px)) scale(.8)`, opacity: 0, offset: 1 },
+      );
+      combatAnimations.push(orb.animate(frames, { duration, delay: time, fill: "both", easing: "linear" }));
+      if (hits.length && misses.length) {
+        combatDelay(() => { orb.textContent = `MAG ×${hits.length}`; }, launch);
+        misses.forEach((_, index) => {
+          const missDestination = { x: start.x + dx * 1.25, y: end.y + (index % 2 ? -50 : 50) };
+          animateDie("MAG MISS", "magic", gather, missDestination, launch + index * 60, 750, "magic-miss");
+        });
+      }
+      if (hits.length && plan.unusedBlocks.length) {
+        const intercept = { x: start.x + dx * .7, y: start.y + dy * .7 };
+        plan.unusedBlocks.forEach((_, index) => {
+          animateDie("BLOCK", "defense", end, intercept, launch, 450);
+          animateDie("BLOCK", "defense", intercept, { x: end.x, y: end.y + (index % 2 ? -55 : 55) }, launch + 450, 350, "defense-scattered");
+        });
+        unusedBlocksShown = true;
+      }
+      time = launch + 850 + Math.max(0, misses.length - 1) * 60;
+      continue;
+    }
+    if (wave.type === "melee" && wave.dice.some(({ kind }) => kind !== "range")) {
+      const onlyMisses = wave.dice.every(({ kind }) => kind === "miss");
+      const lungeDuration = 750 + (wave.dice.length - 1) * 140;
+      combatAnimations.push(attackerPortrait.animate([
+        { transform: "translate(0, 0)" },
+        { transform: `translate(${dx * .42}px, ${dy * .42 + (onlyMisses ? -25 : 0)}px)`, offset: .4 },
+        { transform: `translate(${dx * .42}px, ${dy * .42 + (onlyMisses ? -25 : 0)}px)`, offset: .65 },
+        { transform: "translate(0, 0)" },
+      ], { duration: lungeDuration, delay: time, fill: "both", easing: "ease-in-out" }));
+    }
+    wave.dice.forEach(({ roll, kind }, index) => {
+      const delay = time + index * 140;
+      const fraction = kind === "block" ? .62 : kind === "miss" ? 1.25 : kind === "range" ? .45 : 1;
+      const destination = { x: start.x + dx * fraction, y: start.y + dy * fraction + (kind === "miss" ? (index % 2 ? -35 : 35) : 0) };
+      animateDie(`${dieLabel(roll.type)} ${dieLabel(roll.face)}`, roll.type, start, destination, delay, 650);
+      if (kind === "block") animateDie("BLOCK", "defense", end, destination, delay + 90, 560);
+    });
+    time += 800 + (wave.dice.length - 1) * 140;
+  }
+  if (!unusedBlocksShown) {
+    plan.unusedBlocks.forEach((_, index) => {
+      animateDie("BLOCK", "defense", end, { x: end.x, y: end.y - 35 }, 250 + index * 190, 650);
+    });
+    time = Math.max(time, 900 + Math.max(0, plan.unusedBlocks.length - 1) * 190);
+  }
+  combatDelay(finish, time + 100);
 }
 
 document.querySelector("#close-combat").addEventListener("click", closeCombatOverlay);
+elements.combatOverlay.addEventListener("close", () => {
+  clearCombatTimers();
+  if (ignoredCombatCloses) {
+    ignoredCombatCloses -= 1;
+    return;
+  }
+  const duel = activeCombat;
+  activeCombat = null;
+  if (!duel) return;
+  const plan = CombatPresentation.plan(duel);
+  const position = duel.defenderPosition;
+  const cell = position && elements.board.querySelector(`.cell[data-x="${position.x}"][data-y="${position.y}"]`);
+  if (cell) {
+    cell.classList.add("combat-map-outcome", `outcome-${plan.outcome}`);
+    if (plan.outcome === "defeated" && duel.defenderImage) {
+      const ghost = document.createElement("img");
+      ghost.className = "combat-map-defeated";
+      ghost.src = duel.defenderImage;
+      ghost.alt = "";
+      cell.append(ghost);
+    }
+    const popup = document.createElement("span");
+    popup.className = "combat-map-popup";
+    popup.textContent = plan.outcome === "hit" || plan.outcome === "defeated" ? `-${duel.damageToDefender}` : plan.outcome === "blocked" ? "BLOCKED" : plan.outcome === "range" ? "OUT OF RANGE" : plan.outcome === "no-damage" ? "NO DAMAGE" : "MISS";
+    cell.append(popup);
+  }
+  showToast(CombatPresentation.describe(duel, plan.outcome));
+  combatMapTimer = setTimeout(() => {
+    combatMapTimer = null;
+    if (cell) cell.classList.remove("combat-map-outcome", `outcome-${plan.outcome}`);
+    cell?.querySelector(".combat-map-popup")?.remove();
+    cell?.querySelector(".combat-map-defeated")?.remove();
+    if (combatQueue.length) showCombatOverlay(combatQueue.shift());
+    else {
+      showQueuedMatchResult();
+      scheduleAI();
+    }
+  }, reducedMotion.matches ? 400 : 1500);
+});
 window.addEventListener("resize", positionCombatOverlay);
 
 function addLog(message) {

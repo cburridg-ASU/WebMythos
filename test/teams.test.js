@@ -43,6 +43,44 @@ test("units take two abilities from their Mythos' pool", () => {
   }
 });
 
+test("random teams replace the draft, avoid previous picks and choose abilities", () => {
+  const saved = data.catalog.splice(0);
+  const pool = "abcdefghijkl".split("").map((id) => ({
+    id, abilities: ["A", "B", "C"].map((name) => ({ name })),
+  }));
+  data.catalog.push(...pool);
+  try {
+    const draft = "abcdef".split("").map((mythosId) => ({ mythosId, abilities: ["C", "A"] }));
+    const result = data.randomTeam(draft, () => 0);
+    assert.deepEqual(draft[0].abilities, ["C", "A"]);
+    assert.deepEqual(result.map((member) => member.mythosId), ["g", "h", "i", "j", "k", "l"]);
+    assert.deepEqual(result[0].abilities, ["A", "B"]);
+    assert.equal(data.validTeam(result), true);
+    data.catalog.splice(3);
+    const limited = data.randomTeam([{ mythosId: "a", abilities: ["C"] }], () => 0);
+    assert.deepEqual(limited.map((member) => member.mythosId), ["b", "c", "a", "a", "b", "c"]);
+    assert.deepEqual(limited[2].abilities, ["A", "B"]);
+    assert.throws(() => data.randomTeam(null), /invalid team draft/i);
+    data.catalog.length = 0;
+    assert.throws(() => data.randomTeam([]), /no live mythos/i);
+  } finally {
+    data.catalog.splice(0, data.catalog.length, ...saved);
+  }
+});
+
+test("units retain their biome when the live roster changes", () => {
+  const mythos = data.catalog[0];
+  const previous = mythos.biome;
+  try {
+    mythos.biome = "Ocean Mountains";
+    const unit = data.makeUnit(member(mythos.id), 1, 0);
+    mythos.biome = "Desert";
+    assert.equal(unit.biome, "Ocean Mountains");
+  } finally {
+    mythos.biome = previous;
+  }
+});
+
 test("sheet rows become catalog entries with stats, typed dice and ability names", () => {
   const mythos = data.parseCsv([
     "Mythos Name,Image,Description,Tags,Biome,Other?,HP,ATK Dice,DEF Dice,Magic,Ranged,Speed,Play Style,Signiture Ability,Ability 2,Melee,Live Status",

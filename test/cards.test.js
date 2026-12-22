@@ -61,6 +61,39 @@ test("card preview renders dual biomes, selected abilities and mixed dice", () =
   ]);
 });
 
+test("battle cards show unit snapshots and current health, with a fallback for older units", () => {
+  class Element {
+    constructor() { this.children = []; this.style = {}; this.attributes = {}; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }
+  const document = { createElement: () => new Element(), createTextNode: (text) => text };
+  const data = { catalog: [{ id: "1", biome: "Desert" }], artworkId: () => null };
+  const card = cardModule(document, undefined, console, data);
+  const target = new Element();
+  const unit = {
+    mythosId: "1", name: "Example", image: "unit.png", biome: "Ocean Mountains",
+    health: 1, maxHealth: 4, move: 2, defenseDice: 3, dice: ["magic"],
+    abilities: [{ name: "Chosen", text: "Match ability" }],
+  };
+  card.renderUnit(target, unit);
+  const rendered = target.children[0];
+  assert.equal(rendered.children.find((element) => element.className === "mythos-card-title").children[1].textContent, "1 HP");
+  assert.deepEqual(rendered.children.filter((element) => element.className?.startsWith("mythos-card-frame")).map((frame) => frame.src),
+    ["assets/Card/MythosTCG_Ocean_Biome.png", "assets/Card/MythosTCG_Mountains_Biome.png"]);
+  const abilities = rendered.children.find((element) => element.className === "mythos-card-abilities");
+  assert.deepEqual(abilities.children[0].children, [abilities.children[0].children[0], " - Match ability"]);
+  assert.equal(abilities.children[0].children[0].textContent, "Chosen");
+  const dice = rendered.children.find((element) => element.className === "mythos-card-dice");
+  assert.deepEqual(dice.children.map((die) => [die.className, die.textContent]),
+    [["mythos-card-die magic", 1], ["mythos-card-die defense", 3], ["mythos-card-speed", 2]]);
+  delete unit.biome;
+  card.renderUnit(target, unit);
+  assert.equal(target.children[0].children.find((element) => element.className === "mythos-card-frame").src,
+    "assets/Card/MythosTCG_Desert_Biome.png");
+});
+
 test("ability text fits as cards resize and remains scrollable when too long", () => {
   let resize;
   class Observer {
