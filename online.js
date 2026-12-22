@@ -484,7 +484,7 @@ function resetConnection(message) {
   if (wasInRoom) {
     if (localTeams && (!onlineSession.getDeck(1) || !onlineSession.getDeck(2))) {
       localTeams = null;
-      showToast("Saved local teams are incomplete. Switched to random local play.");
+      showToast("Saved local decks are incomplete. Switched to random local play.");
     }
     startMap(state.map.seed);
     document.querySelector("#match-lobby").hidden = true;

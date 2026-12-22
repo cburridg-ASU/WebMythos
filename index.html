@@ -18,11 +18,11 @@
     <script src="combat.js" defer></script>
     <script src="combat-presentation.js" defer></script>
     <script src="objectives.js" defer></script>
-    <script src="ai-strategy.js" defer></script>
     <script src="mythos-data.js" defer></script>
     <script src="map-layout.js" defer></script>
     <script src="abilities.js" defer></script>
     <script src="basic-cards.js" defer></script>
+    <script src="ai-strategy.js" defer></script>
     <script src="unified-cards.js" defer></script>
     <script src="basic-card.js" defer></script>
     <script src="commander-showcase.js" defer></script>
@@ -75,7 +75,7 @@
           <p><span class="legacy-copy">Build your squad, claim the field, and bring your strategy to life.</span></p>
         </div>
         <div class="menu-grid">
-          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">02 / YOUR DECK</span><strong>Team builder</strong><span>Build your 20-card deck.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">02 / YOUR DECK</span><strong>Deck builder</strong><span>Build your 20-card deck.</span><b aria-hidden="true">↗</b></button>
           <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
           <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
           <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
@@ -87,7 +87,7 @@
             </button>
             <span class="menu-tile-number">01 / THE BATTLEFIELD</span>
             <h2 id="play-title"><span class="legacy-copy">Play local</span><span class="commander-copy">DEPLOY TO BATTLE</span></h2>
-            <p><span class="legacy-copy">Challenge a friend or test your team against the AI.</span><span class="commander-copy">Choose your match and enter the field.</span></p>
+            <p><span class="legacy-copy">Challenge a friend or test your deck against the AI.</span><span class="commander-copy">Choose your match and enter the field.</span></p>
             <label for="local-mode">MATCH MODE</label>
             <div class="menu-play-controls">
               <select id="local-mode"><option value="random">Random decks</option><option value="custom">Saved decks</option><option value="ai">Versus AI (random decks)</option><option value="ai-custom">Versus AI (my saved deck)</option></select>
@@ -342,7 +342,7 @@
           <input id="profile-name" name="name" type="text" maxlength="20" autocomplete="nickname" required>
           <fieldset class="avatar-field"><legend>Choose your character</legend><div class="avatar-options" id="avatar-options"></div></fieldset>
           <button class="squad-button account-submit" type="submit">Save profile</button>
-          <button class="room-leave" id="profile-teams" type="button">Build my team</button>
+          <button class="room-leave" id="profile-teams" type="button">Build my deck</button>
         </form>
       </dialog>
 
@@ -352,10 +352,10 @@
           <p>Build a 20-card deck with at least 6 Mythos. Legendary Mythos are limited to one copy; other cards are limited to four. Drag cards into the deck or select and add them. Player 1's deck is used online.</p>
           <div class="team-mode-actions">
             <button class="room-leave" id="browse-mythos" type="button">Browse Mythos</button>
-            <button class="room-leave" id="edit-team" type="button" hidden>Back to team</button>
+            <button class="room-leave" id="edit-team" type="button" hidden>Back to deck</button>
           </div>
           <section class="team-catalog" id="team-catalog" aria-label="Browse Mythos" hidden>
-            <p>Browse without changing your team.</p>
+            <p>Browse without changing your deck.</p>
             <div class="catalog-browser">
               <fieldset class="team-mythos"><legend>Mythos</legend><div class="team-mythos-options" id="catalog-mythos-options"></div></fieldset>
               <div class="catalog-detail">
@@ -368,7 +368,7 @@
           </section>
           <div id="team-editing-controls">
             <label for="team-player">Editing</label>
-            <select id="team-player"><option value="1">Player 1 / Your online team</option><option value="2">Player 2 (local)</option></select>
+            <select id="team-player"><option value="1">Player 1 / Your online deck</option><option value="2">Player 2 (local)</option></select>
           </div>
           <form id="team-form">
             <div class="team-roster-pane">
@@ -433,7 +433,7 @@
             <label for="room-mode">New room mode</label>
             <select id="room-mode"><option value="random">Random decks</option><option value="custom">Saved decks</option></select>
             <button class="squad-button lobby-create" id="create-room" type="button">Create room</button>
-            <button class="room-leave" id="lobby-build-team" type="button">Build my team</button>
+            <button class="room-leave" id="lobby-build-team" type="button">Build my deck</button>
             <form class="join-form" id="join-form"><label for="room-code-input">Room code</label><div class="join-row"><input id="room-code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required><button class="squad-button" type="submit">Join</button></div></form>
           </div>
           <div id="lobby-room" hidden>

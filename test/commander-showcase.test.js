@@ -53,7 +53,7 @@ test("arrows follow catalog order, wrap, and identify the Mythos to inspect", ()
   showcase.next();
   showcase.step(-1);
   assert.equal(showcase.currentId, "3");
-  assert.equal(view["aria-label"], "View Third in team builder");
+  assert.equal(view["aria-label"], "View Third in deck builder");
   showcase.step(1);
   assert.equal(showcase.currentId, "1");
   showcase.step(1);

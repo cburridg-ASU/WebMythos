@@ -463,7 +463,7 @@ sockets.on("connection", (socket, request) => {
     if (!room) return send(socket, { type: "error", message: "Join a room first." });
     const player = room.players.findIndex((entry) => entry?.socket === socket) + 1;
     if (message.type === "team") {
-      if (room.game && !room.game.gameOver) return send(socket, { type: "error", message: "Teams cannot be changed during a match." });
+      if (room.game && !room.game.gameOver) return send(socket, { type: "error", message: "Decks cannot be changed during a match." });
       if (message.deck !== null && !UnifiedCards.validDeck(message.deck)) return send(socket, { type: "error", message: "Your saved deck is invalid. Edit and save it again." });
       room.players[player - 1].deck = message.deck;
       return broadcast(room, roomInfo(room));

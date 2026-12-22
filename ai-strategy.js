@@ -1,6 +1,226 @@
 const MythosAI = (() => {
   const objectives = typeof module !== "undefined" ? require("./objectives") : MythosObjectives;
   const combat = typeof module !== "undefined" ? require("./combat") : MythosCombat;
+  const cards = typeof module !== "undefined" ? require("./basic-cards") : BasicCards;
+  const abilities = typeof module !== "undefined" ? require("./abilities") : MythosAbilities;
+  const map = typeof module !== "undefined" ? require("./map-layout") : MythosMap;
+
+  function styleBonus(style, role) {
+    const weights = {
+      defensive: { defense: 6, offense: 0, resource: 0, movement: 0, summon: 2 },
+      aggressive: { defense: 0, offense: 6, resource: 0, movement: 4, summon: 2 },
+      mana: { defense: 1, offense: 0, resource: 7, movement: 3, summon: 3 },
+    };
+    return weights[style]?.[role] || 0;
+  }
+
+  function savesManaWin(game, player, cost, style) {
+    if (style !== "mana" || cost <= 0) return false;
+    if (!game.basicCards[player - 1].deck.length) return false;
+    const home = game.positions.goals[3 - player];
+    const guarded = game.units.some((unit) => unit.player === player && unit.alive && unit.location && unit.x === home.x && unit.y === home.y);
+    if (!guarded && game.units.some((unit) => unit.player !== player && unit.alive && unit.location && combat.hexDistance(unit, home) <= unit.move)) return false;
+    const nextGain = objectives.manaGain(game, player);
+    const mana = game.mana[player - 1];
+    return nextGain > 0 && mana + nextGain >= objectives.WIN_MANA && mana - cost + nextGain < objectives.WIN_MANA;
+  }
+
+  function cardCandidate(game, player, used = new Set(), style = "defensive") {
+    const zone = game.basicCards[player - 1];
+    const allies = game.units.filter((unit) => unit.player === player && unit.alive && unit.location);
+    const enemies = game.units.filter((unit) => unit.player !== player && unit.alive && unit.location);
+    const strongest = (units) => [...units].sort((a, b) => (b.dice.length + b.health) - (a.dice.length + a.health))[0];
+    if (game.reaction) {
+      if (game.reaction.choice || game.reaction.priority !== player) return null;
+      const target = [...game.reaction.stack].reverse().find((entry) => entry.player !== player);
+      const index = zone.hand.findIndex((id) => {
+        const card = cards.get(id, game);
+        return card?.id === "counter-spell" && cards.isImplemented(card) && card.cost <= game.mana[player - 1];
+      });
+      return target && index >= 0 ? { action: { index, targetId: target.id }, score: 100 } : null;
+    }
+    if (game.currentPlayer !== player || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)) return null;
+    let best = null;
+    for (let index = 0; index < zone.hand.length; index++) {
+      const card = cards.get(zone.hand[index], game);
+      if (!card || !cards.isImplemented(card) || card.cost > game.mana[player - 1]) continue;
+      const manaWin = card.id === "mana-potion" && game.mana[player - 1] - card.cost + 4 >= objectives.WIN_MANA;
+      if (used.has(card.id) && !manaWin) continue;
+      if (card.id !== "mana-potion" && savesManaWin(game, player, card.cost, style)) continue;
+      let targetId = null;
+      let role;
+      let score = 10;
+      if (card.id === "mana-potion") {
+        if (card.cost >= 4) continue;
+        role = "resource";
+        if (manaWin) score = 2000;
+      } else if (card.id === "healing-potion") {
+        const target = allies.filter((unit) => cards.validTarget(card, player, unit)).sort((a, b) => a.health - b.health)[0];
+        if (!target) continue;
+        targetId = target.id;
+        role = "defense";
+        score += Math.min(2, target.maxHealth - target.health) * 2;
+      } else if (card.id === "hunters-bow" || card.id === "wardens-shield" || card.id === "old-fishing-rod") {
+        const target = strongest(allies.filter((unit) => !unit.equipment));
+        if (!target) continue;
+        targetId = target.id;
+        role = card.id === "wardens-shield" ? "defense" : card.id === "hunters-bow" ? "offense" : "summon";
+      } else if (card.id === "cursed-trinket") {
+        const target = strongest(enemies.filter((unit) => !unit.equipment));
+        if (!target) continue;
+        targetId = target.id;
+        role = "offense";
+      } else if (card.id === "aurcottas") {
+        if (!allies.some((unit) => !unit.stuck && unit.id !== game.deployedUnitId && !(game.recentDeployments || []).includes(unit.id))) continue;
+        role = "movement";
+      } else if (card.id === "blacksmith-tools") {
+        const discardIndex = zone.discard.findIndex((ref, i) => !used.has(ref) && cards.discardChoice(game, player, `discard:${i}:${ref}`));
+        if (discardIndex < 0) continue;
+        targetId = `discard:${discardIndex}:${zone.discard[discardIndex]}`;
+        role = "resource";
+      } else if (card.id === "shernade") {
+        let best = null;
+        for (const enemy of enemies) {
+          const biome = game.map.biomes[enemy.y][enemy.x];
+          const queue = [{ x: enemy.x, y: enemy.y }];
+          const region = new Set([`${enemy.x},${enemy.y}`]);
+          for (let i = 0; i < queue.length; i++) {
+            for (const spot of map.neighbors(queue[i].x, queue[i].y)) {
+              const key = `${spot.x},${spot.y}`;
+              if (!region.has(key) && cards.validRegionTarget(game, spot.x, spot.y) && game.map.biomes[spot.y][spot.x] === biome) {
+                region.add(key);
+                queue.push(spot);
+              }
+            }
+          }
+          const occupants = game.units.filter((unit) => unit.alive && unit.location && region.has(`${unit.x},${unit.y}`));
+          if (occupants.some((unit) => unit.player === player)) continue;
+          const score = occupants.length;
+          if (score > 0 && (!best || score > best.score)) best = { enemy, score };
+        }
+        if (!best) continue;
+        targetId = `hex:${best.enemy.x},${best.enemy.y}`;
+        role = "offense";
+        score += best.score;
+      } else if (card.id === "polymorph") {
+        const target = strongest(enemies.filter((unit) => !unit.polymorphOriginal && (unit.dice.length > 1 || unit.maxHealth > 2)));
+        if (!target) continue;
+        targetId = target.id;
+        role = "offense";
+      } else if (card.id === "quick-switch") {
+        const target = allies.filter((unit) => unit.health < unit.maxHealth).sort((a, b) => a.health - b.health)[0];
+        if (!target || !zone.hand.some((ref) => ref.startsWith("unit:"))) continue;
+        targetId = target.id;
+        role = "defense";
+        score += Math.min(2, target.maxHealth - target.health) * 2;
+      } else if (card.id === "rune-summon") {
+        if (!zone.deck.some((ref) => ref.startsWith("unit:")) || !objectives.deploySpots(game, player).length) continue;
+        role = "summon";
+      } else if (card.id === "inventory") {
+        if (zone.deck.length < 2) continue;
+        role = "resource";
+      } else continue;
+      score += styleBonus(style, role);
+      if (style === "mana" && card.id !== "mana-potion") score -= card.cost;
+      if (!best || score > best.score) best = { action: { index, targetId }, score };
+    }
+    return best;
+  }
+
+  function cardAction(game, player, used = new Set(), style = "defensive") {
+    return cardCandidate(game, player, used, style)?.action || null;
+  }
+
+  function spellChoice(game, player, style = "defensive") {
+    const choice = game.reaction?.choice;
+    if (!choice || choice.player !== player) return null;
+    const zone = game.basicCards[player - 1];
+    if (choice.kind === "inventory") {
+      const index = zone.hand.findIndex((ref) => !ref.startsWith("unit:"));
+      return index < 0 ? 0 : index;
+    }
+    if (choice.kind === "quick-switch" || (choice.kind === "rune-summon" && choice.stage === "unit")) {
+      const refs = choice.kind === "quick-switch" ? zone.hand : zone.deck;
+      const candidates = game.units.filter((unit) => unit.player === player && unit.alive && !unit.location && refs.includes(`unit:${unit.id}`));
+      const value = (unit) => style === "defensive" ? unit.health * 2 + unit.defenseDice
+        : style === "aggressive" ? unit.dice.length * 2 + unit.move : unit.health + unit.dice.length + unit.move;
+      candidates.sort((a, b) => value(b) - value(a));
+      return candidates[0]?.id ?? null;
+    }
+    if (choice.kind === "rune-summon" && choice.stage === "space") {
+      const center = game.objectives.find((objective) => objective.home === 0 && objective.owner !== player);
+      const destination = style === "defensive" ? game.positions.goals[3 - player]
+        : style === "mana" && center ? center : game.positions.goals[player];
+      const spot = objectives.deploySpots(game, player).sort((a, b) => combat.hexDistance(a, destination) - combat.hexDistance(b, destination))[0];
+      return spot ? `${spot.x},${spot.y}` : null;
+    }
+    return null;
+  }
+
+  function abilityCandidate(game, player, style = "defensive") {
+    if (game.gameOver || game.reaction || game.currentPlayer !== player) return null;
+    const deploymentChoice = game.pendingAttackUnitId && game.pendingAttackUnitId === game.deployedUnitId;
+    let best = null;
+    function consider(action, score, role, cost = 0) {
+      if (savesManaWin(game, player, cost, style)) return;
+      score += styleBonus(style, role) - (style === "mana" ? cost : 0);
+      if (!best || score > best.score) best = { action, score };
+    }
+    for (const unit of game.units.filter((item) => item.player === player && item.alive && item.location && !combat.isSilenced(item))) {
+      for (const ability of unit.abilities || []) {
+        const rule = abilities.targetedManaInfo(ability);
+        if ((!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name)) {
+          if (rule && game.mana[player - 1] >= rule.cost) {
+            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player);
+            for (const target of targets) {
+              const home = game.positions.goals[3 - player];
+              const threat = combat.hexDistance(target, home) <= target.move ? 8 : 0;
+              consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat, "offense", rule.cost);
+            }
+          } else if (abilities.isMana(ability) && game.mana[player - 1] >= 2 && abilities.manaTargets(game, unit).length) {
+            consider({ kind: "mana", unitId: unit.id, name: ability.name }, 11, "defense", 2);
+          }
+        }
+        if (game.pendingAttackUnitId && !deploymentChoice && game.pendingAttackUnitId !== unit.id) continue;
+        if (abilities.isAction(ability)) {
+          const targets = abilities.actionTargets(game, unit);
+          if (targets.filter((item) => item.player !== player).length > targets.filter((item) => item.player === player).length)
+            consider({ kind: "action", unitId: unit.id, name: ability.name }, 10 + targets.filter((item) => item.player !== player).length, "offense");
+        }
+        if (abilities.isHeavySlam(ability)) {
+          const target = abilities.heavySlamTargets(game, unit)[0];
+          const spot = abilities.heavySlamDestinations(game, unit)[0];
+          if (target && spot) consider({ kind: "heavy", unitId: unit.id, name: ability.name, targetId: target.id, x: spot.x, y: spot.y }, 11, "offense");
+        }
+        if (abilities.isMovement(ability) && !unit.stuck && unit.id !== game.deployedUnitId && !(game.recentDeployments || []).includes(unit.id)
+          && (!game.pendingAttackUnitId || deploymentChoice)) {
+          const center = game.objectives.find((objective) => objective.home === 0 && objective.owner !== player);
+          const destination = style === "mana" && center ? center : game.positions.goals[player];
+          const before = combat.hexDistance(unit, destination);
+          const spots = abilities.movementTargets(game, unit, ability)
+            .sort((a, b) => combat.hexDistance(a, destination) - combat.hexDistance(b, destination));
+          for (const spot of spots) {
+            const distance = combat.hexDistance(spot, destination);
+            const wins = spot.x === game.positions.goals[player].x && spot.y === game.positions.goals[player].y;
+            if (wins || distance <= before - 2)
+              consider({ kind: "movement", unitId: unit.id, name: ability.name, x: spot.x, y: spot.y }, wins ? 1000 : 9 + Math.min(3, before - distance), "movement");
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  function abilityAction(game, player, style = "defensive") {
+    return abilityCandidate(game, player, style)?.action || null;
+  }
+
+  function turnAction(game, player, used, style) {
+    const card = cardCandidate(game, player, used, style);
+    const ability = abilityCandidate(game, player, style);
+    if (card && (!ability || card.score >= ability.score)) return { type: "card", ...card.action };
+    return ability ? { type: "ability", ...ability.action } : null;
+  }
 
   function attackPower(unit, target, range, game) {
     let magic = 0;
@@ -182,7 +402,7 @@ const MythosAI = (() => {
     return null;
   }
 
-  return { attackPower, attackRange, manaRace, centerPriority, bestTarget, bestHomeAttack, bestHomeDeployment, centerAction };
+  return { cardAction, spellChoice, abilityAction, turnAction, attackPower, attackRange, manaRace, centerPriority, bestTarget, bestHomeAttack, bestHomeDeployment, centerAction };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosAI;

@@ -6,7 +6,7 @@ const CommanderShowcase = (() => {
       featuredId = mythos.id;
       elements.image.src = mythos.image;
       elements.name.textContent = mythos.name;
-      elements.view.setAttribute("aria-label", `View ${mythos.name} in team builder`);
+      elements.view.setAttribute("aria-label", `View ${mythos.name} in deck builder`);
       elements.paintBiome?.(mythos);
       elements.container.hidden = false;
     }
