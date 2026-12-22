@@ -1,6 +1,28 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const MythosMap = require("../map-layout");
+
+test("legacy biome generation remains stable and v7 uses varied fixed Ocean layouts", () => {
+  const legacy = MythosMap.generate("v6-00000048");
+  assert.equal(legacy.name, "Stormmere Barrens");
+  assert.deepEqual(legacy.biomes[0], [null, "Desert", "Desert", "Desert", "Desert", "Desert", "Woodlands"]);
+  assert.deepEqual(legacy.biomes[4], [null, "Darklands", "Darklands", "Darklands", "Glacial", "Glacial", "Woodlands"]);
+  const layouts = new Set();
+  for (const value of [0, 104, 208, 312]) {
+    const seed = `v7-${value.toString(16).padStart(8, "0")}`;
+    const map = MythosMap.generate(seed);
+    const water = [];
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      if (map.biomes[y][x] !== "Ocean") continue;
+      assert.equal(MythosMap.isPlayable(seed, x, y), true);
+      water.push(`${x},${y}`);
+    }
+    assert.ok(water.length >= 4);
+    layouts.add(water.join(";"));
+    assert.deepEqual(MythosMap.generate(seed), map);
+  }
+  assert.equal(layouts.size, 4);
+});
 const MythosCombat = require("../combat");
 
 function neighbors(x, y) {

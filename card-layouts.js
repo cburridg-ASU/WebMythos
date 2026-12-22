@@ -1,13 +1,19 @@
 // Background files are in assets/backgrounds. Entries also match the same artwork's sheet name.
 // x/y are offsets from center as a percentage of the card art area: positive is right/down.
 // width/height are percentages of that area; use "auto" to preserve the image's proportions.
+// Optional mythosScale (default 1), mythosX, and mythosY (default 0) adjust the Mythos independently.
+// mythosX/mythosY are percentages of the art area: positive is right/down, negative is left/up.
+// Example: add mythosScale: 1.2, mythosX: -5, mythosY: 3 to an entry.
+// Add mythosFlip: true to flip the Mythos horizontally (default false).
+// Add mythosRotation: 15 to rotate clockwise in degrees; negative rotates counterclockwise (default 0).
+// Add itemPanel: false to an entry to omit the item-card panel for special full-art cards.
 globalThis.MythosCardLayouts = {
-  "Dum Roc":   { background: "orig2.png", x: 70, y: -28, width: "auto", height: 135 },
-  Hyemire:     { background: "orig5.png", x: 5, y: -30, width: "auto", height: 145 },
-  Tatsu:       { background: "orig21.png", x: -25, y: 0, width: "auto", height: 100 },
-  Stagger:     { background: "orig37.png", x: 43, y: -10, width: "auto", height: 110 },
-  Leawi:       { background: "orig7.png", x: 0, y: -35, width: "auto", height: 155 },
-  Crystoderm:  { background: "orig48.png", x: 10, y: -20, width: "auto", height: 150 },
+  "Dum Roc":   { background: "orig2.png", x: 20, y: -23, width: "auto", height: 75, mythosScale: .75, mythosX: -5, mythosY: 3},
+  Hyemire:     { background: "orig5.png", x: -25, y: -40, width: "auto", height: 95, mythosScale: 1.20, mythosX: -3, mythosY: 0 },
+  Tatsu:       { background: "orig21.png", x: -25, y: 4, width: "auto", height: 95, mythosScale: 1.20, mythosX: 3, mythosY: 0 , mythosFlip: true},
+  Stagger:     { background: "orig37.png", x: 33, y: 22, width: "auto", height: 130, mythosScale: .7, mythosX: 4, mythosY: -5 , mythosRotation: -15 },
+  Leawi:       { background: "orig7.png", x: 0, y: -35, width: "auto", height: 140, mythosScale: .85, mythosX: 0, mythosY: 0  },
+  Crystoderm:  { background: "orig48.png", x: 60, y: -30, width: "auto", height: 100, mythosScale: 1.2, mythosX: 0, mythosY: 0 },
   Runactanid:  { background: "orig46.png", x: 0, y: 0, width: "auto", height: 100 },
   Bullush:     { background: "orig8.png", x: 0, y: -65, width: "auto", height: 220 },
   Devouworm:   { background: "orig42.png", x: -5, y: -15, width: "auto", height: 125 },

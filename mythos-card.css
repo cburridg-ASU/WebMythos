@@ -22,14 +22,12 @@
 }
 .mythos-card-creature {
   position: absolute;
-  left: 12%;
-  top: 14%;
   width: 76%;
   height: 42%;
   object-fit: contain;
   image-rendering: pixelated;
 }
-.mythos-card-frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mythos-card-frame, .mythos-card-item-panel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .mythos-card-frame.biome-first { clip-path: polygon(0 0, 100% 0, 0 100%); }
 .mythos-card-frame.biome-second { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 .mythos-card-title {
@@ -47,7 +45,7 @@
 .mythos-card-title strong { transform: translateY(0.25cqw); }
 .mythos-card-title strong:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mythos-card-title strong:last-child { white-space: nowrap; }
-.mythos-card-abilities {
+.mythos-card-details {
   position: absolute;
   top: 61%;
   left: 15%;
@@ -55,11 +53,47 @@
   bottom: 18%;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  color: white;
+  text-shadow: 1px 2px 2px black, -1px -1px 2px black;
+}
+.has-item-panel .mythos-card-details { color: #080808; text-shadow: none; }
+.has-tags .mythos-card-details { top: 57%; }
+.mythos-card-tags {
+  flex: none;
+  box-sizing: border-box;
+  max-height: 40%;
+  margin-bottom: 0.4em;
+  padding: 0.16em 0.5em;
+  border: 0.14em solid #655b44;
+  border-radius: 0.45em;
+  background: linear-gradient(#f7f5eb, #d6d3c7);
+  color: #1d1b16;
+  text-align: center;
+  text-shadow: none;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font: 800 3.5cqw/1.1 "Alegreya Sans", sans-serif;
+}
+.mythos-card-tag { display: inline-block; }
+.mythos-card-tag + .mythos-card-tag::before {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin: 0 0.4em;
+  background: currentColor;
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  vertical-align: 0.05em;
+  content: "";
+}
+.mythos-card-abilities {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   justify-content: flex-start;
   gap: 0.6em;
   overflow: auto;
-  color: white;
-  text-shadow: 1px 2px 2px black, -1px -1px 2px black;
   text-align: left;
   overflow-wrap: anywhere;
   font: 500 var(--mythos-ability-size, 3.6cqw)/1.1 "Alegreya Sans", sans-serif;
@@ -113,7 +147,7 @@
 }
 .team-card-preview { min-width: 0; }
 body.commander-theme .team-panel .team-card-preview { grid-area: feature; }
-body.commander-theme .team-panel .team-card-body { grid-template-areas: "catalog feature" "catalog stats" "catalog ability1" "catalog ability2" "catalog note" "catalog remove"; }
+body.commander-theme .team-panel .team-card-body { grid-template-areas: "catalog feature" "catalog stats" "catalog note" "catalog remove"; }
 @media (max-width: 700px) {
-  body.commander-theme .team-panel .team-card-body { grid-template-areas: "feature" "stats" "ability1" "ability2" "note" "catalog" "remove"; }
+  body.commander-theme .team-panel .team-card-body { grid-template-areas: "feature" "stats" "note" "catalog" "remove"; }
 }

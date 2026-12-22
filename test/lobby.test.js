@@ -7,8 +7,10 @@ const WebSocket = require("ws");
 const { server } = require("../server");
 const CHARACTER_FILES = require("../characters");
 const MythosData = require("../mythos-data");
+const UnifiedCards = require("../unified-cards");
 const { manifestSource } = require("../background-manifest");
 MythosData.catalog.push(...require("./fixtures/roster")());
+test.before(require("./fixtures/basic-catalog"));
 
 function client(port) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -38,12 +40,17 @@ function client(port) {
   };
 }
 
+function assertSamePublicGame(first, second) {
+  const publicView = (game) => ({ ...game, units: game.units.filter((unit) => unit.location || !unit.alive), basicCards: game.basicCards.map((zone) => ({ ...zone, hand: null })) });
+  assert.deepEqual(publicView(first), publicView(second));
+}
+
 test("hosted game serves Commander theme and artwork", async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js", "card-layouts.js", "mythos-card.js", "mythos-card.css", "combat-presentation.js"]) {
+    for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js", "card-layouts.js", "mythos-card.js", "mythos-card.css", "combat-presentation.js", "abilities.js", "basic-cards.js", "unified-cards.js", "basic-card.js", "basic-card.css"]) {
       const response = await fetch(`${base}/${file}`);
       assert.equal(response.status, 200, file);
       assert.equal(await response.text(), fs.readFileSync(path.join(__dirname, "..", file), "utf8"));
@@ -63,6 +70,70 @@ test("hosted game serves Commander theme and artwork", async () => {
   }
 });
 
+test("online players can respond to and counter spells without revealing their hands", async () => {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const host = client(server.address().port);
+  const guest = client(server.address().port);
+  try {
+    await Promise.all([once(host.socket, "open"), once(guest.socket, "open")]);
+    const makeDeck = (offset, basics) => [
+      ...MythosData.catalog.slice(offset, offset + 6).map((item) => UnifiedCards.mythosRef(item.id)),
+      ...basics.flatMap(([id, count]) => Array(count).fill(UnifiedCards.basicRef(id))),
+    ];
+    const hostDeck = makeDeck(0, [["inventory", 4], ["rune-summon", 4], ["polymorph", 4], ["quick-switch", 2]]);
+    const guestDeck = makeDeck(6, [["counter-spell", 4], ["inventory", 4], ["rune-summon", 4], ["polymorph", 2]]);
+    host.send({ type: "create", profile: { name: "Host", avatar: 0 }, mode: "custom", deck: hostDeck });
+    await host.next("joined");
+    const room = await host.next("room");
+    guest.send({ type: "join", code: room.code, profile: { name: "Guest", avatar: 1 }, deck: guestDeck });
+    await guest.next("joined");
+    await Promise.all([host.next("room"), guest.next("room")]);
+    host.send({ type: "start", seed: "v2-1234abcd" });
+    await Promise.all([host.next("room"), guest.next("room")]);
+    let [hostView, guestView] = await Promise.all([host.next("game"), guest.next("game")]);
+    async function update(side, message) {
+      side.send(message);
+      [hostView, guestView] = await Promise.all([host.next("game"), guest.next("game")]);
+    }
+    for (const [side, player] of [[host, 1], [guest, 2]]) {
+      const current = player === 1 ? hostView.game : guestView.game;
+      const unit = current.units.find((item) => current.basicCards[player - 1].hand.includes(UnifiedCards.unitRef(item.id)));
+      const spot = current.objectives.find((item) => item.home === player);
+      await update(side, { type: "action", unitId: unit.id, x: spot.x, y: spot.y });
+    }
+    for (let turn = 0; turn < 30; turn++) {
+      const casterReady = hostView.game.basicCards[0].hand.some((id) => ["inventory", "rune-summon"].includes(id));
+      const counterReady = guestView.game.basicCards[1].hand.includes("counter-spell");
+      if (casterReady && counterReady && hostView.game.mana[0] >= 1 && guestView.game.mana[1] >= 1) break;
+      assert.equal(hostView.game.gameOver, false);
+      const side = hostView.game.currentPlayer === 1 ? host : guest;
+      await update(side, { type: "action", endTurn: true });
+    }
+    const index = hostView.game.basicCards[0].hand.findIndex((id) => ["inventory", "rune-summon"].includes(id));
+    const counterIndex = guestView.game.basicCards[1].hand.indexOf("counter-spell");
+    assert.ok(index >= 0);
+    assert.ok(counterIndex >= 0);
+    const spell = hostView.game.basicCards[0].hand[index];
+    await update(host, { type: "basic-card", handIndex: index });
+    assert.equal(hostView.game.reaction.priority, 2);
+    assert.equal(guestView.game.basicCards[0].hand, null);
+    assert.equal(hostView.game.basicCards[1].hand, null);
+    host.send({ type: "spell-pass" });
+    assert.match((await host.next("error")).message, /cannot pass/i);
+    await update(guest, { type: "basic-card", handIndex: counterIndex, targetId: guestView.game.reaction.stack[0].id });
+    await update(host, { type: "spell-pass" });
+    await update(guest, { type: "spell-pass" });
+    assert.equal(hostView.game.reaction, null);
+    assert.ok(hostView.game.basicCards[0].discard.includes(spell));
+    assert.ok(guestView.game.basicCards[1].discard.includes("counter-spell"));
+  } finally {
+    host.socket.terminate();
+    guest.socket.terminate();
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
 test("two clients share a room and only the active player can move", async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -73,6 +144,8 @@ test("two clients share a room and only the active player can move", async () =>
   let customGuest;
   const firstMythos = MythosData.catalog[0];
   const originalBiome = firstMythos.biome;
+  const originalTags = firstMythos.tags;
+  const originalAbilities = firstMythos.abilities;
   try {
     const artwork = [
       ["characters", "Characters", "Screenshot 2026-12-09 143330.png"],
@@ -120,14 +193,19 @@ test("two clients share a room and only the active player can move", async () =>
     host.send({ type: "start", seed: "v4-1234abc8" });
     await Promise.all([host.next("room"), guest.next("room")]);
     const [hostGame, guestGame] = await Promise.all([host.next("game"), guest.next("game")]);
-    assert.deepEqual(hostGame.game, guestGame.game);
+    assertSamePublicGame(hostGame.game, guestGame.game);
+    assert.equal(hostGame.game.basicCards[1].hand, null);
+    assert.equal(guestGame.game.basicCards[0].hand, null);
+    assert.equal(hostGame.game.basicCards[0].hand.length, 4);
+    assert.equal(guestGame.game.basicCards[1].hand.length, 3);
     assert.equal(hostGame.game.seed, "v4-1234abc8");
-    const unit = hostGame.game.units[0];
+    const unit = hostGame.game.units.find((item) => hostGame.game.basicCards[0].hand.includes(UnifiedCards.unitRef(item.id)));
     guest.send({ type: "action", unitId: unit.id, x: 0, y: 1 });
     assert.match((await guest.next("error")).message, /not allowed/i);
     host.send({ type: "action", unitId: unit.id, x: 0, y: 1 });
     const [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
-    assert.deepEqual(hostMove.game, guestMove.game);
+    assertSamePublicGame(hostMove.game, guestMove.game);
+    assert.equal(guestMove.game.basicCards[1].hand.length, 4);
     assert.equal(hostMove.game.currentPlayer, 2);
     assert.equal(hostMove.game.deployedUnitId, null);
     guest.socket.terminate();
@@ -141,10 +219,10 @@ test("two clients share a room and only the active player can move", async () =>
     guest.send({ type: "resume", code: room.code, token: guestSeat.token });
     assert.equal((await guest.next("joined")).player, 2);
     await Promise.all([host.next("room"), guest.next("room")]);
-    assert.deepEqual((await guest.next("game")).game, hostMove.game);
+    assert.deepEqual((await guest.next("game")).game, guestMove.game);
     host.socket.terminate();
     assert.deepEqual((await guest.next("room")).connected, [false, true]);
-    const guestUnit = guestMove.game.units[6];
+    const guestUnit = guestMove.game.units.find((item) => guestMove.game.basicCards[1].hand.includes(UnifiedCards.unitRef(item.id)));
     guest.send({ type: "action", unitId: guestUnit.id, x: 6, y: 5 });
     assert.match((await guest.next("error")).message, /not allowed/i);
     host = client(server.address().port);
@@ -165,26 +243,26 @@ test("two clients share a room and only the active player can move", async () =>
     assert.deepEqual((await host.next("game")).game, hostMove.game);
     guest.send({ type: "sync" });
     assert.deepEqual((await guest.next("room")).connected, [true, true]);
-    assert.deepEqual((await guest.next("game")).game, hostMove.game);
+    assert.deepEqual((await guest.next("game")).game, guestMove.game);
     const play = async (side, unitId, x, y, keepAttackPhase = false) => {
       side.send({ type: "action", unitId, x, y });
-      const [hostUpdate, guestUpdate] = await Promise.all([host.next("game"), guest.next("game")]);
-      assert.deepEqual(hostUpdate.game, guestUpdate.game);
+      let [hostUpdate, guestUpdate] = await Promise.all([host.next("game"), guest.next("game")]);
+      assertSamePublicGame(hostUpdate.game, guestUpdate.game);
+      while (hostUpdate.game.reaction) {
+        const priority = hostUpdate.game.reaction.priority === 1 ? host : guest;
+        priority.send({ type: "spell-pass" });
+        [hostUpdate, guestUpdate] = await Promise.all([host.next("game"), guest.next("game")]);
+        assertSamePublicGame(hostUpdate.game, guestUpdate.game);
+      }
       if (hostUpdate.game.pendingAttackUnitId && !keepAttackPhase) {
         side.send({ type: "action", unitId, endTurn: true });
         const [hostEnded, guestEnded] = await Promise.all([host.next("game"), guest.next("game")]);
-        assert.deepEqual(hostEnded.game, guestEnded.game);
+        assertSamePublicGame(hostEnded.game, guestEnded.game);
         return hostEnded.game;
       }
       return hostUpdate.game;
     };
     await play(guest, guestUnit.id, 6, 5);
-    const reinforcement = hostMove.game.units[1];
-    host.send({ type: "action", unitId: reinforcement.id, x: 0, y: 5 });
-    const [hostReinforced, guestReinforced] = await Promise.all([host.next("game"), guest.next("game")]);
-    assert.deepEqual(hostReinforced.game, guestReinforced.game);
-    assert.equal(hostReinforced.game.deployedUnitId, reinforcement.id);
-    assert.equal(hostReinforced.game.currentPlayer, 1);
     await play(host, unit.id, 2, 1);
     await play(guest, guestUnit.id, 5, 5);
     await play(host, unit.id, 4, 1);
@@ -197,11 +275,11 @@ test("two clients share a room and only the active player can move", async () =>
     host.send({ type: "start", seed: "v2-1234abcd" });
     await Promise.all([host.next("room"), guest.next("room")]);
     const [rematchHost, rematchGuest] = await Promise.all([host.next("game"), guest.next("game")]);
-    assert.deepEqual(rematchHost.game, rematchGuest.game);
+    assertSamePublicGame(rematchHost.game, rematchGuest.game);
     assert.notEqual(rematchHost.game.id, finished.id);
     assert.equal(rematchHost.game.gameOver, false);
-    const rematchAttacker = rematchHost.game.units[0];
-    const rematchDefender = rematchHost.game.units[6];
+    const rematchAttacker = rematchHost.game.units.find((item) => rematchHost.game.basicCards[0].hand.includes(UnifiedCards.unitRef(item.id)));
+    const rematchDefender = rematchGuest.game.units.find((item) => rematchGuest.game.basicCards[1].hand.includes(UnifiedCards.unitRef(item.id)));
     await play(host, rematchAttacker.id, 0, 1);
     await play(guest, rematchDefender.id, 6, 1);
     await play(host, rematchAttacker.id, 2, 1);
@@ -252,59 +330,89 @@ test("two clients share a room and only the active player can move", async () =>
     customHost = client(server.address().port);
     customGuest = client(server.address().port);
     await Promise.all([once(customHost.socket, "open"), once(customGuest.socket, "open")]);
-    const makeTeam = (mythosId) => Array.from({ length: 6 }, () => ({ mythosId, abilities: [] }));
     firstMythos.biome = "Ocean Mountains";
-    const hostTeam = makeTeam(MythosData.catalog[0].id);
-    const guestTeam = makeTeam(MythosData.catalog[1].id);
+    firstMythos.tags = ["Beast", "Guardian"];
+    firstMythos.abilities = [{ name: "Test A", text: "" }, { name: "Test B", text: "" }];
+    const makeDeck = (offset) => [
+      ...MythosData.catalog.slice(offset, offset + 6).map((item) => UnifiedCards.mythosRef(item.id)),
+      ...["cursed-trinket", "healing-potion", "mana-potion", "counter-spell"].flatMap((id, index) => Array(index === 3 ? 2 : 4).fill(UnifiedCards.basicRef(id))),
+    ];
+    const hostDeck = makeDeck(0);
+    const guestDeck = makeDeck(6);
     customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom" });
-    assert.match((await customHost.next("error")).message, /save a complete.*team/i);
-    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: [{ ...hostTeam[0], mythosId: "invalid" }, ...hostTeam.slice(1)] });
+    assert.match((await customHost.next("error")).message, /save a complete.*deck/i);
+    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", deck: ["invalid"] });
     assert.match((await customHost.next("error")).message, /invalid/i);
-    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", team: hostTeam });
+    customHost.send({ type: "create", profile: { name: "Custom host", avatar: 0 }, mode: "custom", deck: hostDeck });
     await customHost.next("joined");
     const customRoom = await customHost.next("room");
     assert.equal(customRoom.mode, "custom");
     customGuest.send({ type: "join", code: customRoom.code, profile: { name: "Custom guest", avatar: 1 } });
-    assert.match((await customGuest.next("error")).message, /save a complete.*team/i);
-    customGuest.send({ type: "join", code: customRoom.code, profile: { name: "Custom guest", avatar: 1 }, team: guestTeam });
+    assert.match((await customGuest.next("error")).message, /save a complete.*deck/i);
+    customGuest.send({ type: "join", code: customRoom.code, profile: { name: "Custom guest", avatar: 1 }, deck: guestDeck });
     await customGuest.next("joined");
     await Promise.all([customHost.next("room"), customGuest.next("room")]);
-    customGuest.send({ type: "team", team: null });
+    customGuest.send({ type: "team", deck: null });
     const [hostUnready, guestUnready] = await Promise.all([customHost.next("room"), customGuest.next("room")]);
     assert.deepEqual(hostUnready.teamReady, [true, false]);
     assert.deepEqual(guestUnready.teamReady, [true, false]);
     customHost.send({ type: "start", seed: "v2-1234abcd" });
     assert.match((await customHost.next("error")).message, /both players/i);
-    customGuest.send({ type: "team", team: guestTeam });
+    customGuest.send({ type: "team", deck: guestDeck });
     const [hostReady, guestReady] = await Promise.all([customHost.next("room"), customGuest.next("room")]);
     assert.deepEqual(hostReady.teamReady, [true, true]);
     assert.deepEqual(guestReady.teamReady, [true, true]);
     customHost.send({ type: "start", seed: "v6-00000048" });
     await Promise.all([customHost.next("room"), customGuest.next("room")]);
     const [customGame, otherGame] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
-    assert.deepEqual(customGame.game, otherGame.game);
+    assertSamePublicGame(customGame.game, otherGame.game);
+    assert.equal(customGame.game.basicCards[0].hand.length, 4);
+    assert.equal(otherGame.game.basicCards[1].hand.length, 3);
+    const hostUnit = customGame.game.units.find((unit) => customGame.game.basicCards[0].hand.includes(UnifiedCards.unitRef(unit.id)));
+    const guestUnitInHand = otherGame.game.units.find((unit) => otherGame.game.basicCards[1].hand.includes(UnifiedCards.unitRef(unit.id)));
+    customGuest.send({ type: "basic-card", handIndex: 0, targetId: hostUnit.id });
+    assert.match((await customGuest.next("error")).message, /cannot be played/i);
     assert.equal(customGame.game.seed, "v6-00000048");
     assert.deepEqual(customGame.game.objectives.map(({ x, y }) => [x, y]), [[2, 0], [0, 1], [5, 6], [6, 5], [3, 3]]);
-    assert.equal(customGame.game.units.length, 12);
-    assert.equal(customGame.game.units[0].biome, "Ocean Mountains");
-    firstMythos.biome = "Desert";
-    for (const [unit, expected] of [[customGame.game.units[0], hostTeam[0]], [customGame.game.units[6], guestTeam[0]]]) {
-      assert.equal(unit.mythosId, expected.mythosId);
-      const { baseStats } = MythosData.catalog.find((item) => item.id === expected.mythosId);
+    assert.ok(customGame.game.units.every((unit) => unit.player === 1));
+    assert.ok(otherGame.game.units.every((unit) => unit.player === 2));
+    for (const unit of [hostUnit, guestUnitInHand]) {
+      const { baseStats } = MythosData.catalog.find((item) => item.id === unit.mythosId);
       assert.deepEqual(unit.dice, baseStats.dice);
       assert.equal(unit.defenseDice, baseStats.defenseDice);
       assert.equal(unit.maxHealth, baseStats.health);
       assert.equal(unit.move, baseStats.move);
     }
-    customGuest.send({ type: "team", team: guestTeam });
+    customGuest.send({ type: "team", deck: guestDeck });
     assert.match((await customGuest.next("error")).message, /during a match/i);
-    customHost.send({ type: "action", unitId: customGame.game.units[0].id, x: 2, y: 0 });
+    customHost.send({ type: "action", unitId: hostUnit.id, x: 2, y: 0 });
     const [hostDeploy, guestDeploy] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
-    assert.deepEqual(hostDeploy.game, guestDeploy.game);
-    assert.equal(hostDeploy.game.board[0][2], customGame.game.units[0].id);
-    assert.equal(hostDeploy.game.units[0].biome, "Ocean Mountains");
+    assertSamePublicGame(hostDeploy.game, guestDeploy.game);
+    assert.equal(hostDeploy.game.board[0][2], hostUnit.id);
+    assert.ok(!hostDeploy.game.basicCards[0].hand.includes(UnifiedCards.unitRef(hostUnit.id)));
+    assert.equal(guestDeploy.game.units.find((unit) => unit.id === hostUnit.id).mythosId, hostUnit.mythosId);
+    let guestState = guestDeploy.game;
+    while (!guestState.basicCards[1].hand.includes("cursed-trinket") || !guestState.basicCards[1].hand.includes("mana-potion")) {
+      customGuest.send({ type: "action", endTurn: true });
+      await Promise.all([customHost.next("game"), customGuest.next("game")]);
+      customHost.send({ type: "action", endTurn: true });
+      const updates = await Promise.all([customHost.next("game"), customGuest.next("game")]);
+      guestState = updates[1].game;
+      assert.equal(guestState.gameOver, false);
+    }
+    customGuest.send({ type: "basic-card", handIndex: guestState.basicCards[1].hand.indexOf("mana-potion") });
+    const [hostPotion, guestPotion] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
+    assertSamePublicGame(hostPotion.game, guestPotion.game);
+    assert.equal(guestPotion.game.mana[1], guestState.mana[1] + 3);
+    assert.ok(guestPotion.game.basicCards[1].discard.includes("mana-potion"));
+    customGuest.send({ type: "basic-card", handIndex: guestPotion.game.basicCards[1].hand.indexOf("cursed-trinket"), targetId: hostUnit.id });
+    const [hostCurse, guestCurse] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
+    assertSamePublicGame(hostCurse.game, guestCurse.game);
+    assert.equal(guestCurse.game.units.find((unit) => unit.id === hostUnit.id).equipment.cardId, "cursed-trinket");
   } finally {
     firstMythos.biome = originalBiome;
+    firstMythos.tags = originalTags;
+    firstMythos.abilities = originalAbilities;
     host?.socket.terminate();
     guest?.socket.terminate();
     replacement?.socket.terminate();

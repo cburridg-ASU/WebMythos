@@ -1,12 +1,21 @@
 const MythosCard = (() => {
   const biomes = ["Darklands", "Desert", "Glacial", "Mountains", "Ocean", "Skylands", "Woodlands"];
-  const defaultLayout = { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 };
+  const defaultLayout = {
+    background: "orig1.png", x: 0, y: 0, width: "auto", height: 100, itemPanel: true,
+    mythosScale: 1, mythosX: 0, mythosY: 0, mythosFlip: false, mythosRotation: 0,
+  };
   const validLayoutFields = {
     background: (value) => typeof value === "string" && /^orig\d+\.png$/.test(value),
     x: (value) => typeof value === "number" && Number.isFinite(value),
     y: (value) => typeof value === "number" && Number.isFinite(value),
     width: (value) => value === "auto" || (typeof value === "number" && Number.isFinite(value) && value > 0),
     height: (value) => value === "auto" || (typeof value === "number" && Number.isFinite(value) && value > 0),
+    itemPanel: (value) => typeof value === "boolean",
+    mythosScale: (value) => typeof value === "number" && Number.isFinite(value) && value > 0,
+    mythosX: (value) => typeof value === "number" && Number.isFinite(value),
+    mythosY: (value) => typeof value === "number" && Number.isFinite(value),
+    mythosFlip: (value) => typeof value === "boolean",
+    mythosRotation: (value) => typeof value === "number" && Number.isFinite(value),
   };
 
   function fitAbilities(abilities) {
@@ -85,7 +94,7 @@ const MythosCard = (() => {
       }
     }
     const card = document.createElement("div");
-    card.className = "mythos-trading-card";
+    card.className = `mythos-trading-card${layout.itemPanel ? " has-item-panel" : ""}${mythos.tags?.length ? " has-tags" : ""}`;
     card.setAttribute("aria-label", `${mythos.name} card`);
     const scene = document.createElement("div");
     scene.className = "mythos-card-scene";
@@ -102,8 +111,19 @@ const MythosCard = (() => {
     creature.className = "mythos-card-creature";
     creature.src = mythos.image;
     creature.alt = "";
+    creature.style.left = `${12 + layout.mythosX}%`;
+    creature.style.top = `${14 + layout.mythosY}%`;
+    creature.style.transform = `scale(${layout.mythosScale})${layout.mythosRotation ? ` rotate(${layout.mythosRotation}deg)` : ""}${layout.mythosFlip ? " scaleX(-1)" : ""}`;
     scene.append(background, creature);
     card.append(scene);
+    if (layout.itemPanel) {
+      const panel = document.createElement("img");
+      panel.className = "mythos-card-item-panel";
+      panel.src = "assets/Card/MythosTCG_Basic_Item.png";
+      panel.alt = "";
+      panel.onerror = () => console.error(`Could not load card item panel ${panel.src} for ${mythos.name}.`);
+      card.append(panel);
+    }
     const frameNames = frames(mythos.biome);
     if (!frameNames.length) frameNames.push("Woodlands");
     frameNames.slice(0, 2).forEach((frame, index) => {
@@ -122,16 +142,34 @@ const MythosCard = (() => {
     health.textContent = `${mythos.baseStats.health} HP`;
     title.append(name, health);
     card.append(title);
+    const details = document.createElement("div");
+    details.className = "mythos-card-details";
+    if (mythos.tags?.length) {
+      const tags = document.createElement("div");
+      tags.className = "mythos-card-tags";
+      tags.tabIndex = 0;
+      tags.setAttribute("aria-label", "Mythos tags");
+      for (const tag of mythos.tags) {
+        const label = document.createElement("span");
+        label.className = "mythos-card-tag";
+        label.textContent = tag;
+        tags.append(label);
+      }
+      details.append(tags);
+    }
     const abilities = document.createElement("div");
     abilities.className = "mythos-card-abilities";
     for (const ability of selected.map((name) => (mythos.abilities || []).find((item) => item.name === name)).filter(Boolean)) {
       const line = document.createElement("p");
       const heading = document.createElement("strong");
       heading.textContent = ability.name;
-      line.append(heading, document.createTextNode(ability.text ? ` - ${ability.text}` : ""));
+      const status = MythosCombat.isAbilityImplemented(ability) || MythosAbilities.isMovement(ability) || MythosAbilities.isAction(ability) || MythosAbilities.isHeavySlam(ability) || MythosAbilities.isMana(ability) || MythosAbilities.targetedManaInfo(ability) ? "" : " (not active yet)";
+      const text = MythosAbilities.isAction(ability) ? "Deal 1 true damage to all adjacent Mythos." : MythosAbilities.displayText(ability);
+      line.append(heading, document.createTextNode(`${status}${text ? ` - ${text}` : ""}`));
       abilities.append(line);
     }
-    card.append(abilities);
+    details.append(abilities);
+    card.append(details);
     const stats = document.createElement("div");
     stats.className = "mythos-card-dice";
     for (const type of ["melee", "ranged", "magic"]) {
@@ -161,10 +199,13 @@ const MythosCard = (() => {
 
   function renderUnit(target, unit) {
     const abilities = unit.abilities || [];
-    const biome = unit.biome ?? MythosData.catalog.find((item) => item.id === unit.mythosId)?.biome;
+    const catalogEntry = MythosData.catalog.find((item) => item.id === unit.mythosId);
+    const biome = unit.biome ?? catalogEntry?.biome;
+    const tags = unit.tags ?? catalogEntry?.tags;
     render(target, {
-      id: unit.mythosId, name: unit.name, image: unit.image, biome, abilities,
-      baseStats: { health: unit.health, move: unit.move, defenseDice: unit.defenseDice, dice: unit.dice },
+      id: unit.mythosId, name: unit.name, image: unit.image, biome, tags, abilities,
+      baseStats: { health: unit.health, move: unit.move, defenseDice: unit.defenseDice,
+        dice: MythosCombat.hasAbility(unit, "monstrosity") ? Array(12).fill("melee") : unit.dice },
     }, abilities.map((ability) => ability.name));
   }
 

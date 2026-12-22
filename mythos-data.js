@@ -199,13 +199,12 @@ const MythosData = (() => {
     return Number.isFinite(number) ? number : null;
   };
 
-  // Abilities are written "Name- effect text"; only the names matter until their effects are built.
-  function parseAbility(text, costs) {
+  function parseAbility(text) {
     const trimmed = String(text || "").replace(/\s+/g, " ").trim();
     if (!trimmed) return null;
     const match = trimmed.match(/^(.+?)\s*-\s+(.*)$/);
     const name = (match ? match[1] : trimmed).slice(0, 80);
-    return { name, text: match ? match[2] : "", cost: costs.get(normalize(name)) || "" };
+    return { name, text: match ? match[2] : "", cost: "" };
   }
 
   function parseAbilityTab(rows) {
@@ -213,33 +212,43 @@ const MythosData = (() => {
     const column = (label) => header.findIndex((cell) => normalize(cell) === label);
     const nameColumn = Math.max(0, column("abilityname"));
     const costColumn = column("cost");
-    const costs = new Map();
+    const definitions = new Map();
     const list = [];
+    const warnings = [];
     for (const row of body) {
-      const ability = parseAbility(row[nameColumn], costs);
+      const ability = parseAbility(row[nameColumn]);
       if (!ability) continue;
       ability.cost = costColumn >= 0 ? String(row[costColumn] || "").trim() : "";
-      costs.set(normalize(ability.name), ability.cost);
+      const key = normalize(ability.name);
+      if (definitions.has(key)) warnings.push(`Duplicate ability "${ability.name}"; using the last definition.`);
+      definitions.set(key, ability);
       list.push(ability);
     }
-    return { costs, list };
+    return { definitions, list, warnings };
   }
 
   // Builds playable catalog entries from the Mythos tab. Tokens and rows without art or stats are skipped.
   function buildCatalog(mythosRows, abilityRows) {
-    const { costs, list } = parseAbilityTab(abilityRows);
+    const { definitions, list, warnings } = parseAbilityTab(abilityRows);
     const [header = [], ...body] = mythosRows;
     const find = (...labels) => header.findIndex((cell) => labels.some((label) => normalize(cell).startsWith(label)));
     const columns = {
       name: find("mythosname", "name"), image: find("image"), description: find("description"), tags: find("tags"), biome: find("biome"),
       health: find("hp"), attack: find("atkdice", "atk"), defense: find("defdice", "def"), melee: find("melee"), magic: find("magic"), ranged: find("ranged"),
-      move: find("speed"), status: find("livestatus", "status", "live"), style: find("playstyle"), signature: find("sign"),
+      move: find("speed"), status: find("livestatus", "status", "live"), style: find("playstyle"),
     };
     if (columns.status < 0) throw new Error("The Mythos sheet is missing its Live Status column.");
     if ([columns.name, columns.health, columns.attack, columns.defense, columns.move].some((index) => index < 0)) {
       throw new Error("The Mythos sheet is missing required name or stats columns.");
     }
-    const abilityColumns = [columns.signature, ...[2, 3, 4, 5].map((number) => find(`ability${number}`))].filter((index) => index >= 0);
+    const abilityColumn = (...labels) => {
+      for (const label of labels) {
+        const index = header.findIndex((cell) => normalize(cell) === label);
+        if (index >= 0) return index;
+      }
+      return -1;
+    };
+    const abilityColumns = [abilityColumn("ability", "ability1", "signatureability", "signitureability"), abilityColumn("ability2")].filter((index) => index >= 0);
     const built = [];
     const skipped = [];
     for (const row of body) {
@@ -262,17 +271,25 @@ const MythosData = (() => {
       if (built.some((item) => item.id === id)) { skipped.push(`${name}: duplicate of an earlier row`); continue; }
       const count = clamp(attack, limits.attack);
       const dice = diceFor(count, { melee: isChecked(cell(columns.melee)), ranged: isChecked(cell(columns.ranged)), magic: isChecked(cell(columns.magic)) });
+      const abilities = abilityColumns.map((index) => {
+        const reference = parseAbility(cell(index));
+        if (!reference) return null;
+        const definition = definitions.get(normalize(reference.name));
+        if (definition) return { ...definition };
+        warnings.push(`${name}: ability "${reference.name}" was not found in the Abilities sheet.`);
+        return { name: reference.name, text: "Ability definition not found in the Abilities sheet.", cost: "" };
+      }).filter(Boolean);
       built.push({
         id, name, image, fromSheet: true,
         description: cell(columns.description), tags: cell(columns.tags).split(/[\s,]+/).filter(Boolean), biome: cell(columns.biome), playStyle: style,
-        abilities: abilityColumns.map((index) => parseAbility(cell(index), costs)).filter(Boolean),
+        abilities,
         baseStats: {
           health: clamp(health, limits.health), move: clamp(move, limits.move), defenseDice: clamp(defense, limits.defense),
           dice,
         },
       });
     }
-    return { catalog: built, abilities: list, skipped };
+    return { catalog: built, abilities: list, skipped, warnings };
   }
 
   async function download(tab, fetcher) {
@@ -336,12 +353,14 @@ const MythosData = (() => {
           return null;
         });
         const abilityRequest = download("Abilities", fetcher).catch((error) => {
-          console.warn("Could not load Mythos ability costs; retaining the previous costs.", error);
+          if (!lastAbilityRows.length) throw error;
+          console.warn("Could not load Mythos abilities; retaining the previous definitions.", error);
           return lastAbilityRows;
         });
         const [mythosRows, abilityRows, colors] = await Promise.all([download("Mythos", fetcher), abilityRequest, colorRequest]);
         const built = buildCatalog(mythosRows, abilityRows);
         if (built.skipped.length) console.warn("Mythos sheet rows not used:\n" + built.skipped.join("\n"));
+        if (built.warnings.length) console.warn("Mythos ability definitions:\n" + built.warnings.join("\n"));
         if (colors) biomeColors = colors;
         catalog.splice(0, catalog.length, ...built.catalog);
         abilityList = built.abilities;
@@ -381,20 +400,12 @@ const MythosData = (() => {
     return Array.isArray(team) && team.length <= teamSize && team.every((member) =>
       member && typeof member === "object" && catalog.some((item) => item.id === member.mythosId)
       && (member.abilities === undefined || (Array.isArray(member.abilities) && member.abilities.length <= abilityPicks
-      && member.abilities.every((name, index) => typeof name === "string" && name.length <= 80 && member.abilities.indexOf(name) === index)))
+      && member.abilities.every((name, index) => typeof name === "string" && name.length <= 80 && (!name || member.abilities.indexOf(name) === index))))
     );
   }
 
   function validTeam(team) {
     return validDraft(team) && team.length === teamSize;
-  }
-
-  // Picks must come from the Mythos' pool; any gaps are filled from the top of the pool.
-  function chooseAbilities(mythos, picks = []) {
-    const pool = mythos.abilities || [];
-    const chosen = picks.map((name) => pool.find((ability) => ability.name === name)).filter((ability, index, list) => ability && list.indexOf(ability) === index);
-    for (const ability of pool) if (chosen.length < abilityPicks && !chosen.includes(ability)) chosen.push(ability);
-    return chosen.slice(0, abilityPicks);
   }
 
   function randomTeam(previous, random = Math.random) {
@@ -409,12 +420,7 @@ const MythosData = (() => {
         fallback = [];
       }
       const mythos = remaining.splice(Math.floor(random() * remaining.length), 1)[0];
-      const abilities = [...new Set((mythos.abilities || []).map((ability) => ability.name))];
-      const picks = [];
-      while (picks.length < abilityPicks && abilities.length) {
-        picks.push(abilities.splice(Math.floor(random() * abilities.length), 1)[0]);
-      }
-      result.push({ mythosId: mythos.id, abilities: picks });
+      result.push({ mythosId: mythos.id });
     }
     return result;
   }
@@ -423,23 +429,22 @@ const MythosData = (() => {
     const mythos = catalog.find((item) => item.id === member.mythosId);
     const stats = mythos.baseStats;
     return {
-      name: mythos.name, image: mythos.image, mythosId: mythos.id, biome: mythos.biome,
+      name: mythos.name, image: mythos.image, mythosId: mythos.id, biome: mythos.biome, tags: [...(mythos.tags || [])],
       player, id: `mythos-${player}-${index}`, move: stats.move,
       health: stats.health, maxHealth: stats.health, dice: [...stats.dice],
-      defenseDice: stats.defenseDice, abilities: chooseAbilities(mythos, member.abilities), abilityPool: mythos.abilities || [],
+      defenseDice: stats.defenseDice, abilities: (mythos.abilities || []).map((ability) => ({ ...ability })),
       bobDuration: 2.4 + Math.random() * 2, bobDelay: -Math.random() * 4,
       alive: true, x: null, y: null, location: null,
     };
   }
 
-  // A unit with the Mythos' own sheet stats and two random pool abilities, for random teams.
+  // A unit with the Mythos' own sheet stats and assigned abilities, for random teams.
   function makeBaseUnit(mythos, player, index) {
-    const picks = [...(mythos.abilities || [])].sort(() => Math.random() - 0.5).slice(0, abilityPicks).map((ability) => ability.name);
-    return makeUnit({ mythosId: mythos.id, abilities: picks }, player, index);
+    return makeUnit({ mythosId: mythos.id }, player, index);
   }
 
   restoreCache();
-  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, randomTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
+  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, randomTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, mythosRef: (id) => `mythos:${id}`, unitRef: (id) => `unit:${id}`, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;

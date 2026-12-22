@@ -1,5 +1,4 @@
 const SIZE = MythosMap.SIZE;
-const BENCH_SIZE = 6;
 
 let localTeams = null;
 let localAI = false;
@@ -9,31 +8,6 @@ let hasStartedMatch = false;
 let aiMemory = newAIMemory();
 let matchResult = null;
 let resultQueued = false;
-const BIOME_TYPES = ["Woodlands", "Desert", "Mountain", "Glacial", "Darklands"];
-const LAND_PREFIXES = ["Ash", "Briar", "Dusk", "Elder", "Frost", "Glimmer", "Hollow", "Iron", "Mist", "Moon", "Raven", "Shadow", "Silver", "Storm", "Thorn", "Wilder"];
-const LAND_SUFFIXES = ["bloom", "crest", "fall", "fen", "forge", "glen", "haven", "heart", "marsh", "mere", "reach", "ridge", "root", "spire", "vale", "watch"];
-const LAND_TYPES = ["Expanse", "Frontier", "Highlands", "Hollows", "Marches", "Reaches", "Wilds", "Vale"];
-const LAND_PREFIXES_V2 = [...LAND_PREFIXES,
-  "Amber", "Ancient", "Azure", "Black", "Bramble", "Bright", "Cinder", "Cloud",
-  "Dawn", "Deep", "Dragon", "Dream", "Dread", "Ember", "Ever", "Fable",
-  "Fern", "Fire", "Flint", "Gloom", "Gold", "Granite", "Green", "Grim",
-  "Hazel", "Hearth", "Ice", "Ivory", "Jade", "Light", "Moss", "Night",
-  "Oak", "Pale", "Rune", "Scarlet", "Snow", "Star", "Stone", "Sun",
-  "Swift", "Twilight", "Umber", "Verdant", "Whisper", "Wild", "Winter", "Wyrm",
-];
-const LAND_SUFFIXES_V2 = [...LAND_SUFFIXES,
-  "bark", "bay", "beck", "bough", "brook", "burn", "cairn", "chasm",
-  "claw", "coast", "crown", "dale", "dawn", "deep", "dell", "drift",
-  "dusk", "edge", "field", "flame", "gate", "grove", "guard", "hearth",
-  "hill", "isle", "keep", "lake", "land", "light", "moor", "peak",
-  "rest", "rift", "run", "scar", "shade", "shore", "song", "spring",
-  "stand", "step", "stone", "stream", "thorn", "tide", "water", "wood",
-];
-const LAND_TYPES_V2 = [...LAND_TYPES,
-  "Barrens", "Basin", "Bluffs", "Coast", "Crags", "Depths", "Dominion", "Fells",
-  "Foothills", "Forest", "Glades", "Grove", "Isles", "Kingdom", "Lands", "Moor",
-  "Peaks", "Plains", "Plateau", "Realm", "Ruins", "Shores", "Steppes", "Tundra",
-];
 const MAP_SEED_PATTERN = MythosMap.SEED_PATTERN;
 const SAVED_MAPS_KEY = "mythos.savedMaps.v1";
 
@@ -48,11 +22,13 @@ const state = {
   map: null,
   positions: null,
   units: [],
+  tokenDecks: [],
   currentPlayer: 1,
   selectedId: null,
   inspectedId: null,
   pendingAttackUnitId: null,
   deployedUnitId: null,
+  recentDeployments: [],
   reachable: new Map(),
   round: 1,
   gameOver: false,
@@ -60,8 +36,19 @@ const state = {
   moveCount: 0,
   objectives: [],
   mana: [0, 0],
+  movementBoosts: [0, 0],
+  basicCards: [],
+  basicCardCatalog: [],
+  reaction: null,
 };
 let squadPreviewId = null;
+let selectedBasicCard = null;
+let basicPointer = null;
+let basicDrawn = null;
+let pendingMovementAbility = null;
+let pendingTargetedMana = null;
+let pendingHeavySlam = null;
+let localSpellHand = null;
 
 const elements = {
   board: document.querySelector("#board"),
@@ -154,6 +141,7 @@ function showMainMenu() {
   if (elements.squadPanel.open) elements.squadPanel.close();
   if (document.querySelector("#win-conditions-panel").open) document.querySelector("#win-conditions-panel").close();
   if (elements.attackChoice.open) elements.attackChoice.close();
+  if (document.querySelector("#discard-choice").open) document.querySelector("#discard-choice").close();
   if (document.querySelector("#victory-panel").open) document.querySelector("#victory-panel").close();
   cancelCombatOverlay();
   document.querySelector("#game-view").hidden = true;
@@ -180,43 +168,10 @@ function hexNeighbors(x, y) {
     .filter((neighbor) => neighbor.x >= 0 && neighbor.y >= 0 && neighbor.x < SIZE && neighbor.y < SIZE);
 }
 
-function generateMap(seed) {
-  const isExpanded = seed.startsWith("v");
-  let randomState = Number.parseInt(isExpanded ? seed.slice(3) : seed, 16) >>> 0;
-  function random() {
-    randomState = (randomState + 0x6d2b79f5) >>> 0;
-    let value = randomState;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  }
-  function pick(items) {
-    return items[Math.floor(random() * items.length)];
-  }
-
-  const name = `${pick(isExpanded ? LAND_PREFIXES_V2 : LAND_PREFIXES)}${pick(isExpanded ? LAND_SUFFIXES_V2 : LAND_SUFFIXES)} ${pick(isExpanded ? LAND_TYPES_V2 : LAND_TYPES)}`;
-  const biomes = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
-  const available = Array.from({ length: SIZE * SIZE }, (_, index) => ({ x: index % SIZE, y: Math.floor(index / SIZE) }))
-    .filter((spot) => !(seed.startsWith("v3-") || seed.startsWith("v4-") || seed.startsWith("v5-") || seed.startsWith("v6-")) || MythosMap.isPlayable(seed, spot.x, spot.y));
-  for (const biome of BIOME_TYPES) {
-    const index = Math.floor(random() * available.length);
-    const [spot] = available.splice(index, 1);
-    biomes[spot.y][spot.x] = biome;
-  }
-
-  while (available.length) {
-    const frontier = available.filter((spot) => hexNeighbors(spot.x, spot.y).some((neighbor) => biomes[neighbor.y][neighbor.x]));
-    const spot = pick(frontier);
-    const neighbors = hexNeighbors(spot.x, spot.y).map((neighbor) => biomes[neighbor.y][neighbor.x]).filter(Boolean);
-    biomes[spot.y][spot.x] = random() < 0.85 ? pick(neighbors) : pick(BIOME_TYPES);
-    available.splice(available.indexOf(spot), 1);
-  }
-
-  return { seed, name, biomes };
-}
+const generateMap = MythosMap.generate;
 
 function randomMapSeed() {
-  return `v6-${Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0")}`;
+  return `v7-${Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0")}`;
 }
 
 function savedMapSeeds() {
@@ -263,22 +218,6 @@ function makeBoard() {
   return Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
 }
 
-function createUnits() {
-  if (localTeams) return localTeams.flatMap((team, player) => team.map((member, index) => MythosData.makeUnit(member, player + 1, index)));
-  const mythosRoster = [...MythosData.catalog];
-  const playerOne = localAI && localAITeam ? localAITeam.map((member, index) => MythosData.makeUnit(member, 1, index)) : null;
-
-  for (let index = mythosRoster.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
-    [mythosRoster[index], mythosRoster[randomIndex]] = [mythosRoster[randomIndex], mythosRoster[index]];
-  }
-
-  const units = [1, 2].flatMap((player) =>
-    mythosRoster.slice((player - 1) * BENCH_SIZE, player * BENCH_SIZE).map((mythos, index) => MythosData.makeBaseUnit(mythos, player, index))
-  );
-  return playerOne ? [...playerOne, ...units.filter((unit) => unit.player === 2)] : units;
-}
-
 function isSpawnTile(x, y, player) {
   return state.positions.spawns[player].some((spot) => spot.x === x && spot.y === y);
 }
@@ -303,6 +242,11 @@ function getInspected() {
 }
 
 function setupGame() {
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
+  cancelBasicDrag();
+  selectedBasicCard = null;
   matchResult = null;
   resultQueued = false;
   document.querySelector("#view-match-result").hidden = true;
@@ -312,12 +256,16 @@ function setupGame() {
   if (elements.attackChoice.open) elements.attackChoice.close();
   cancelCombatOverlay();
   state.board = makeBoard();
-  state.units = createUnits();
+  state.units = [];
+  state.nextTokenId = 0;
   state.currentPlayer = 1;
   state.selectedId = null;
   state.inspectedId = null;
   state.pendingAttackUnitId = null;
   state.deployedUnitId = null;
+  state.recentDeployments = [];
+  state.reaction = null;
+  localSpellHand = null;
   state.reachable = new Map();
   state.round = 1;
   state.moveCount = 0;
@@ -325,11 +273,24 @@ function setupGame() {
   state.lastMove = null;
   state.objectives = MythosObjectives.createObjectives(state.positions);
   state.mana = MythosObjectives.startMana();
+  state.movementBoosts = [0, 0];
+  state.basicCardCatalog = BasicCards.snapshot();
+  if (UnifiedCards.canBuild() && !window.onlineSession?.inRoom) {
+    const decks = localTeams || [localAI && localAITeam ? localAITeam : UnifiedCards.fill([]), UnifiedCards.fill([])];
+    const created = UnifiedCards.createZones(decks);
+    state.units = created.units;
+    state.tokenDecks = created.tokenDecks;
+    state.basicCards = created.zones;
+    if (BasicCards.draw(state.basicCards[0])) basicDrawn = { player: 1, index: state.basicCards[0].hand.length - 1 };
+  } else {
+    state.tokenDecks = [];
+    state.basicCards = [1, 2].map(() => ({ deck: [], hand: [], discard: [] }));
+  }
   MythosObjectives.startTurn(state, 1);
 
   elements.log.replaceChildren();
   elements.round.textContent = "01";
-  elements.promptText.textContent = "Select one of your units from the bench or board.";
+  elements.promptText.textContent = "Deploy a Mythos from your hand or select one on the board.";
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   clearDuelDisplay();
@@ -337,6 +298,584 @@ function setupGame() {
   render();
   updateTurnStatus();
 }
+
+function basicHandPlayer() {
+  if (window.onlineSession?.inRoom) return window.onlineSession.player;
+  return localAI ? 1 : state.reaction?.choice?.player || state.reaction?.priority || localSpellHand || state.currentPlayer;
+}
+
+function basicCardReason(card, player) {
+  if (state.gameOver) return "The match has ended.";
+  if (!card.unit && card.type === "Spell") {
+    if (!BasicCards.isImplemented(card)) return `${card.name}'s effect is not implemented yet.`;
+    if (window.onlineSession?.inRoom && !window.onlineSession.canRespond(player)) return "Wait for the connection or the previous action.";
+    if (state.reaction?.choice || (state.reaction && state.reaction.priority !== player)) return "Wait for priority.";
+    if (state.mana[player - 1] < card.cost) return `Not enough mana to play ${card.name}.`;
+    if (card.id === "counter-spell" && !state.reaction?.stack.some((entry) => entry.player !== player)) return "There is no opposing spell to counter.";
+    if (card.id === "rune-summon" && !MythosObjectives.deploySpots(state, player).length) return "No deployment objective is available.";
+    if (card.id === "quick-switch" && !state.basicCards[player - 1].hand.some(UnifiedCards.isUnit)) return "You need a Mythos in your hand.";
+    if (card.target && card.target !== "spell" && !state.units.some((unit) => BasicCards.validTarget(card, player, unit))) return "No valid Mythos is on the battlefield.";
+    return "";
+  }
+  if (state.reaction) return "Resolve the current response window first.";
+  if (state.currentPlayer !== player || aiTurnActive()) return "Wait for your turn to play a card.";
+  if (window.onlineSession?.inRoom && !window.onlineSession.canControl(player)) return "Wait for the connection or the previous action.";
+  if (card.unit) {
+    if (state.deployedUnitId || state.pendingAttackUnitId) return "You cannot deploy another Mythos this turn.";
+    if (!MythosObjectives.deploySpots(state, player).length) return "No deployment objective is available.";
+    return "";
+  }
+  if (state.pendingAttackUnitId && state.pendingAttackUnitId !== state.deployedUnitId) return "Play cards before moving.";
+  if (!BasicCards.isImplemented(card)) return `${card.name}'s effect is not implemented yet.`;
+  if (state.mana[player - 1] < card.cost) return `Not enough mana to play ${card.name}.`;
+  if (card.target === "discard" && !state.basicCards[player - 1].discard.some((ref, index) =>
+    BasicCards.discardChoice(state, player, `discard:${index}:${ref}`))) return "No available cards in your discard pile.";
+  if (card.target && card.target !== "region" && card.target !== "discard" && !state.units.some((unit) => BasicCards.validTarget(card, player, unit))) {
+    return card.target === "wounded" ? "No wounded Mythos on the battlefield." : `No ${card.target === "ally" ? "friendly" : "enemy"} Mythos on the battlefield.`;
+  }
+  return "";
+}
+
+function currentBasicCard() {
+  if (!selectedBasicCard || selectedBasicCard.player !== basicHandPlayer()) return null;
+  const zone = state.basicCards[selectedBasicCard.player - 1];
+  if (!zone?.hand || zone.hand[selectedBasicCard.index] !== selectedBasicCard.id) return null;
+  const unitId = UnifiedCards.unitId(selectedBasicCard.id);
+  if (unitId) {
+    const unit = state.units.find((item) => item.id === unitId && item.player === selectedBasicCard.player);
+    return unit ? { name: unit.name, cost: 0, unit } : null;
+  }
+  return BasicCards.get(selectedBasicCard.id, state) || null;
+}
+
+function renderHandCard(target, card) {
+  if (card.unit) MythosCard.renderUnit(target, card.unit);
+  else {
+    MythosCard.clear(target);
+    BasicCard.render(target, card);
+  }
+}
+
+function setBasicStatus(message) {
+  document.querySelector("#basic-hand-status").textContent = message;
+}
+
+function updateBasicSelection() {
+  const card = currentBasicCard();
+  if (!card) selectedBasicCard = null;
+  document.querySelectorAll(".basic-hand-card").forEach((button, index) => {
+    const selected = Boolean(card && selectedBasicCard.index === index);
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  const reason = card ? basicCardReason(card, selectedBasicCard.player) : "";
+  const play = document.querySelector("#play-basic-card");
+  play.hidden = !card || Boolean(card.unit || (card.target && card.target !== "discard"));
+  play.disabled = Boolean(reason);
+  document.querySelector("#cancel-basic-card").hidden = !card;
+  if (card) {
+    setBasicStatus(reason || (card.unit ? `${card.name}: drag or select a highlighted deployment objective.` : card.target === "discard"
+      ? `${card.name}: choose a card from your discard pile.`
+      : card.target === "spell"
+      ? `${card.name}: choose an opposing spell in the response window.`
+      : card.target === "region"
+      ? `${card.name}: drag or select a hex in the biome region.`
+      : card.target
+      ? `${card.name}: drag or select a highlighted ${card.target === "wounded" ? "wounded" : card.target === "ally" ? "friendly" : card.target === "enemy" ? "enemy" : "valid"} Mythos.`
+      : `${card.name}: drag to the battlefield or choose Play selected card.`));
+  }
+  elements.board.classList.toggle("is-card-drop", Boolean(card && !card.target && !card.unit && !reason));
+  renderSpellWindow();
+  renderBoard();
+}
+
+function selectBasicCard(index) {
+  const player = basicHandPlayer();
+  const id = state.basicCards[player - 1]?.hand?.[index];
+  if (!id) return;
+  cancelMovementSelection();
+  selectedBasicCard = selectedBasicCard?.player === player && selectedBasicCard.index === index ? null : { player, index, id };
+  if (!selectedBasicCard) setBasicStatus("Card selection canceled.");
+  updateBasicSelection();
+}
+
+function playSelectedBasicCard(target, x, y, discardTarget) {
+  const card = currentBasicCard();
+  if (!card) {
+    setBasicStatus("That card is no longer in your hand.");
+    selectedBasicCard = null;
+    updateBasicSelection();
+    return;
+  }
+  const { player, index } = selectedBasicCard;
+  const reason = basicCardReason(card, player);
+  if (reason) {
+    setBasicStatus(reason);
+    return;
+  }
+  if (card.unit) {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !MythosObjectives.canDeployAt(state, player, x, y)) {
+      setBasicStatus("Choose a highlighted open deployment objective.");
+      return;
+    }
+    if (card.target === "discard" && !discardTarget) {
+      showDiscardChoices(player);
+      return;
+    }
+    selectedBasicCard = null;
+    if (window.onlineSession?.inRoom) {
+      window.onlineSession.performAction(card.unit.id, x, y);
+      setBasicStatus(`Deploying ${card.name}...`);
+      renderBasicHand();
+      renderBoard();
+    } else {
+      deployUnit(card.unit, x, y);
+    }
+    return;
+  }
+  if (card.target === "region" && !BasicCards.validRegionTarget(state, x, y)) {
+    setBasicStatus(`Choose a highlighted biome hex for ${card.name}.`);
+    return;
+  }
+  if (card.target && card.target !== "region" && card.target !== "discard" && card.target !== "spell" && !BasicCards.validTarget(card, player, target)) {
+    setBasicStatus(`Choose a ${card.target === "wounded" ? "wounded" : card.target === "ally" ? "friendly" : card.target === "enemy" ? "enemy" : "valid"} Mythos on the battlefield for ${card.name}.`);
+    return;
+  }
+  if (card.target === "spell" && !discardTarget) {
+    setBasicStatus("Choose an opposing spell in the response window.");
+    return;
+  }
+  if (!card.target || card.target === "region" || card.target === "discard" || card.target === "spell") target = null;
+  const targetId = card.target === "region" ? `hex:${x},${y}` : card.target === "discard" || card.target === "spell" ? discardTarget : card.target ? target.id : null;
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.playBasicCard(index, targetId);
+    selectedBasicCard = null;
+    if (card.target === "region") {
+      MythosObjectives.updateControl(state);
+      if (getSelected() && !getSelected().alive) state.selectedId = null;
+      if (getInspected() && !getInspected().alive) state.inspectedId = null;
+    }
+    setBasicStatus(`Playing ${card.name}...`);
+    renderBasicHand();
+    renderBoard();
+    return;
+  }
+  if (!BasicCards.play(state, player, index, targetId)) {
+    setBasicStatus("That card cannot be played now.");
+    return;
+  }
+  selectedBasicCard = null;
+  addLog(card.type === "Spell" ? state.message : `Player ${player} plays ${card.name}${target ? ` on ${target.name}` : ""}.`);
+  setBasicStatus(`${card.name} played.`);
+  if (state.mana[player - 1] >= MythosObjectives.WIN_MANA) {
+    finishGame(player, `They reached ${MythosObjectives.WIN_MANA} mana.`);
+    return;
+  }
+  render();
+  scheduleReactionAI();
+  if (!state.reaction && aiTurnActive()) scheduleAI();
+}
+
+function showDiscardChoices(player) {
+  const list = document.querySelector("#discard-choices");
+  list.replaceChildren();
+  state.basicCards[player - 1].discard.forEach((ref, index) => {
+    const target = `discard:${index}:${ref}`;
+    const choice = BasicCards.discardChoice(state, player, target);
+    if (!choice) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "squad-button";
+    button.textContent = choice.unit?.name || BasicCards.get(ref, state).name;
+    button.addEventListener("click", () => {
+      document.querySelector("#discard-choice").close();
+      playSelectedBasicCard(null, null, null, target);
+    });
+    list.append(button);
+  });
+  document.querySelector("#discard-choice").showModal();
+}
+
+document.querySelector("#cancel-discard-choice").addEventListener("click", () => document.querySelector("#discard-choice").close());
+
+function cancelBasicDrag() {
+  if (!basicPointer) return;
+  if (basicPointer.frame) cancelAnimationFrame(basicPointer.frame);
+  basicPointer.ghost?.remove();
+  basicPointer.button.classList.remove("is-dragging");
+  basicPointer = null;
+}
+
+function scrollBasicDrag() {
+  if (!basicPointer?.dragging) return;
+  const y = basicPointer.y;
+  if (y < 70) window.scrollBy(0, -Math.ceil((70 - y) / 5));
+  else if (y > window.innerHeight - 70) window.scrollBy(0, Math.ceil((y - window.innerHeight + 70) / 5));
+  basicPointer.frame = requestAnimationFrame(scrollBasicDrag);
+}
+
+function showBasicPreview(button, card) {
+  if (basicPointer) return;
+  const preview = document.querySelector("#basic-hand-preview");
+  renderHandCard(preview, card);
+  preview.hidden = false;
+  const rect = button.getBoundingClientRect();
+  const size = preview.getBoundingClientRect();
+  preview.style.left = `${Math.max(8, Math.min(window.innerWidth - size.width - 8, rect.left + rect.width / 2 - size.width / 2))}px`;
+  preview.style.top = `${Math.max(8, rect.top - size.height - 8)}px`;
+}
+
+function hideBasicPreview() {
+  document.querySelector("#basic-hand-preview").hidden = true;
+}
+
+function bindBasicCard(button, index) {
+  let dragged = false;
+  const ref = state.basicCards[basicHandPlayer() - 1].hand[index];
+  const unit = state.units.find((item) => item.id === UnifiedCards.unitId(ref));
+  const card = unit ? { name: unit.name, cost: 0, unit } : BasicCards.get(ref, state);
+  button.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") showBasicPreview(button, card); });
+  button.addEventListener("pointerleave", () => { if (document.activeElement !== button) hideBasicPreview(); });
+  button.addEventListener("focus", () => showBasicPreview(button, card));
+  button.addEventListener("blur", hideBasicPreview);
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || basicPointer) return;
+    hideBasicPreview();
+    dragged = false;
+    basicPointer = { button, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, dragging: false };
+    button.setPointerCapture(event.pointerId);
+  });
+  button.addEventListener("pointermove", (event) => {
+    if (!basicPointer || basicPointer.pointerId !== event.pointerId) return;
+    basicPointer.x = event.clientX;
+    basicPointer.y = event.clientY;
+    if (!basicPointer.dragging && Math.hypot(event.clientX - basicPointer.startX, event.clientY - basicPointer.startY) >= 8) {
+      const player = basicHandPlayer();
+      const id = state.basicCards[player - 1]?.hand?.[index];
+      if (!id) return cancelBasicDrag();
+      cancelMovementSelection();
+      selectedBasicCard = { player, index, id };
+      updateBasicSelection();
+      basicPointer.dragging = true;
+      dragged = true;
+      const ghost = button.cloneNode(true);
+      ghost.className = "basic-drag-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.tabIndex = -1;
+      document.body.append(ghost);
+      basicPointer.ghost = ghost;
+      button.classList.add("is-dragging");
+      scrollBasicDrag();
+    }
+    if (basicPointer?.dragging) {
+      event.preventDefault();
+      basicPointer.ghost.style.left = `${event.clientX}px`;
+      basicPointer.ghost.style.top = `${event.clientY}px`;
+    }
+  });
+  button.addEventListener("pointerup", (event) => {
+    if (!basicPointer || basicPointer.pointerId !== event.pointerId) return;
+    if (basicPointer.dragging) {
+      const drop = document.elementFromPoint(event.clientX, event.clientY);
+      const cell = drop?.closest(".cell");
+      const onBoard = drop && elements.board.contains(drop);
+      cancelBasicDrag();
+      if (!onBoard) {
+        setBasicStatus("Drop the card on the battlefield, or select a highlighted target.");
+        return;
+      }
+      const x = cell ? Number(cell.dataset.x) : null;
+      const y = cell ? Number(cell.dataset.y) : null;
+      playSelectedBasicCard(cell ? getOccupant(x, y) : null, x, y);
+    } else cancelBasicDrag();
+  });
+  button.addEventListener("pointercancel", cancelBasicDrag);
+  button.addEventListener("lostpointercapture", cancelBasicDrag);
+  button.addEventListener("click", () => {
+    if (dragged) { dragged = false; return; }
+    selectBasicCard(index);
+  });
+}
+
+function renderBasicHand() {
+  hideBasicPreview();
+  const player = basicHandPlayer();
+  const zone = state.basicCards[player - 1];
+  const hand = document.querySelector("#basic-hand-cards");
+  MythosCard.clear(hand);
+  if (!zone || !zone.hand) {
+    selectedBasicCard = null;
+    hand.replaceChildren();
+    document.querySelector("#basic-hand-summary").textContent = "Waiting for your hand.";
+    document.querySelector("#basic-deck-count").textContent = "—";
+    document.querySelector("#play-basic-card").hidden = true;
+    document.querySelector("#cancel-basic-card").hidden = true;
+    elements.board.classList.remove("is-card-drop");
+    return;
+  }
+  if (!currentBasicCard()) selectedBasicCard = null;
+  const deckCount = zone.deck ? zone.deck.length : zone.deckCount;
+  document.querySelector("#basic-hand-summary").textContent = `PLAYER ${player} · ${zone.hand.length} IN HAND · ${zone.discard.length} DISCARDED`;
+  document.querySelector("#basic-deck-count").textContent = deckCount;
+  document.querySelector("#basic-deck").setAttribute("aria-label", `Deck, ${deckCount} cards remaining`);
+  document.querySelector("#basic-deck-back").src = artUrl("backgrounds", "CardBack.png");
+  hand.replaceChildren(...zone.hand.map((id, index) => {
+    const unit = state.units.find((item) => item.id === UnifiedCards.unitId(id));
+    const card = unit ? { name: unit.name, cost: 0, unit } : BasicCards.get(id, state);
+    if (!card) throw new Error(`Unknown card in hand: ${id}`);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "basic-hand-card";
+    button.classList.toggle("is-unavailable", Boolean(basicCardReason(card, player)));
+    button.setAttribute("aria-label", `${card.name}, ${card.unit ? "Mythos" : card.type}, ${card.cost} mana`);
+    button.setAttribute("aria-pressed", String(Boolean(selectedBasicCard && selectedBasicCard.index === index)));
+    button.classList.toggle("is-selected", Boolean(selectedBasicCard && selectedBasicCard.index === index));
+    renderHandCard(button, card);
+    bindBasicCard(button, index);
+    return button;
+  }));
+  requestAnimationFrame(updateBasicHandScroll);
+  const card = currentBasicCard();
+  const reason = card ? basicCardReason(card, player) : "";
+  const play = document.querySelector("#play-basic-card");
+  play.hidden = !card || Boolean(card.target || card.unit);
+  play.disabled = Boolean(reason);
+  document.querySelector("#cancel-basic-card").hidden = !card;
+  document.querySelector("#switch-spell-hand").hidden = Boolean(window.onlineSession?.inRoom || localAI || state.reaction || state.gameOver);
+  elements.board.classList.toggle("is-card-drop", Boolean(card && !card.target && !card.unit && !reason));
+  if (basicDrawn?.player === player && hand.children[basicDrawn.index]) {
+    const drawn = hand.children[basicDrawn.index];
+    basicDrawn = null;
+    requestAnimationFrame(() => {
+      if (!drawn.isConnected) return;
+      const deckRect = document.querySelector("#basic-deck").getBoundingClientRect();
+      const cardRect = drawn.getBoundingClientRect();
+      drawn.style.setProperty("--draw-x", `${deckRect.left + deckRect.width / 2 - cardRect.left - cardRect.width / 2}px`);
+      drawn.style.setProperty("--draw-y", `${deckRect.top + deckRect.height / 2 - cardRect.top - cardRect.height / 2}px`);
+      drawn.addEventListener("animationend", updateBasicHandScroll, { once: true });
+      drawn.classList.add("is-drawn");
+    });
+  }
+}
+
+function updateBasicHandScroll() {
+  const viewport = document.querySelector(".basic-hand-viewport");
+  const overflow = viewport.scrollWidth > viewport.clientWidth + 1;
+  const previous = document.querySelector("#basic-hand-previous");
+  const next = document.querySelector("#basic-hand-next");
+  previous.hidden = !overflow;
+  next.hidden = !overflow;
+  previous.disabled = viewport.scrollLeft <= 1;
+  next.disabled = viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 1;
+}
+
+document.querySelector(".basic-hand-viewport").addEventListener("scroll", updateBasicHandScroll);
+window.addEventListener("resize", () => { hideBasicPreview(); updateBasicHandScroll(); });
+window.addEventListener("scroll", hideBasicPreview);
+document.querySelector("#basic-hand-previous").addEventListener("click", () => document.querySelector(".basic-hand-viewport").scrollBy({ left: -180, behavior: reducedMotion.matches ? "auto" : "smooth" }));
+document.querySelector("#basic-hand-next").addEventListener("click", () => document.querySelector(".basic-hand-viewport").scrollBy({ left: 180, behavior: reducedMotion.matches ? "auto" : "smooth" }));
+document.querySelector("#play-basic-card").addEventListener("click", () => playSelectedBasicCard(null));
+document.querySelector("#cancel-basic-card").addEventListener("click", () => {
+  selectedBasicCard = null;
+  setBasicStatus("Card selection canceled.");
+  updateBasicSelection();
+});
+document.querySelector("#switch-spell-hand").addEventListener("click", () => {
+  localSpellHand = 3 - basicHandPlayer();
+  selectedBasicCard = null;
+  render();
+});
+
+function renderSpellWindow() {
+  const panel = document.querySelector("#spell-window");
+  const reaction = state.reaction;
+  panel.hidden = !reaction;
+  if (!reaction) return;
+  const player = reaction.choice?.player || reaction.priority;
+  const viewer = window.onlineSession?.inRoom ? window.onlineSession.player : localAI ? 1 : player;
+  const canAct = viewer === player && (!window.onlineSession?.inRoom || window.onlineSession.canRespond(viewer));
+  document.querySelector("#spell-window-title").textContent = reaction.choice ? "Spell choice" : "Response window";
+  document.querySelector("#spell-window-status").textContent = reaction.choice
+    ? `Player ${player} ${canAct ? "must make a choice" : "is choosing"}.`
+    : `Player ${player} ${canAct ? "may cast a spell or pass" : "has priority"}.`;
+  const stack = document.querySelector("#spell-window-stack");
+  stack.replaceChildren();
+  if (reaction.pendingAction) {
+    const action = reaction.pendingAction.action;
+    const actor = state.units.find((unit) => unit.id === action.unitId);
+    const label = action.name || action.manaAbility || action.actionAbility || action.ability || "attack";
+    const item = document.createElement("span");
+    item.textContent = `${actor?.name || "Mythos"}: ${label} pending`;
+    stack.append(item);
+  }
+  for (const entry of [...reaction.stack].reverse()) {
+    const name = BasicCards.get(entry.cardId, state)?.name || entry.cardId;
+    const counter = currentBasicCard()?.id === "counter-spell" && canAct && entry.player !== viewer;
+    const item = document.createElement(counter ? "button" : "span");
+    item.textContent = counter ? `Counter ${name} (Player ${entry.player})` : `${name} · Player ${entry.player}`;
+    if (counter) {
+      item.type = "button";
+      item.className = "squad-button";
+      item.addEventListener("click", () => playSelectedBasicCard(null, null, null, entry.id));
+    }
+    stack.append(item);
+  }
+  const choices = document.querySelector("#spell-window-choices");
+  choices.replaceChildren();
+  const choice = reaction.choice;
+  function addChoice(label, value) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "squad-button";
+    button.textContent = label;
+    button.addEventListener("click", () => chooseSpellOption(value));
+    choices.append(button);
+  }
+  if (choice && canAct) {
+    const zone = state.basicCards[player - 1];
+    if (choice.kind === "inventory") {
+      document.querySelector("#spell-window-status").textContent = "Choose a card to put on the bottom of your deck.";
+      zone.hand.forEach((ref, index) => {
+        const unit = state.units.find((item) => item.id === UnifiedCards.unitId(ref));
+        addChoice(unit?.name || BasicCards.get(ref, state)?.name || ref, index);
+      });
+    } else if (choice.kind === "quick-switch") {
+      document.querySelector("#spell-window-status").textContent = "Choose a Mythos from your hand to switch in.";
+      for (const ref of zone.hand.filter(UnifiedCards.isUnit)) {
+        const unit = state.units.find((item) => item.id === UnifiedCards.unitId(ref));
+        if (unit) addChoice(unit.name, unit.id);
+      }
+    } else if (choice.kind === "rune-summon" && choice.stage === "unit") {
+      document.querySelector("#spell-window-status").textContent = "Choose a Mythos from your deck.";
+      const units = state.units.filter((unit) => unit.player === player && unit.alive && !unit.location
+        && !zone.hand.includes(UnifiedCards.unitRef(unit.id)) && (!zone.deck || zone.deck.includes(UnifiedCards.unitRef(unit.id))));
+      for (const unit of units) addChoice(unit.name, unit.id);
+    } else if (choice.kind === "rune-summon" && choice.stage === "space") {
+      document.querySelector("#spell-window-status").textContent = "Choose an open deployment objective.";
+      for (const spot of MythosObjectives.deploySpots(state, player)) addChoice(`Hex ${spot.x + 1}, ${spot.y + 1}`, `${spot.x},${spot.y}`);
+    }
+  }
+  const pass = document.querySelector("#spell-pass");
+  pass.hidden = Boolean(choice || !canAct);
+}
+
+function chooseSpellOption(choice) {
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.chooseSpell(choice);
+    return;
+  }
+  if (!BasicCards.chooseSpell(state, basicHandPlayer(), choice)) return showToast("That choice is no longer available.");
+  addLog(state.message);
+  selectedBasicCard = null;
+  render();
+  scheduleReactionAI();
+  if (!state.reaction && aiTurnActive()) scheduleAI();
+}
+
+function passSpellPriority() {
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.passSpell();
+    return;
+  }
+  const result = BasicCards.passReaction(state, state.reaction?.priority);
+  if (!result) return;
+  selectedBasicCard = null;
+  if (result.resolved) addLog(state.message);
+  if (result.action) resolveLocalReactionAction(result.action);
+  else {
+    if (state.gameOver) finishGame(state.winner, `Player ${3 - state.winner} could not draw a card.`);
+    else render();
+    scheduleReactionAI();
+    if (!state.reaction && aiTurnActive()) scheduleAI();
+  }
+}
+
+document.querySelector("#spell-pass").addEventListener("click", passSpellPriority);
+
+function scheduleReactionAI() {
+  if (!localAI || window.onlineSession?.inRoom || !state.reaction || state.reaction.choice || state.reaction.priority !== 2) return;
+  clearTimeout(aiTimer);
+  aiTimer = setTimeout(passSpellPriority, 400);
+}
+
+function beginLocalReactionAction(action) {
+  if (!BasicCards.beginReaction(state, state.currentPlayer, action)) return;
+  selectedBasicCard = null;
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
+  const unit = state.units.find((item) => item.id === action.unitId);
+  addLog(`${unit.name} prepares ${action.name || "an attack"}.`);
+  render();
+  scheduleReactionAI();
+}
+
+function resolveLocalReactionAction(pending) {
+  const action = pending.action;
+  const unit = state.units.find((item) => item.id === action.unitId && item.player === pending.player && item.alive && item.location);
+  const ability = unit?.abilities.find((item) => item.name === action.name);
+  const target = state.units.find((item) => item.id === action.targetId && item.alive && item.location);
+  let resolved = false;
+  if (unit && action.kind === "mana" && ability && canUseManaAbility(unit, ability)) {
+    if (MythosAbilities.targetedManaInfo(ability)) {
+      const result = BasicCards.useTargetedMana(state, unit, ability, target);
+      if (result) {
+        addLog(MythosAbilities.targetedManaMessage(unit, target, result));
+        resolved = true;
+      }
+    } else if (MythosAbilities.useMana(state, unit, ability)) {
+      addLog(`${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`);
+      resolved = true;
+    }
+  } else if (unit && action.kind === "action" && ability && canUseActionAbility(unit, ability)) {
+    for (const victim of MythosAbilities.actionTargets(state, unit)) {
+      if (BasicCards.damageUnit(state, victim, 1)) MythosCombat.afterDefeat(unit, victim);
+    }
+    MythosObjectives.updateControl(state);
+    addLog(`${unit.name} uses ${ability.name}, dealing 1 true damage to adjacent Mythos.`);
+    endTurn();
+    return;
+  } else if (unit && action.kind === "heavy" && ability && canUseActionAbility(unit, ability)) {
+    const result = BasicCards.useHeavySlam(state, unit, ability, target, action.x, action.y);
+    if (result) {
+      addLog(`${unit.name} uses Heavy Slam on ${target.name}${result.blocked ? "; the damage is blocked" : ""}.`);
+      MythosObjectives.updateControl(state);
+      endTurn();
+      return;
+    }
+  } else if (unit && action.kind === "movement" && ability && canUseMovementAbility(unit)
+    && MythosAbilities.validMovement(state, unit, ability, action.x, action.y)) {
+    addLog(`${unit.name} uses ${ability.name}.`);
+    moveUnit(unit, action.x, action.y, ability);
+    return;
+  } else if (unit && action.kind === "objective" && MythosObjectives.attackableObjectives(state, unit)
+    .some((objective) => objective.x === action.x && objective.y === action.y)) {
+    resolveObjectiveAttack(unit, action, true);
+    return;
+  } else if (unit && target && action.kind === "duel") {
+    const options = state.pendingAttackUnitId === unit.id || unit.stuck ? collectAttackTargets(unit) : collectReachable(unit);
+    const option = options.get(keyFor(target.x, target.y));
+    if (option?.occupant?.id === target.id && (action.ranged ? option.ranged : option.approach)) {
+      const approach = action.ranged ? { x: unit.x, y: unit.y } : option.approach;
+      resolveDuel(unit, target, approach, action.ranged ? MythosCombat.hexDistance(unit, target) : 1, true);
+      return;
+    }
+  }
+  if (!resolved) addLog("The pending action can no longer resolve.");
+  if (state.pendingAttackUnitId) {
+    const active = state.units.find((item) => item.id === state.pendingAttackUnitId && item.alive && item.location);
+    state.selectedId = active?.id || null;
+    state.reachable = active ? collectAttackTargets(active) : new Map();
+  }
+  render();
+  if (aiTurnActive()) scheduleAI();
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !selectedBasicCard || basicPointer) return;
+  selectedBasicCard = null;
+  setBasicStatus("Card selection canceled.");
+  updateBasicSelection();
+});
 
 function collectReachable(unit) {
   const reachable = new Map();
@@ -348,39 +887,19 @@ function collectReachable(unit) {
     return reachable;
   }
 
-  const queue = [{ x: unit.x, y: unit.y, steps: 0 }];
-  const visited = new Set([keyFor(unit.x, unit.y)]);
-
-  while (queue.length) {
-    const current = queue.shift();
-    for (const neighbor of hexNeighbors(current.x, current.y)) {
-      const nx = neighbor.x;
-      const ny = neighbor.y;
-      const nextKey = keyFor(nx, ny);
-      const nextSteps = current.steps + 1;
-
-      if (!MythosMap.isPlayable(state.map.seed, nx, ny)) continue;
-      if (visited.has(nextKey)) continue;
-      if (nextSteps > unit.move) continue;
-
-      const occupant = getOccupant(nx, ny);
-      if (occupant && occupant.player === unit.player) continue;
-
-      visited.add(nextKey);
-      reachable.set(nextKey, { x: nx, y: ny, occupant, approach: occupant ? { x: current.x, y: current.y } : null });
-
-      if (!occupant) {
-        queue.push({ x: nx, y: ny, steps: nextSteps });
-      }
-    }
+  if (unit.stuck || state.recentDeployments.includes(unit.id)) return collectAttackTargets(unit);
+  for (const [key, option] of MythosAbilities.movementOptions(state, unit, BasicCards.movementAllowance(state, unit))) reachable.set(key, option);
+  if (MythosCombat.hasAbility(unit, "monstrosity")) {
+    for (const [key, option] of reachable) if (option.occupant && option.path.length) reachable.delete(key);
+    for (const [key, option] of collectAttackTargets(unit)) reachable.set(key, option);
   }
 
-  if (unit.dice.includes("ranged")) {
+  if (MythosCombat.hasRangedAttack(unit, state)) {
     for (const opponent of state.units) {
       if (!opponent.alive || !opponent.location || opponent.player === unit.player || MythosCombat.hexDistance(unit, opponent) !== 2) continue;
       const key = keyFor(opponent.x, opponent.y);
       const target = reachable.get(key);
-      reachable.set(key, { x: opponent.x, y: opponent.y, occupant: opponent, approach: target?.approach ?? null, ranged: true });
+      reachable.set(key, { x: opponent.x, y: opponent.y, occupant: opponent, approach: target?.approach ?? null, path: target?.path, ranged: true });
     }
   }
 
@@ -389,11 +908,11 @@ function collectReachable(unit) {
 
 function collectAttackTargets(unit) {
   const targets = new Map();
-  if (!unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die))) return targets;
+  if (!MythosCombat.attackDice(unit, state).some((die) => ["melee", "ranged", "magic"].includes(die))) return targets;
   for (const opponent of state.units) {
     if (!opponent.alive || !opponent.location || opponent.player === unit.player) continue;
     const distance = MythosCombat.hexDistance(unit, opponent);
-    if (distance === 1 || (distance === 2 && unit.dice.includes("ranged"))) {
+    if (distance === 1 || (distance === 2 && MythosCombat.hasRangedAttack(unit, state))) {
       targets.set(keyFor(opponent.x, opponent.y), { x: opponent.x, y: opponent.y, occupant: opponent, approach: distance === 1 ? { x: unit.x, y: unit.y } : null, ranged: distance === 2 });
     }
   }
@@ -418,10 +937,14 @@ function canSelectTurnUnit(unit) {
 
 function otherUnitCanAct(unit) {
   return state.units.some((other) =>
-    other.id !== unit.id && other.player === unit.player && other.alive && other.location && collectReachable(other).size);
+    other.id !== unit.id && other.player === unit.player && other.alive && other.location &&
+      (canUseAnyAction(other) || collectReachable(other).size || (other.abilities || []).some((ability) =>
+        !state.recentDeployments.includes(other.id) && MythosAbilities.isMovement(ability) && MythosAbilities.movementTargets(state, other, ability).length)));
 }
 
 function attackPrompt() {
+  const pending = state.units.find((unit) => unit.id === state.pendingAttackUnitId);
+  if (pending && canUseAnyAction(pending)) return "Choose an action ability, attack if able, or end your turn.";
   if (!isDeploymentChoice()) return "Choose a highlighted opponent to attack, or end your turn.";
   const deployed = state.units.find((unit) => unit.id === state.deployedUnitId);
   if (!deployed || !collectAttackTargets(deployed).size) return "Select another Mythos on the field to move or attack, or end your turn.";
@@ -431,6 +954,9 @@ function attackPrompt() {
 }
 
 function inspectUnit(unit) {
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
   if (!unit || !unit.alive || state.gameOver) return;
   if (!canSelectTurnUnit(unit)) {
     showToast("Attack with the moved Mythos or end your turn.");
@@ -458,6 +984,7 @@ function focusInspector() {
 
 // Clicking one of your own units on your turn selects it straight away, so Move or Deploy needs no extra click.
 function chooseUnit(unit) {
+  if (state.reaction) return;
   const ownTurn = unit?.alive && !state.gameOver && !aiTurnActive() && unit.player === state.currentPlayer
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player));
   if (ownTurn && canSelectTurnUnit(unit)) selectUnit(unit);
@@ -465,7 +992,10 @@ function chooseUnit(unit) {
 }
 
 function selectUnit(unit) {
-  if (!unit || !unit.alive || state.gameOver) return;
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
+  if (!unit || !unit.alive || state.gameOver || state.reaction) return;
   if (aiTurnActive()) return;
   if (window.onlineSession?.inRoom && !window.onlineSession.canControl(unit.player)) {
     showToast("Wait for your turn.");
@@ -484,7 +1014,9 @@ function selectUnit(unit) {
   state.inspectedId = unit.id;
   const attackOnly = isOwnAttackPhase() && unit.id === state.pendingAttackUnitId;
   state.reachable = attackOnly ? collectAttackTargets(unit) : collectReachable(unit);
-  elements.promptText.textContent = attackOnly ? attackPrompt() : unit.location
+  elements.promptText.textContent = attackOnly ? attackPrompt() : unit.stuck
+    ? `${unit.name} is stuck and can attack without moving.`
+    : unit.location
     ? `${unit.name} can move to a connected space or strike a rival.`
     : `${unit.name} is in the bench. Choose a highlighted open deployment objective.`;
   elements.cancel.hidden = isOwnAttackPhase();
@@ -495,13 +1027,16 @@ function selectUnit(unit) {
 }
 
 function render() {
+  cancelBasicDrag();
   MythosObjectives.updateControl(state);
   renderBoard();
   renderRoster();
   updateTurnStatus();
+  renderBasicHand();
+  renderSpellWindow();
   const selected = getSelected();
   const inspected = getInspected();
-  const canFinishTurn = isOwnAttackPhase() && (!window.onlineSession?.inRoom || window.onlineSession.canControl(state.currentPlayer));
+  const canFinishTurn = !state.gameOver && !state.reaction && !aiTurnActive() && (!window.onlineSession?.inRoom || window.onlineSession.canControl(state.currentPlayer));
   elements.finishTurn.hidden = !canFinishTurn;
   const selectedBiome = inspected?.location ? state.map.biomes[inspected.y][inspected.x] : null;
   elements.biomeBackdrops.forEach((backdrop) => backdrop.classList.toggle("is-visible", backdrop.dataset.biome === selectedBiome));
@@ -512,9 +1047,15 @@ function render() {
     elements.inspectorHp.textContent = `${inspected.health}/${inspected.maxHealth}`;
     elements.inspector.style.setProperty("--health", `${healthPercent(inspected)}%`);
     elements.inspectorMove.textContent = inspected.move;
-    elements.inspectorDefense.textContent = inspected.defenseDice;
+    elements.inspectorDefense.textContent = MythosCombat.defenseDice(inspected, state);
     renderAttackDice(elements.inspectorFaces, inspected.dice);
-    renderAbilities(elements.inspectorAbilities, inspected.abilities);
+    renderAbilities(elements.inspectorAbilities, inspected.abilities, inspected);
+    const equipment = document.querySelector("#inspector-equipment");
+    equipment.hidden = !inspected.equipment;
+    equipment.textContent = inspected.equipment ? `Equipped: ${BasicCards.attachmentName(inspected.equipment, state)}` : "";
+    const status = document.querySelector("#inspector-status");
+    status.hidden = !inspected.stuck;
+    status.textContent = inspected.stuck ? "Stuck: cannot move until the end of its owner's turn." : "";
     elements.moveInspected.hidden = Boolean(selected) || inspected.player !== state.currentPlayer || state.gameOver || Boolean(window.onlineSession?.inRoom && !window.onlineSession.canControl(inspected.player));
     elements.moveInspected.disabled = Boolean(selected);
     elements.moveInspected.textContent = selected ? "Selected" : inspected.location ? "Move" : "Deploy";
@@ -543,16 +1084,148 @@ function renderAttackDice(container, dice) {
   }));
 }
 
-function renderAbilities(container, abilities = []) {
+function renderAbilities(container, abilities = [], unit = null) {
   if (!abilities.length) {
     container.textContent = "No abilities available";
     return;
   }
   container.replaceChildren(...abilities.map((ability) => {
-    const name = document.createElement("span");
-    name.textContent = ability.name;
-    return name;
+    const movement = MythosAbilities.isMovement(ability);
+    const action = MythosAbilities.isAction(ability) || MythosAbilities.isHeavySlam(ability);
+    const mana = MythosAbilities.isMana(ability) || Boolean(MythosAbilities.targetedManaInfo(ability));
+    const element = document.createElement((movement || action || mana) && unit ? "button" : "span");
+    const implemented = movement || action || mana || MythosCombat.isAbilityImplemented(ability);
+    element.textContent = `${ability.name}${implemented ? "" : " (not active yet)"}`;
+    if (movement && unit) {
+      element.type = "button";
+      element.disabled = !canUseMovementAbility(unit);
+      element.addEventListener("click", () => selectMovementAbility(unit, ability));
+    }
+    if (action && unit) {
+      element.type = "button";
+      element.disabled = !canUseActionAbility(unit, ability);
+      element.addEventListener("click", () => useActionAbility(unit, ability));
+    }
+    if (mana && unit) {
+      element.type = "button";
+      element.disabled = !canUseManaAbility(unit, ability);
+      element.addEventListener("click", () => useManaAbility(unit, ability));
+    }
+    return element;
   }));
+}
+
+function canUseManaAbility(unit, ability) {
+  const rule = MythosAbilities.targetedManaInfo(ability);
+  return Boolean(unit?.alive && unit.location && unit.player === state.currentPlayer && !state.gameOver && !state.reaction && !aiTurnActive()
+    && !MythosCombat.isSilenced(unit)
+    && (!state.pendingAttackUnitId || state.pendingAttackUnitId === state.deployedUnitId)
+    && state.mana[unit.player - 1] >= (rule?.cost || 2) && !unit.manaAbilitiesUsed?.includes(ability.name)
+    && (rule ? MythosAbilities.targetedManaTargets(state, unit, ability).length : MythosAbilities.manaTargets(state, unit).length)
+    && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
+}
+
+function useManaAbility(unit, ability) {
+  if (!canUseManaAbility(unit, ability)) return;
+  if (MythosAbilities.targetedManaInfo(ability)) {
+    selectedBasicCard = null;
+    pendingMovementAbility = null;
+    pendingHeavySlam = null;
+    pendingTargetedMana = { unitId: unit.id, name: ability.name };
+    state.selectedId = unit.id;
+    state.inspectedId = unit.id;
+    state.reachable = new Map(MythosAbilities.targetedManaTargets(state, unit, ability)
+      .map((target) => [keyFor(target.x, target.y), { x: target.x, y: target.y, occupant: target }]));
+    elements.promptText.textContent = `${ability.name}: choose a highlighted Mythos.`;
+    elements.cancel.hidden = false;
+    render();
+    return;
+  }
+  if (!MythosAbilities.isMana(ability)) return;
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.useManaAbility(unit.id, ability.name);
+    return;
+  }
+  beginLocalReactionAction({ kind: "mana", unitId: unit.id, name: ability.name });
+}
+
+function canUseWhirling(unit) {
+  return !MythosCombat.isSilenced(unit) && (unit.abilities || []).some(MythosAbilities.isAction) && MythosAbilities.actionTargets(state, unit).length > 0;
+}
+
+function canUseAnyAction(unit) {
+  return canUseWhirling(unit) || (!MythosCombat.isSilenced(unit) && (unit.abilities || []).some(MythosAbilities.isHeavySlam)
+    && MythosAbilities.heavySlamTargets(state, unit).length > 0);
+}
+
+function canUseActionAbility(unit, ability) {
+  return Boolean(unit?.alive && unit.location && unit.player === state.currentPlayer && !state.gameOver && !state.reaction && !aiTurnActive()
+    && canSelectTurnUnit(unit) && (MythosAbilities.isHeavySlam(ability) ? MythosAbilities.heavySlamTargets(state, unit).length : canUseWhirling(unit))
+    && !MythosCombat.isSilenced(unit)
+    && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
+}
+
+function useActionAbility(unit, ability) {
+  if (!canUseActionAbility(unit, ability)) return;
+  if (MythosAbilities.isHeavySlam(ability)) {
+    selectedBasicCard = null;
+    pendingMovementAbility = null;
+    pendingTargetedMana = null;
+    pendingHeavySlam = { unitId: unit.id, name: ability.name, targetId: null };
+    state.selectedId = unit.id;
+    state.inspectedId = unit.id;
+    state.reachable = new Map(MythosAbilities.heavySlamTargets(state, unit)
+      .map((target) => [keyFor(target.x, target.y), { x: target.x, y: target.y, occupant: target }]));
+    elements.promptText.textContent = "Heavy Slam: choose an adjacent enemy.";
+    elements.cancel.hidden = false;
+    render();
+    return;
+  }
+  if (!MythosAbilities.isAction(ability)) return;
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.useActionAbility(unit.id, ability.name);
+    return;
+  }
+  beginLocalReactionAction({ kind: "action", unitId: unit.id, name: ability.name });
+}
+
+function canUseMovementAbility(unit) {
+  return Boolean(unit?.alive && unit.location && !unit.stuck && unit.player === state.currentPlayer && !state.gameOver && !state.reaction && !aiTurnActive()
+    && !MythosCombat.isSilenced(unit)
+    && unit.id !== state.deployedUnitId && !state.recentDeployments.includes(unit.id) && (!state.pendingAttackUnitId || isDeploymentChoice())
+    && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
+}
+
+function cancelMovementSelection() {
+  if (!pendingMovementAbility && !pendingTargetedMana && !pendingHeavySlam) return;
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
+  const unit = isOwnAttackPhase() && state.units.find((item) => item.id === state.pendingAttackUnitId);
+  state.selectedId = unit?.id || null;
+  state.inspectedId = unit?.id || null;
+  state.reachable = unit ? collectAttackTargets(unit) : new Map();
+  elements.promptText.textContent = unit ? attackPrompt() : "Deploy a Mythos from your hand or select one on the board.";
+  elements.cancel.hidden = true;
+}
+
+function selectMovementAbility(unit, ability) {
+  if (!canUseMovementAbility(unit)) return;
+  const targets = MythosAbilities.movementTargets(state, unit, ability);
+  if (!targets.length) {
+    showToast(`${ability.name} has no valid destination.`);
+    return;
+  }
+  selectedBasicCard = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
+  pendingMovementAbility = { unitId: unit.id, name: ability.name };
+  state.selectedId = unit.id;
+  state.inspectedId = unit.id;
+  state.reachable = new Map(targets.map((target) => [keyFor(target.x, target.y), { ...target, occupant: null }]));
+  elements.promptText.textContent = `${ability.name}: choose a highlighted destination.`;
+  elements.cancel.hidden = false;
+  render();
 }
 
 function canUseSquadUnit(unit) {
@@ -574,7 +1247,7 @@ function renderSquadPreview(unit) {
   elements.squadPreviewHp.textContent = `${unit.health} / ${unit.maxHealth}`;
   elements.squadPreviewHealthBar.style.width = `${healthPercent(unit)}%`;
   elements.squadPreviewMove.textContent = unit.move;
-  elements.squadPreviewDefense.textContent = unit.defenseDice;
+  elements.squadPreviewDefense.textContent = MythosCombat.defenseDice(unit, state);
   renderAttackDice(elements.squadPreviewDice, unit.dice);
   renderAbilities(elements.squadPreviewAbilities, unit.abilities);
   elements.squadPreviewAction.disabled = !canUseSquadUnit(unit);
@@ -602,10 +1275,12 @@ function renderBoard() {
       cell.dataset.y = y;
       cell.style.left = `${(x + (y % 2) * 0.5 - 0.5) / SIZE * 100}%`;
       cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
-      cell.style.setProperty("--terrain", `url("${artUrl("board", `${state.map.biomes[y][x]}.png`)}")`);
+      const terrain = state.map.biomes[y][x];
+      cell.style.setProperty("--terrain", `url("${artUrl("board", `${terrain === "Ocean" ? "Glacial" : terrain}.png`)}")`);
+      if (terrain === "Ocean") cell.classList.add("is-ocean");
       cell.setAttribute("role", "gridcell");
       const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : isGoalTile(x, y, 1) || isGoalTile(x, y, 2) ? ", goal" : "";
-      cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}, HP ${occupant.health} of ${occupant.maxHealth}` : ""}`);
+      cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}, HP ${occupant.health} of ${occupant.maxHealth}${occupant.stuck ? ", stuck" : ""}` : ""}`);
 
       if (isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2)) cell.classList.add("is-spawn");
       if (isSpawnTile(x, y, 1)) cell.classList.add("is-spawn-one");
@@ -614,6 +1289,14 @@ function renderBoard() {
       if (target) cell.classList.add(target.occupant || target.objective ? "is-duel" : "is-move");
       if (isSelected) cell.classList.add("is-selected");
       if (lastMove) cell.classList.add("is-last-move");
+      const basicCard = currentBasicCard();
+      if (basicCard && !basicCardReason(basicCard, basicHandPlayer()) && (basicCard.unit
+        ? MythosObjectives.canDeployAt(state, basicHandPlayer(), x, y)
+        : basicCard.target === "region" ? BasicCards.validRegionTarget(state, x, y)
+          : BasicCards.validTarget(basicCard, basicHandPlayer(), occupant))) {
+        cell.classList.add("is-card-target");
+        cell.setAttribute("aria-label", `${cell.getAttribute("aria-label")}, valid target for ${basicCard.name}`);
+      }
 
       const objective = MythosObjectives.objectiveAt(state, x, y);
       if (objective) {
@@ -667,7 +1350,7 @@ function renderBoard() {
 function renderRoster() {
   const fragment = document.createDocumentFragment();
   const bench = document.createDocumentFragment();
-  const units = state.units.filter((unit) => unit.player === state.currentPlayer);
+  const units = state.units.filter((unit) => unit.player === state.currentPlayer && unit.alive && unit.location);
   const commander = document.body.classList.contains("commander-theme");
   const preview = units.find((unit) => unit.id === squadPreviewId)
     || units.find((unit) => unit.id === state.inspectedId)
@@ -744,7 +1427,7 @@ function renderLegend(unit) {
   elements.legendCard.innerHTML = `<div class="${portraitClass}"><img src="${unit.image}" alt=""></div><div class="legend-info"><p class="legend-name">${unit.name}</p><p class="legend-description">${unit.location ? "On board" : "In bench"}</p></div>`;
   MythosData.paintBiome(elements.legendCard.querySelector(".legend-portrait"), unit);
   elements.legendStats.hidden = false;
-  elements.legendStats.innerHTML = `<span class="stat">HP <b>${unit.health}/${unit.maxHealth}</b></span><span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">ATK <b>${unit.dice.length}</b></span><span class="stat">DEF <b>${unit.defenseDice}</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
+  elements.legendStats.innerHTML = `<span class="stat">HP <b>${unit.health}/${unit.maxHealth}</b></span><span class="stat">MOVE <b>${unit.move}</b></span><span class="stat">ATK <b>${unit.dice.length}</b></span><span class="stat">DEF <b>${MythosCombat.defenseDice(unit, state)}</b></span><span class="stat">TEAM <b>${unit.player === 1 ? "I" : "II"}</b></span>`;
 
   const dice = unit.dice.map((type) => `<span class="mini-face" title="${type}">${dieLabel(type)}</span>`).join("");
   elements.legendStats.insertAdjacentHTML("afterend", `<div class="mini-die" aria-label="${unit.name}'s dice">${dice}</div>`);
@@ -782,6 +1465,74 @@ elements.attackChoice.addEventListener("close", () => { pendingAttack = null; })
 
 function onCellClick(x, y) {
   if (state.gameOver) return;
+  if (state.reaction) {
+    if (currentBasicCard() && !state.reaction.choice) playSelectedBasicCard(getOccupant(x, y), x, y);
+    else showToast("Resolve the current response window first.");
+    return;
+  }
+  if (pendingHeavySlam) {
+    const choice = pendingHeavySlam;
+    const unit = state.units.find((item) => item.id === choice.unitId);
+    const ability = unit?.abilities.find((item) => item.name === choice.name);
+    if (!unit || !ability || !canUseActionAbility(unit, ability)) {
+      showToast("Heavy Slam is no longer available.");
+      clearInspection();
+      return;
+    }
+    if (!choice.targetId) {
+      const target = getOccupant(x, y);
+      if (!MythosAbilities.heavySlamTargets(state, unit).includes(target)) {
+        showToast("Choose a highlighted adjacent enemy.");
+        return;
+      }
+      choice.targetId = target.id;
+      state.reachable = new Map(MythosAbilities.heavySlamDestinations(state, unit)
+        .map((spot) => [keyFor(spot.x, spot.y), { ...spot, occupant: null }]));
+      elements.promptText.textContent = "Heavy Slam: choose an empty adjacent destination.";
+      render();
+      return;
+    }
+    const target = state.units.find((item) => item.id === choice.targetId);
+    if (!MythosAbilities.heavySlamDestinations(state, unit).some((spot) => spot.x === x && spot.y === y)) {
+      showToast("Choose a highlighted destination.");
+      return;
+    }
+    pendingHeavySlam = null;
+    if (window.onlineSession?.inRoom) window.onlineSession.useActionAbility(unit.id, ability.name, target.id, x, y);
+    else beginLocalReactionAction({ kind: "heavy", unitId: unit.id, name: ability.name, targetId: target.id, x, y });
+    return;
+  }
+  if (pendingTargetedMana) {
+    const choice = pendingTargetedMana;
+    const unit = state.units.find((item) => item.id === choice.unitId);
+    const ability = unit?.abilities.find((item) => item.name === choice.name);
+    const target = getOccupant(x, y);
+    if (!unit || !ability || !canUseManaAbility(unit, ability) || !MythosAbilities.targetedManaTargets(state, unit, ability).includes(target)) {
+      showToast("Choose a highlighted ability target.");
+      return;
+    }
+    pendingTargetedMana = null;
+    if (window.onlineSession?.inRoom) window.onlineSession.useManaAbility(unit.id, ability.name, target.id);
+    else beginLocalReactionAction({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id });
+    return;
+  }
+  if (pendingMovementAbility) {
+    const choice = pendingMovementAbility;
+    const unit = state.units.find((item) => item.id === choice.unitId);
+    const ability = unit?.abilities.find((item) => item.name === choice.name);
+    if (!unit || !canUseMovementAbility(unit) || !MythosAbilities.validMovement(state, unit, ability, x, y)) {
+      showToast("Choose a highlighted ability destination.");
+      return;
+    }
+    pendingMovementAbility = null;
+    if (window.onlineSession?.inRoom) window.onlineSession.performAction(unit.id, x, y, null, ability.name);
+    else beginLocalReactionAction({ kind: "movement", unitId: unit.id, name: ability.name, x, y });
+    return;
+  }
+  if (currentBasicCard()) {
+    playSelectedBasicCard(getOccupant(x, y), x, y);
+    return;
+  }
   if (aiTurnActive()) {
     showToast("The AI is taking its turn.");
     return;
@@ -852,30 +1603,39 @@ function onCellClick(x, y) {
 }
 
 function deployUnit(unit, x, y) {
-  if (state.deployedUnitId) return;
+  if (state.deployedUnitId || state.pendingAttackUnitId || unit.player !== state.currentPlayer) return;
+  const hand = state.basicCards[unit.player - 1].hand;
+  const handIndex = hand.indexOf(UnifiedCards.unitRef(unit.id));
+  if (handIndex < 0) return;
   if (getOccupant(x, y)) return;
   if (!MythosObjectives.canDeployAt(state, unit.player, x, y)) return;
 
+  hand.splice(handIndex, 1);
   state.board[y][x] = unit.id;
   unit.x = x;
   unit.y = y;
   unit.location = keyFor(x, y);
   unit.alive = true;
+  MythosCombat.onDeployment(state, unit);
   state.deployedUnitId = unit.id;
   state.lastMove = { x, y };
   addLog(`${unit.name} deploys onto the field.`);
   finishMovement(unit);
 }
 
-function moveUnit(unit, x, y) {
-  if (!unit.location || unit.id === state.deployedUnitId) return;
-
-  state.board[unit.y][unit.x] = null;
-  unit.x = x;
-  unit.y = y;
-  unit.location = keyFor(x, y);
-  state.board[y][x] = unit.id;
-  state.lastMove = { x, y };
+function moveUnit(unit, x, y, ability = null) {
+  if (!unit.location || unit.stuck || unit.id === state.deployedUnitId || state.recentDeployments.includes(unit.id)) return;
+  const path = ability ? MythosAbilities.movementPath(state, unit, ability, x, y)
+    : MythosAbilities.movementOptions(state, unit, BasicCards.movementAllowance(state, unit)).get(keyFor(x, y))?.path;
+  if (!path) {
+    showToast("That movement is no longer available.");
+    return;
+  }
+  if (!BasicCards.moveAlong(state, unit, path)) {
+    addLog(`${unit.name} is defeated by Cursed Trinket.`);
+    endTurn();
+    return;
+  }
   addLog(`${unit.name} moves across the field.`);
 
   finishMovement(unit);
@@ -887,9 +1647,10 @@ function finishMovement(unit) {
     return;
   }
 
-  const targets = collectAttackTargets(unit);
+  const targets = state.deployedUnitId !== unit.id && MythosCombat.hasAbility(unit, "monstrosity")
+    ? new Map() : collectAttackTargets(unit);
   const otherCanAct = state.deployedUnitId === unit.id && otherUnitCanAct(unit);
-  if (targets.size || otherCanAct) {
+  if (targets.size || canUseAnyAction(unit) || otherCanAct) {
     state.pendingAttackUnitId = unit.id;
     state.selectedId = unit.id;
     state.inspectedId = unit.id;
@@ -905,7 +1666,8 @@ function finishMovement(unit) {
   endTurn();
 }
 
-function resolveObjectiveAttack(unit, target) {
+function resolveObjectiveAttack(unit, target, resolving = false) {
+  if (!resolving) return beginLocalReactionAction({ kind: "objective", unitId: unit.id, x: target.x, y: target.y });
   const objective = MythosObjectives.objectiveAt(state, target.x, target.y);
   const result = MythosObjectives.attack(state, MythosCombat, unit, objective);
   const outcome = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
@@ -916,26 +1678,32 @@ function resolveObjectiveAttack(unit, target) {
   endTurn();
 }
 
-function resolveDuel(attacker, defender, approach, range = 1) {
-  state.board[attacker.y][attacker.x] = null;
-  attacker.x = approach.x;
-  attacker.y = approach.y;
-  attacker.location = keyFor(approach.x, approach.y);
-  state.board[approach.y][approach.x] = attacker.id;
+function resolveDuel(attacker, defender, approach, range = 1, resolving = false) {
+  if (!resolving) return beginLocalReactionAction({ kind: "duel", unitId: attacker.id, targetId: defender.id, ranged: range > 1 });
+  const path = attacker.x === approach.x && attacker.y === approach.y ? []
+    : MythosAbilities.movementOptions(state, attacker, BasicCards.movementAllowance(state, attacker)).get(keyFor(approach.x, approach.y))?.path;
+  if (!path) {
+    showToast("That attack approach is no longer available.");
+    return;
+  }
+  if (!BasicCards.moveAlong(state, attacker, path)) {
+    addLog(`${attacker.name} is defeated by Cursed Trinket.`);
+    endTurn();
+    return;
+  }
   state.lastMove = { x: approach.x, y: approach.y };
 
   const defenderPosition = { x: defender.x, y: defender.y };
   const defenderHealthBefore = defender.health;
-  const combat = MythosCombat.resolve(attacker, defender, range);
+  const combat = MythosCombat.resolve(attacker, defender, range, Math.random, state);
+  if (combat.shieldConsumed) BasicCards.discardEquipment(state, defender);
+  if (combat.attackerShieldConsumed) BasicCards.discardEquipment(state, attacker);
   const damage = MythosCombat.applyDamage(attacker, defender, combat);
   for (const defeated of [attacker, defender]) {
     if (defeated.health > 0) continue;
-    state.board[defeated.y][defeated.x] = null;
-    defeated.alive = false;
-    defeated.x = null;
-    defeated.y = null;
-    defeated.location = null;
+    BasicCards.defeatUnit(state, defeated);
   }
+  if (MythosCombat.applyAfterAttack(attacker, defender)) damage.outcome += ` ${defender.name} is stuck.`;
   const duel = { attackerPosition: { x: approach.x, y: approach.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
   setDuelDisplay(duel);
   showCombatOverlay(duel);
@@ -945,19 +1713,40 @@ function resolveDuel(attacker, defender, approach, range = 1) {
     finishGame(attacker.player, `${attacker.name} reaches the opposing goal after a duel.`);
     return;
   }
-  const remaining = [1, 2].filter((side) => state.units.some((unit) => unit.player === side && unit.alive));
-  if (remaining.length < 2) {
-    finishGame(remaining[0] ?? null, remaining.length ? "The final rival is defeated." : "Both sides are defeated. The match is a draw.");
-    return;
-  }
-
   endTurn();
 }
 
 function endTurn() {
+  localSpellHand = null;
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
+  const fishing = BasicCards.summonFishingTokens(state, state.currentPlayer);
+  for (const name of fishing.summoned) addLog(`${name} summons Guish with Old Fishing Rod.`);
+  for (const failure of fishing.failed) addLog(`Old Fishing Rod: ${failure}.`);
+  MythosObjectives.updateControl(state);
+  MythosAbilities.endTurn(state, state.currentPlayer);
+  for (const unit of state.units) if (unit.player === state.currentPlayer) unit.stuck = false;
+  state.movementBoosts[state.currentPlayer - 1] = 0;
   state.moveCount += 1;
   if (state.currentPlayer === 2) state.round += 1;
   state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
+  MythosAbilities.startTurn(state, state.currentPlayer);
+  if (!BasicCards.draw(state.basicCards[state.currentPlayer - 1])) {
+    finishGame(state.currentPlayer === 1 ? 2 : 1, `Player ${state.currentPlayer} could not draw a card.`);
+    return;
+  }
+  basicDrawn = { player: state.currentPlayer, index: state.basicCards[state.currentPlayer - 1].hand.length - 1 };
+  const herbal = BasicCards.drawTurnAbilities(state, state.currentPlayer);
+  for (const name of herbal.drawn) addLog(`${name} draws a card with Herbal Restoration.`);
+  if (herbal.failed) {
+    finishGame(state.currentPlayer === 1 ? 2 : 1, `Player ${state.currentPlayer} could not draw a card.`);
+    return;
+  }
+  if (herbal.drawn.length) basicDrawn.index = state.basicCards[state.currentPlayer - 1].hand.length - 1;
+  selectedBasicCard = null;
+  setBasicStatus("Drag a card to the battlefield, or select a card and choose a target. Unsupported card effects cannot be played yet.");
+  for (const name of MythosCombat.startTurn(state, state.currentPlayer)) addLog(`${name} heals with Sun Bathe.`);
   const winner = MythosObjectives.startTurn(state, state.currentPlayer);
   const gained = MythosObjectives.manaGain(state, state.currentPlayer);
   if (gained) addLog(`Player ${state.currentPlayer} gains ${gained} mana.`);
@@ -969,9 +1758,10 @@ function endTurn() {
   state.inspectedId = null;
   state.pendingAttackUnitId = null;
   state.deployedUnitId = null;
+  state.recentDeployments = [];
   state.reachable = new Map();
   elements.round.textContent = String(state.round).padStart(2, "0");
-  elements.promptText.textContent = `Player ${state.currentPlayer}, choose a unit from the bench or a highlighted tile.`;
+  elements.promptText.textContent = `Player ${state.currentPlayer}, deploy from your hand or select a Mythos on the field.`;
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   render();
@@ -999,7 +1789,7 @@ function aiTurnActive() {
 
 function scheduleAI() {
   clearTimeout(aiTimer);
-  if (!aiTurnActive() || elements.combatOverlay.open || combatMapTimer) return;
+  if (!aiTurnActive() || state.reaction || elements.combatOverlay.open || combatMapTimer) return;
   aiTimer = setTimeout(takeAITurn, 900);
 }
 
@@ -1058,7 +1848,7 @@ function aiStrategicAction(action) {
 }
 
 function takeAITurn() {
-  if (!aiTurnActive()) return;
+  if (!aiTurnActive() || state.reaction) return;
   const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
   const inPlay = mine.filter((unit) => unit.location && unit.id !== state.deployedUnitId);
   const goal = state.positions.goals[2];
@@ -1087,7 +1877,8 @@ function takeAITurn() {
     return;
   }
 
-  const bench = state.deployedUnitId ? [] : mine.filter((unit) => !unit.location);
+  const hand = state.basicCards[1].hand;
+  const bench = state.deployedUnitId ? [] : mine.filter((unit) => !unit.location && hand.includes(UnifiedCards.unitRef(unit.id)));
   const openSpawns = bench.length ? MythosObjectives.deploySpots(state, 2) : [];
   const home = state.positions.goals[1];
   const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
@@ -1181,7 +1972,7 @@ function takeAITurn() {
   for (const unit of movers) {
     const reachable = collectReachable(unit);
     for (const option of reachable.values()) {
-      if (option.occupant) {
+      if (option.occupant || option.objective) {
         const picked = bestAITarget(unit, new Map([[0, option]]));
         if (picked && (!attack || aiAttackScore(unit, picked) > aiAttackScore(attack.unit, attack.target))) attack = { unit, target: picked };
         continue;
@@ -1198,7 +1989,7 @@ function takeAITurn() {
 
   if (winning) moveUnit(winning.unit, winning.option.x, winning.option.y);
   else if (attack) aiStrike(attack.unit, attack.target);
-  else if (blockDeploy && state.units.some((unit) => unit.player === 1 && unit.alive && !unit.location)) moveUnit(blockDeploy.unit, blockDeploy.option.x, blockDeploy.option.y);
+  else if (blockDeploy && state.units.some((unit) => unit.player === 1 && unit.alive && unit.location)) moveUnit(blockDeploy.unit, blockDeploy.option.x, blockDeploy.option.y);
   else if (advance) moveUnit(advance.unit, advance.option.x, advance.option.y);
   else endTurn();
   if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
@@ -1227,7 +2018,7 @@ function queueMatchResult(winner, reason) {
     title: !winner ? "DRAW" : viewer && viewer !== winner ? "DEFEAT" : "VICTORY",
     winnerName: winner === 2 && localAI && !window.onlineSession?.inRoom ? "THE AI" : name || `PLAYER ${winner}`,
     reason,
-    team: state.units.filter((unit) => !winner || unit.player === winner).map((unit) => ({ name: unit.name, image: unit.image, player: unit.player })),
+    team: state.units.filter((unit) => unit.alive && unit.location && (!winner || unit.player === winner)).map((unit) => ({ name: unit.name, image: unit.image, player: unit.player })),
   };
   document.querySelector("#view-match-result").hidden = false;
   resultQueued = true;
@@ -1372,7 +2163,8 @@ function showCombatOverlay(duel) {
   }
   activeCombat = duel;
   const plan = CombatPresentation.plan(duel);
-  const biome = state.map.biomes[duel.attackerPosition.y][duel.attackerPosition.x];
+  const terrain = state.map.biomes[duel.attackerPosition.y][duel.attackerPosition.x];
+  const biome = terrain === "Ocean" ? "Glacial" : terrain;
   elements.combatOverlay.style.backgroundImage = `url("${artUrl("backgrounds", `${biome}.png`)}")`;
   const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth };
   const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, role: "Defense", rolls: duel.defenderRolls, health: duel.defenderHealthBefore ?? duel.defenderHealth, maxHealth: duel.defenderMaxHealth, objective: duel.objective };
@@ -1596,15 +2388,23 @@ function showToast(message) {
 }
 
 function clearInspection() {
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
   if (isOwnAttackPhase()) {
+    const unit = state.units.find((item) => item.id === state.pendingAttackUnitId);
+    state.selectedId = unit?.id || null;
+    state.reachable = unit ? collectAttackTargets(unit) : new Map();
     state.inspectedId = null;
+    elements.promptText.textContent = attackPrompt();
+    elements.cancel.hidden = true;
     render();
     return;
   }
   state.selectedId = null;
   state.inspectedId = null;
   state.reachable = new Map();
-  elements.promptText.textContent = "Select one of your units from the bench or board.";
+  elements.promptText.textContent = "Deploy a Mythos from your hand or select one on the board.";
   elements.cancel.hidden = true;
   elements.selectionState.textContent = "NO SELECTION";
   render();
@@ -1612,7 +2412,7 @@ function clearInspection() {
 
 elements.cancel.addEventListener("click", clearInspection);
 elements.finishTurn.addEventListener("click", () => {
-  if (!isOwnAttackPhase() || aiTurnActive()) return;
+  if (state.gameOver || state.reaction || aiTurnActive()) return;
   if (window.onlineSession?.inRoom) window.onlineSession.finishTurn(state.pendingAttackUnitId);
   else endTurn();
 });
@@ -1621,17 +2421,17 @@ elements.moveInspected.addEventListener("click", () => selectUnit(getInspected()
 
 function readyLocalTeams() {
   if (localAI && localAITeam) {
-    const team = window.onlineSession.getTeam(1);
+    const team = window.onlineSession.getDeck(1);
     if (!team) {
-      showToast("Build and save a complete six-Mythos team for Player 1 first.");
+      showToast("Build and save a complete deck for Player 1 first.");
       return false;
     }
     localAITeam = team;
   }
   if (!localTeams) return true;
-  const teams = [window.onlineSession.getTeam(1), window.onlineSession.getTeam(2)];
+  const teams = [window.onlineSession.getDeck(1), window.onlineSession.getDeck(2)];
   if (teams.some((team) => !team)) {
-    showToast("Build and save a complete six-Mythos team for both players first.");
+    showToast("Build and save a complete deck for both players first.");
     return false;
   }
   localTeams = teams;
@@ -1647,7 +2447,7 @@ document.querySelector("#map-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const seed = elements.mapSeed.value.trim().toLowerCase();
   if (!MAP_SEED_PATTERN.test(seed)) {
-    showToast("Enter a map seed like v6-1234abcd, v5-1234abcd, v4-1234abcd, v3-1234abcd, v2-1234abcd, or 1234abcd.");
+    showToast("Enter a map seed like v7-1234abcd, v6-1234abcd, v5-1234abcd, v4-1234abcd, v3-1234abcd, v2-1234abcd, or 1234abcd.");
     return;
   }
   if (window.onlineSession?.inRoom) return showToast("Leave the room to load another map.");
@@ -1718,20 +2518,25 @@ startMap(urlSeed && MAP_SEED_PATTERN.test(urlSeed) ? urlSeed : randomMapSeed());
 
 // Pull the latest stats from the Google Sheet; a match already in progress keeps the stats it started with.
 async function refreshMythosData(maxAge = 0) {
-  const updated = await MythosData.refresh({ maxAge });
+  const [updated, basicsUpdated] = await Promise.all([MythosData.refresh({ maxAge }), BasicCards.refresh({ maxAge })]);
   document.querySelector("#roster-status").textContent = MythosData.source === "unavailable"
     ? "The Mythos roster is unavailable. Connect to the sheet to play."
-    : !MythosData.catalog.length
-      ? "No live Mythos are available in the last loaded roster."
-      : MythosData.lastError || MythosData.source === "cache"
-        ? "Using the last loaded Mythos roster; the sheet is unavailable."
+    : BasicCards.source === "unavailable"
+      ? "The basic card catalog is unavailable. Connect to the sheet to play."
+    : !UnifiedCards.canBuild()
+      ? "Not enough live cards are available to build a legal deck."
+      : MythosData.lastError || MythosData.source === "cache" || BasicCards.lastError || BasicCards.source === "cache"
+        ? "Using the last loaded card catalogs; the sheet is unavailable."
         : "";
-  return updated;
+  return updated || basicsUpdated;
 }
 MythosData.onUpdate(() => {
   MythosData.repaintBiomes();
   syncMenuArt();
   commanderShowcase.sync();
+  if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
+});
+BasicCards.onUpdate(() => {
   if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
 });
 refreshMythosData();

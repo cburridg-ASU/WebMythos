@@ -550,7 +550,7 @@ body.commander-theme .team-panel .team-card summary { display: none; }
 body.commander-theme .team-panel .team-card-body {
   display: grid;
   grid-template-columns: minmax(210px, 1.25fr) minmax(185px, 1fr);
-  grid-template-areas: "catalog feature" "catalog stats" "catalog ability1" "catalog ability2" "catalog note" "catalog remove";
+  grid-template-areas: "catalog feature" "catalog stats" "catalog note" "catalog remove";
   gap: 10px;
   padding: 10px;
   border: 0;
@@ -598,8 +598,6 @@ body.commander-theme .team-panel .team-mythos-options label > span {
 }
 body.commander-theme .team-panel .team-mythos-options img { width: 52px; height: 52px; }
 body.commander-theme .team-panel .team-readout { display: none; }
-body.commander-theme .team-panel .team-ability-one { grid-area: ability1; }
-body.commander-theme .team-panel .team-ability-two { grid-area: ability2; }
 body.commander-theme .team-panel .team-ability-note { grid-area: note; display: block; font-size: 12px; }
 body.commander-theme .team-panel .team-remove { grid-area: remove; }
 body.commander-theme .team-panel .team-card-body > label { display: grid; gap: 4px; }
@@ -754,6 +752,8 @@ body.commander-theme .squad-preview-abilities > div,
 body.commander-theme .inspector-abilities > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; color: #fff2d6; font-size: 13px; }
 body.commander-theme .squad-preview-abilities > div span,
 body.commander-theme .inspector-abilities > div span { padding: 4px 7px; border: 1px solid #9985aa; background: #504359; }
+body.commander-theme .inspector-abilities > div button { padding: 4px 7px; border: 1px solid #a9d8a8; background: #315a3b; color: #fff2d6; cursor: pointer; }
+body.commander-theme .inspector-abilities > div button:disabled { opacity: .5; cursor: default; }
 body.commander-theme .squad-preview-message { margin: 0; color: #cbd9c8; font-size: 13px; }
 body.commander-theme #squad-panel .duel-result,
 body.commander-theme #squad-panel .field-log li { color: #e4e6d6; }
@@ -982,7 +982,7 @@ body.commander-theme .combat-close { z-index: 1; background: #3d332b; }
   body.commander-theme #squad-panel .roster-copy small { font-size: 10px; }
   body.commander-theme .team-panel .team-card-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "feature" "stats" "ability1" "ability2" "note" "catalog" "remove";
+    grid-template-areas: "feature" "stats" "note" "catalog" "remove";
   }
   body.commander-theme .team-panel .team-feature { min-height: 110px; font-size: 18px; }
   body.commander-theme .team-panel .team-feature img { width: 100px; height: 100px; }

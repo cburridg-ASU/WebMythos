@@ -3,6 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const MythosData = require("../mythos-data");
+const UnifiedCards = require("../unified-cards");
+MythosData.catalog.push(...require("./fixtures/roster")());
+test.before(require("./fixtures/basic-catalog"));
 
 function fixture(savedProfile) {
   const elements = new Map();
@@ -41,13 +45,36 @@ function fixture(savedProfile) {
   const window = { addEventListener() {} };
   const context = {
     document, window, localStorage: storage, location: { protocol: "file:" },
+    BasicCards: require("../basic-cards"),
+    MythosData, UnifiedCards,
     CHARACTER_FILES: ["first.png", "second.png"],
     artUrl: (category, file) => `${category}/${file}`,
     showToast() {},
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "online.js"), "utf8"), context);
-  return { get: (selector) => document.querySelector(selector), storage };
+  return { get: (selector) => document.querySelector(selector), storage, session: window.onlineSession };
 }
+
+test("legacy teams and basic decks migrate once and remain available alongside the saved mixed deck", () => {
+  const team = MythosData.catalog.slice(0, 6).map((item) => ({ mythosId: item.id }));
+  const basics = require("../basic-cards").catalog.slice(0, 10).map((card) => card.id);
+  const { storage, session } = fixture({ name: "Player", avatar: 0, teams: { 1: team }, basicDecks: { 1: basics } });
+  const deck = session.getDeck(1);
+  assert.equal(UnifiedCards.validDeck(deck), true);
+  const saved = JSON.parse(storage.getItem("mythos.profile.v1"));
+  assert.deepEqual(saved.teams["1"], team);
+  assert.deepEqual(saved.basicDecks["1"], basics);
+  assert.deepEqual(saved.decks["1"], Array.from(deck));
+  assert.deepEqual(Array.from(session.getDeck(1)), Array.from(deck));
+});
+
+test("a failed deck save leaves the existing profile unchanged", () => {
+  const initial = { name: "Player", avatar: 0 };
+  const { storage, session } = fixture(initial);
+  storage.fail = true;
+  assert.equal(session.saveDeck(1, UnifiedCards.fill([])), false);
+  assert.deepEqual(JSON.parse(storage.getItem("mythos.profile.v1")), initial);
+});
 
 test("the menu badge reflects a saved profile and stays hidden without one", () => {
   const empty = fixture();
@@ -58,6 +85,27 @@ test("the menu badge reflects a saved profile and stays hidden without one", () 
   assert.equal(saved.get("#menu-profile-name").textContent, "Player One");
   assert.equal(saved.get("#menu-profile-image").src, "characters/second.png");
   assert.equal(saved.get("#menu-profile-badge")["aria-label"], "Edit profile: Player One");
+});
+
+test("basic decks persist separately for each local player without overwriting teams", () => {
+  const team = [{ mythosId: "1", abilities: [] }];
+  const { storage, session } = fixture({ name: "Player", avatar: 0, teams: { 1: team } });
+  const first = Array(10).fill("healing-potion");
+  const second = Array(10).fill("hunters-bow");
+  assert.equal(session.saveBasicDeck(1, first), true);
+  assert.equal(session.saveBasicDeck(2, second), true);
+  first[0] = "unknown";
+  assert.equal(session.saveBasicDeck(1, ["unknown"]), false);
+  const saved = JSON.parse(storage.getItem("mythos.profile.v1"));
+  assert.deepEqual(saved.teams["1"], team);
+  assert.deepEqual(saved.basicDecks["1"], Array(10).fill("healing-potion"));
+  assert.deepEqual(saved.basicDecks["2"], second);
+  const reloaded = fixture(saved);
+  assert.deepEqual(Array.from(reloaded.session.getBasicDeck(1)), Array(10).fill("healing-potion"));
+  assert.deepEqual(Array.from(reloaded.session.getBasicDeck(2)), second);
+  storage.fail = true;
+  assert.equal(session.saveBasicDeck(1, second), false);
+  assert.deepEqual(Array.from(session.getBasicDeck(1)), Array(10).fill("healing-potion"));
 });
 
 test("the menu badge changes only after the profile saves successfully", () => {

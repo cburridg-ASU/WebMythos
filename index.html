@@ -13,18 +13,23 @@
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="commander-theme.css">
     <link rel="stylesheet" href="mythos-card.css">
+    <link rel="stylesheet" href="basic-card.css">
     <script src="art.js" defer></script>
     <script src="combat.js" defer></script>
     <script src="combat-presentation.js" defer></script>
     <script src="objectives.js" defer></script>
     <script src="ai-strategy.js" defer></script>
     <script src="mythos-data.js" defer></script>
+    <script src="map-layout.js" defer></script>
+    <script src="abilities.js" defer></script>
+    <script src="basic-cards.js" defer></script>
+    <script src="unified-cards.js" defer></script>
+    <script src="basic-card.js" defer></script>
     <script src="commander-showcase.js" defer></script>
     <script src="assets/backgrounds/landscapes.js" defer></script>
     <script src="card-layouts.js" defer></script>
     <script src="mythos-card.js" defer></script>
     <script src="commander-backdrop.js" defer></script>
-    <script src="map-layout.js" defer></script>
     <script src="game.js" defer></script>
     <script src="characters.js" defer></script>
     <script src="online.js" defer></script>
@@ -41,6 +46,7 @@
       <div class="biome-backdrop" data-biome="Desert"></div>
       <div class="biome-backdrop" data-biome="Mountain"></div>
       <div class="biome-backdrop" data-biome="Glacial"></div>
+      <div class="biome-backdrop" data-biome="Ocean"></div>
       <div class="biome-backdrop" data-biome="Darklands"></div>
     </div>
     <main class="game-shell">
@@ -69,7 +75,7 @@
           <p><span class="legacy-copy">Build your squad, claim the field, and bring your strategy to life.</span></p>
         </div>
         <div class="menu-grid">
-          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">02 / YOUR ROSTER</span><strong>Team builder</strong><span>Choose your six and their abilities.</span><b aria-hidden="true">↗</b></button>
+          <button class="menu-tile menu-teams" id="open-teams" type="button" aria-haspopup="dialog" aria-controls="team-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">02 / YOUR DECK</span><strong>Team builder</strong><span>Build your 20-card deck.</span><b aria-hidden="true">↗</b></button>
           <button class="menu-tile menu-online" id="open-lobby" type="button" aria-haspopup="dialog" aria-controls="lobby-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">03 / PLAY TOGETHER</span><strong>Online lobby</strong><span>Create a room or join a friend.</span><b aria-hidden="true">↗</b></button>
           <button class="menu-tile menu-guide" id="open-guide" type="button" aria-haspopup="dialog" aria-controls="guide-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">05 / LEARN TO PLAY</span><strong>Field guide</strong><span>Rules &amp; how to play</span><b aria-hidden="true">↗</b></button>
           <button class="menu-tile menu-profile" id="open-profile" type="button" aria-haspopup="dialog" aria-controls="profile-panel"><img class="menu-art" alt="" hidden><span class="menu-tile-number">04 / YOUR IDENTITY</span><strong>Profile</strong><span>Name &amp; portrait</span><b aria-hidden="true">↗</b></button>
@@ -84,7 +90,7 @@
             <p><span class="legacy-copy">Challenge a friend or test your team against the AI.</span><span class="commander-copy">Choose your match and enter the field.</span></p>
             <label for="local-mode">MATCH MODE</label>
             <div class="menu-play-controls">
-              <select id="local-mode"><option value="random">Random teams</option><option value="custom">Saved teams</option><option value="ai">Versus AI (random teams)</option><option value="ai-custom">Versus AI (my saved team)</option></select>
+              <select id="local-mode"><option value="random">Random decks</option><option value="custom">Saved decks</option><option value="ai">Versus AI (random decks)</option><option value="ai-custom">Versus AI (my saved deck)</option></select>
               <button id="start-local" type="button">Start match <span aria-hidden="true">↗</span></button>
             </div>
             <p class="menu-status" id="local-start-status" role="status"></p>
@@ -179,7 +185,7 @@
                 <div class="combat-motion-layer" id="combat-motion-layer" aria-hidden="true"></div>
               </div>
             </dialog>
-            <div class="board-caption"><span>PLAYER ONE</span><span>THE FIVE BIOMES</span><span>PLAYER TWO</span></div>
+            <div class="board-caption"><span>PLAYER ONE</span><span>THE BATTLEFIELD</span><span>PLAYER TWO</span></div>
           </div>
 
           <div class="battle-sidebar">
@@ -196,20 +202,29 @@
             </div>
             <div class="inspector-health-meter commander-only" aria-hidden="true"><span></span></div>
             <div class="inspector-attack"><span>ATTACK DICE</span><div class="inspector-faces" id="inspector-faces"></div></div>
-            <div class="inspector-abilities commander-only"><span>ABILITIES · EFFECTS NOT ACTIVE</span><div id="inspector-abilities"></div></div>
+            <div class="inspector-abilities commander-only"><span>ABILITIES</span><div id="inspector-abilities"></div></div>
+            <p class="basic-equipment" id="inspector-equipment" hidden></p>
+            <p class="basic-equipment" id="inspector-status" hidden></p>
             <button class="squad-button inspector-action" id="move-inspected" type="button">Move</button>
           </section>
           <div class="win-strip" aria-label="Win conditions">
             <strong>WIN BY</strong>
-            <span><b>30 mana</b></span><span>Reach the goal ★</span><span>Defeat every rival</span>
+            <span><b>30 mana</b></span><span>Reach the goal ★</span><span>Opponent cannot draw</span>
             <small>Mana: +1 each turn while a home objective is unblocked, +1 for holding the center.</small>
           </div>
           <div class="turn-prompt" id="turn-prompt" aria-live="polite">
             <span class="prompt-symbol" aria-hidden="true">↗</span>
-            <span id="prompt-text">Select a bench unit or a valid board unit.</span>
+            <span id="prompt-text">Deploy a Mythos from your hand or select one on the board.</span>
             <button id="cancel-selection" type="button" class="text-button" hidden>Cancel</button>
             <button id="finish-turn" type="button" class="text-button" hidden>End turn</button>
           </div>
+          <section class="spell-window" id="spell-window" aria-label="Spell responses" aria-live="polite" hidden>
+            <strong id="spell-window-title"></strong>
+            <p id="spell-window-status"></p>
+            <div id="spell-window-stack"></div>
+            <div id="spell-window-choices"></div>
+            <button class="squad-button" id="spell-pass" type="button" hidden>Pass priority</button>
+          </section>
           <div class="battle-hud">
             <div class="hud-selection"><span id="hud-label">PLAYER 1</span><strong id="hud-unit">Choose a Mythos</strong></div>
             <button class="squad-button" id="open-squad" type="button" aria-haspopup="dialog" aria-controls="squad-panel">
@@ -223,6 +238,31 @@
             <div class="bench-roster" id="battle-bench"></div>
           </section>
           <div class="duel-recap" id="duel-recap" role="status" hidden></div>
+          <section class="basic-table" aria-labelledby="basic-hand-title">
+            <div class="basic-table-heading">
+              <div><span class="basic-table-kicker">YOUR CARDS</span><h2 id="basic-hand-title">Your hand</h2></div>
+              <p id="basic-hand-summary"></p>
+            </div>
+            <div class="basic-table-play">
+              <div class="basic-hand-viewport" tabindex="0" aria-label="Cards in hand">
+                <div class="basic-hand-cards" id="basic-hand-cards"></div>
+              </div>
+              <div class="basic-hand-preview" id="basic-hand-preview" aria-hidden="true" hidden></div>
+              <div class="basic-deck" id="basic-deck" aria-label="Deck">
+                <div class="basic-deck-stack"><img id="basic-deck-back" alt=""></div>
+                <strong id="basic-deck-count"></strong>
+                <span>DECK</span>
+              </div>
+            </div>
+            <div class="basic-hand-footer">
+              <p id="basic-hand-status" role="status" aria-live="polite">Drag a card to the battlefield, or select a card and choose a target. Unsupported card effects cannot be played yet.</p>
+              <button class="room-leave" id="basic-hand-previous" type="button" aria-label="Scroll hand left" hidden>←</button>
+              <button class="room-leave" id="basic-hand-next" type="button" aria-label="Scroll hand right" hidden>→</button>
+              <button class="room-leave" id="play-basic-card" type="button" hidden>Play selected card</button>
+              <button class="room-leave" id="cancel-basic-card" type="button" hidden>Cancel card</button>
+              <button class="room-leave" id="switch-spell-hand" type="button" hidden>Show other player's hand</button>
+            </div>
+          </section>
         </div>
 
         <dialog class="side-panel" id="squad-panel" aria-labelledby="squad-title">
@@ -257,7 +297,7 @@
               <div><span>DEFENSE DICE</span><strong id="squad-preview-defense"></strong></div>
             </div>
             <div class="squad-preview-dice"><span>ATTACK DICE</span><div class="inspector-faces" id="squad-preview-dice"></div></div>
-            <div class="squad-preview-abilities"><span>ABILITIES · EFFECTS NOT ACTIVE</span><div id="squad-preview-abilities"></div></div>
+            <div class="squad-preview-abilities"><span>ABILITIES</span><div id="squad-preview-abilities"></div></div>
           </section>
 
           <section class="panel-section duel-section">
@@ -284,7 +324,7 @@
             </button>
           </div>
           <div class="win-conditions-content">
-            <p>Win by reaching <strong>30 mana</strong>, reaching the opposing goal, or defeating every rival Mythos.</p>
+            <p>Win by reaching <strong>30 mana</strong>, reaching the opposing goal, or when your opponent cannot draw at the start of their turn.</p>
             <p>At the start of your turn, gain 1 mana if a home objective is not occupied by an opponent, plus 1 if you control the center. You gain no mana without a Mythos on the field.</p>
           </div>
         </dialog>
@@ -307,9 +347,9 @@
       </dialog>
 
       <dialog class="side-panel team-panel" id="team-panel" aria-labelledby="team-title">
-        <div class="squad-header"><div><span class="squad-kicker">TEAM BUILDER</span><h2 id="team-title">Your teams</h2></div><button class="icon-button" id="close-teams" type="button" aria-label="Close team builder">×</button></div>
+        <div class="squad-header"><div><span class="squad-kicker">DECK BUILDER</span><h2 id="team-title">Your decks</h2></div><button class="icon-button" id="close-teams" type="button" aria-label="Close deck builder">×</button></div>
         <div class="team-content">
-          <p>Save a team for each local player. Your Player 1 team is used for online rooms. Pick the Mythos and two abilities for each.</p>
+          <p>Build a 20-card deck with at least 6 Mythos. Legendary Mythos are limited to one copy; other cards are limited to four. Drag cards into the deck or select and add them. Player 1's deck is used online.</p>
           <div class="team-mode-actions">
             <button class="room-leave" id="browse-mythos" type="button">Browse Mythos</button>
             <button class="room-leave" id="edit-team" type="button" hidden>Back to team</button>
@@ -322,7 +362,7 @@
                 <div class="team-card-preview" id="catalog-card"></div>
                 <p id="catalog-description" hidden></p>
                 <div class="catalog-stats" id="catalog-stats"></div>
-                <div class="catalog-abilities"><strong>ABILITIES · EFFECTS NOT ACTIVE</strong><ul id="catalog-abilities"></ul></div>
+                <div class="catalog-abilities"><strong>ABILITIES</strong><ul id="catalog-abilities"></ul></div>
               </div>
             </div>
           </section>
@@ -333,16 +373,29 @@
           <form id="team-form">
             <div class="team-roster-pane">
               <p id="team-count" aria-live="polite"></p>
-              <div class="team-overview" id="team-overview" role="group" aria-label="Team slots"></div>
+              <div class="team-overview" id="team-overview" role="group" aria-label="Deck slots"></div>
             </div>
             <div class="team-editor-pane">
-              <div id="team-slots"></div>
-              <p class="team-empty commander-only" id="team-empty" hidden>Select Add Mythos to start building your squad.</p>
+              <div class="basic-tabs" role="group" aria-label="Card type">
+                <button class="room-leave" id="team-tab-mythos" type="button" aria-pressed="true">Mythos</button>
+                <button class="room-leave" id="team-tab-basics" type="button" aria-pressed="false">Basic cards</button>
+              </div>
+              <div class="deck-editor catalog-browser">
+                <fieldset class="team-mythos"><legend>Available cards</legend><div class="team-mythos-options" id="deck-catalog"></div></fieldset>
+                <div class="catalog-detail">
+                  <div class="team-card-preview" id="deck-preview"></div>
+                  <p id="deck-selected"></p>
+                  <div class="deck-card-actions">
+                    <button class="room-leave" id="add-deck-card" type="button">Add selected card</button>
+                    <button class="room-leave" id="remove-deck-card" type="button">Remove selected slot</button>
+                  </div>
+                </div>
+              </div>
             </div>
             <div class="team-form-actions">
-              <button class="room-leave" id="add-mythos" type="button">Add Mythos</button>
-              <button class="room-leave" id="random-fill-team" type="button">Random team</button>
-              <button class="squad-button" type="submit">Save team</button>
+              <button class="room-leave" id="random-fill-team" type="button">Random deck</button>
+              <button class="room-leave" id="clear-deck" type="button">Clear deck</button>
+              <button class="squad-button" type="submit">Save deck</button>
             </div>
           </form>
           <p id="team-status" role="status"></p>
@@ -352,12 +405,13 @@
       <dialog class="side-panel guide-panel" id="guide-panel" aria-labelledby="guide-title">
         <div class="squad-header"><div><span class="squad-kicker">FIELD GUIDE</span><h2 id="guide-title">How to play</h2></div><button class="icon-button" id="close-guide" type="button" aria-label="Close field guide">×</button></div>
         <div class="guide-content">
-          <section><span>01</span><div><h3>Summon your squad</h3><p>Once per turn, deploy one Mythos from your bench to an unoccupied home objective or an unoccupied objective you control. It cannot move that turn, but may attack immediately to end your turn. If neither it nor another Mythos can act, the turn ends automatically.</p></div></section>
+          <section><span>01</span><div><h3>Summon your squad</h3><p>Once per turn, deploy one Mythos from your hand for zero mana to an unoccupied home objective or an unoccupied objective you control. It cannot move that turn, but may attack immediately to end your turn. If neither it nor another Mythos can act, the turn ends automatically.</p></div></section>
           <section><span>02</span><div><h3>Move &amp; attack</h3><p>Instead of attacking with the newly deployed Mythos, you may select one already on the field to move up to its speed and then attack. Other Mythos block movement. Attack an adjacent rival or, with ranged dice, a rival two hexes away. You may also end your turn without attacking.</p></div></section>
           <section><span>03</span><div><h3>Control the field</h3><p>Each Mythos on or next to an objective contributes one point. Attack the unoccupied center from one hex away, or two with ranged dice. It rolls three defense dice; each damaging attack adds one permanent point. The player with more points controls an objective; ties keep its current controller.</p></div></section>
-          <section><span>04</span><div><h3>Claim victory</h3><p>Win by reaching 30 mana, reaching the opposing goal, or defeating every rival. At the start of your turn, while you have a Mythos on the board, gain one mana if either home objective is free of an opposing Mythos, plus one if you control the center. Player 2 starts with one mana.</p></div></section>
+          <section><span>04</span><div><h3>Claim victory</h3><p>Win by reaching 30 mana, reaching the opposing goal, or when your opponent cannot draw at the start of their turn. At the start of your turn, while you have a Mythos on the board, gain one mana if either home objective is free of an opposing Mythos, plus one if you control the center. Player 2 starts with one mana.</p></div></section>
           <section><span>05</span><div><h3>Roll the dice</h3><p>The attacker rolls attack dice and the defender rolls defense dice; Blocks cancel melee and ranged hits, while magic ignores blocks. Ranged damage doubles against a defender with melee dice; melee damage doubles against one with magic dice. Two ranged half hits combine for one damage before doubling.</p></div></section>
-          <section><span>06</span><div><h3>Build your team</h3><p>Choose six Mythos and two available abilities for each. Their stats come from the roster and cannot be changed in the team builder. Ability effects are not active just yet.</p></div></section>
+          <section><span>06</span><div><h3>Build your deck</h3><p>Choose 20 cards including at least six Mythos. Legendary Mythos are limited to one copy; other cards are limited to four. Mythos stats and abilities come from the sheet.</p></div></section>
+          <section><span>07</span><div><h3>Cards and drawing</h3><p>Start with three cards, including at least one Mythos, and draw at the start of each turn. Mythos cost zero mana; basic cards cost the mana shown on the card. Play basic cards before moving. Equips replace any attachment on the chosen Mythos. Unsupported card effects cannot be played yet.</p></div></section>
         </div>
       </dialog>
 
@@ -366,13 +420,18 @@
         <div class="account-content attack-options"><button class="squad-button" id="attack-ranged" type="button">Ranged attack</button><button class="squad-button" id="attack-approach" type="button">Move closer and attack</button></div>
       </dialog>
 
+      <dialog class="side-panel attack-choice" id="discard-choice" aria-labelledby="discard-choice-title">
+        <div class="squad-header"><div><span class="squad-kicker">DISCARD PILE</span><h2 id="discard-choice-title">Choose a card</h2></div><button class="icon-button" id="cancel-discard-choice" type="button" aria-label="Cancel discard choice" title="Cancel discard choice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+        <div class="account-content attack-options" id="discard-choices"></div>
+      </dialog>
+
       <dialog class="side-panel account-dialog" id="lobby-panel" aria-labelledby="lobby-title">
         <div class="squad-header"><div><span class="squad-kicker">ONLINE PLAY</span><h2 id="lobby-title">Lobby</h2></div><button class="icon-button" id="close-lobby" type="button" aria-label="Close lobby" title="Close lobby"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
         <div class="account-content">
           <p class="lobby-status" id="lobby-status" role="status">Not connected</p>
           <div id="lobby-entry">
             <label for="room-mode">New room mode</label>
-            <select id="room-mode"><option value="random">Random teams</option><option value="custom">Saved teams</option></select>
+            <select id="room-mode"><option value="random">Random decks</option><option value="custom">Saved decks</option></select>
             <button class="squad-button lobby-create" id="create-room" type="button">Create room</button>
             <button class="room-leave" id="lobby-build-team" type="button">Build my team</button>
             <form class="join-form" id="join-form"><label for="room-code-input">Room code</label><div class="join-row"><input id="room-code-input" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" required><button class="squad-button" type="submit">Join</button></div></form>
@@ -381,7 +440,7 @@
             <div class="room-heading"><span>ROOM CODE</span><strong id="room-code"></strong></div>
             <p id="room-mode-status"></p>
             <div class="room-players" id="room-players"></div>
-            <button class="room-leave" id="lobby-team" type="button">Edit my saved team</button>
+            <button class="room-leave" id="lobby-team" type="button">Edit my saved deck</button>
             <div class="room-actions"><button class="squad-button" id="start-room" type="button">Start match</button><button class="room-leave" id="leave-room" type="button">Leave room</button></div>
           </div>
         </div>

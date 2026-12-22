@@ -1,0 +1,201 @@
+.basic-card {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 720 / 1007;
+  margin: auto;
+  container-type: inline-size;
+  color: #141414;
+}
+.basic-card-art {
+  position: absolute;
+  left: 4%;
+  top: 10%;
+  width: 92%;
+  height: 49%;
+  object-fit: cover;
+}
+.basic-card-frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.basic-card-title {
+  position: absolute;
+  top: 5.2%;
+  left: 10%;
+  right: 9%;
+  height: 4.4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5%;
+  font: 800 5.3cqw/1 "Alegreya Sans", sans-serif;
+}
+.basic-card-title strong:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.basic-card-title strong:last-child { transform: translateY(-.5cqw); }
+.basic-card-text {
+  position: absolute;
+  top: 60%;
+  bottom: 13%;
+  left: 13%;
+  right: 13%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font: 600 4cqw/1.2 "Alegreya Sans", sans-serif;
+}
+.basic-card-tags {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 6.6%;
+  text-align: center;
+  font: 800 3.8cqw/1 "Alegreya Sans", sans-serif;
+}
+.basic-tabs, .basic-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.basic-builder { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 360px) minmax(170px, 1fr); gap: 16px; align-items: start; }
+.basic-list, .basic-deck-list { display: grid; gap: 4px; max-height: 480px; overflow: auto; }
+.basic-list button, .basic-deck-list button { width: 100%; text-align: left; }
+.basic-list button[aria-pressed="true"] { outline: 2px solid #e8c273; }
+.basic-deck-list button { display: flex; justify-content: space-between; gap: 8px; }
+.basic-equipment { font-weight: 700; }
+.deck-editor { margin-top: 10px; }
+.deck-editor #deck-preview { width: 100%; max-width: 360px; margin: auto; }
+.deck-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-overview { max-height: 700px; overflow-y: auto; }
+.team-overview.is-card-drop { outline: 2px solid #e8c273; outline-offset: 2px; }
+.team-mythos-options label[draggable="true"] { cursor: grab; }
+.team-mythos-options label[draggable="true"]:active { cursor: grabbing; }
+.team-panel .basic-card-portrait {
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  background: #e8cf96;
+  clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%);
+}
+.team-panel .basic-card-portrait::before {
+  position: absolute;
+  inset: 2px;
+  background: #34433d;
+  clip-path: inherit;
+  content: "";
+}
+body .team-panel .basic-card-portrait img {
+  position: relative;
+  width: calc(100% - 5px);
+  height: calc(100% - 5px);
+  max-width: 100%;
+  object-fit: cover;
+  clip-path: inherit;
+}
+body.commander-theme .team-panel .team-slot .basic-card-portrait img { object-fit: cover; }
+.basic-hand-card .mythos-trading-card { pointer-events: none; }
+
+.game-view .board-column { grid-template-areas: "match match" "board sidebar" "bench bench" "hand hand" "recap recap"; }
+.basic-table {
+  grid-area: hand;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #d3ad7280;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #303932f2, #1d2727f5);
+  box-shadow: 0 8px 20px #050d1988;
+  color: #fff0d2;
+}
+.basic-table-heading, .basic-hand-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.basic-table-heading { justify-content: space-between; }
+.basic-table-heading h2 { margin: 0; color: #fff1d2; font: 800 17px/1.1 "Alegreya Sans", sans-serif; }
+.basic-table-kicker { color: #d3ad72; font: 800 10px "Alegreya Sans", sans-serif; letter-spacing: .12em; }
+.basic-table-heading p, .basic-hand-footer p { margin: 0; color: #c8d8ca; font: 700 12px/1.3 "Alegreya Sans", sans-serif; }
+.basic-table-play { display: flex; align-items: end; gap: 12px; }
+.basic-hand-viewport { min-width: 0; flex: 1; overflow-x: auto; overflow-y: hidden; }
+.basic-hand-viewport:focus-visible { outline: 2px solid #ffe391; }
+.basic-hand-cards {
+  display: flex;
+  justify-content: safe center;
+  align-items: end;
+  min-height: 184px;
+  padding: 30px 12px 10px;
+}
+.basic-hand-card {
+  position: relative;
+  flex: 0 1 124px;
+  min-width: 78px;
+  max-width: 124px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  transform-origin: center bottom;
+  transition: transform .18s ease, filter .18s ease;
+}
+.basic-hand-card + .basic-hand-card { margin-left: -5px; }
+.basic-hand-card .basic-card { pointer-events: none; }
+.basic-hand-card:hover, .basic-hand-card:focus-visible, .basic-hand-card.is-selected {
+  z-index: 3;
+  outline: none;
+  filter: drop-shadow(0 0 7px #ffe599);
+  transform: translateY(-14px) scale(1.13);
+}
+.basic-hand-card.is-unavailable { filter: brightness(.7); }
+.basic-hand-card.is-unavailable:hover, .basic-hand-card.is-unavailable:focus-visible, .basic-hand-card.is-unavailable.is-selected { filter: brightness(.85) drop-shadow(0 0 5px #ffe599); }
+.basic-hand-card.is-dragging { opacity: .35; }
+.basic-hand-preview {
+  position: fixed;
+  z-index: 100;
+  width: min(220px, 60vw);
+  filter: drop-shadow(0 8px 14px #000b);
+  pointer-events: none;
+}
+.basic-hand-card.is-drawn { animation: basic-card-draw .55s ease-out; }
+@keyframes basic-card-draw {
+  from { translate: var(--draw-x, 140px) var(--draw-y, 0px); opacity: .2; }
+  to { translate: 0 0; opacity: 1; }
+}
+.basic-drag-ghost {
+  position: fixed;
+  z-index: 10000;
+  width: 135px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  filter: drop-shadow(0 8px 12px #000b);
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-4deg);
+}
+.basic-deck { display: grid; flex: 0 0 72px; justify-items: center; gap: 2px; padding: 0 3px 8px; color: #f9e3ad; font: 800 10px "Alegreya Sans", sans-serif; }
+.basic-deck-stack { position: relative; width: 60px; aspect-ratio: 720 / 1007; margin: 4px; }
+.basic-deck-stack::before, .basic-deck-stack::after { position: absolute; inset: 0; border: 1px solid #d4ae70; border-radius: 5px; background: #282e2b; content: ""; }
+.basic-deck-stack::before { transform: translate(6px, -4px); }
+.basic-deck-stack::after { transform: translate(3px, -2px); }
+.basic-deck-stack img { position: relative; z-index: 1; width: 100%; height: 100%; border: 1px solid #d4ae70; border-radius: 5px; object-fit: cover; }
+.basic-deck strong { font-size: 15px; line-height: 1; }
+.basic-hand-footer { min-height: 30px; margin-top: 4px; }
+.basic-hand-footer p { flex: 1 1 250px; }
+.basic-hand-footer button { padding: 4px 9px; font-size: 12px; }
+.basic-table .basic-hand-footer button { border-color: #d3ad72; color: #fff0d2; }
+.basic-table .basic-hand-footer button:disabled { opacity: .45; }
+.cell.is-card-target::after { background: #ffd76f88; box-shadow: inset 0 0 0 6px #ffdb7b; }
+.board.is-card-drop { box-shadow: 0 0 0 4px #f4cb70, 0 0 20px #f4cb7088; }
+@media (min-width: 701px) {
+  body.commander-theme .game-view .board-column { grid-template-rows: auto auto 1fr auto auto; grid-template-areas: "match match" "board bench" "board sidebar" "hand hand" "recap recap"; }
+}
+@media (min-width: 1100px) {
+  body.commander-theme .game-view .board-column { grid-template-rows: auto auto auto auto; grid-template-areas: "match match match" "board bench sidebar" "hand hand hand" "recap recap recap"; }
+}
+@media (max-width: 700px) {
+  .basic-builder { grid-template-columns: 1fr; }
+  .basic-list, .basic-deck-list { max-height: 180px; }
+  .game-view .board-column { grid-template-areas: "match" "board" "hand" "sidebar" "bench" "recap"; }
+  body.commander-theme .game-view .board-column { grid-template-areas: "match" "board" "hand" "bench" "prompt" "inspector" "recap"; }
+  .basic-table { padding: 9px; }
+  .basic-hand-cards { justify-content: flex-start; min-height: 158px; }
+  .basic-hand-card { flex-basis: 105px; min-width: 82px; }
+  .basic-deck { flex-basis: 58px; }
+  .basic-deck-stack { width: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .basic-hand-card { transition: none; }
+  .basic-hand-card.is-drawn { animation: none; }
+}

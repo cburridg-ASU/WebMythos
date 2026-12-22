@@ -1,4 +1,5 @@
 const MythosObjectives = (() => {
+  const combat = typeof module !== "undefined" ? require("./combat") : MythosCombat;
   const SIZE = 7;
   const WIN_MANA = 30;
   const DEFENSE_DICE = 3;
@@ -80,19 +81,19 @@ const MythosObjectives = (() => {
 
   // Only the center objective can be attacked, and not while a Mythos stands on it; it can be attacked from range 1, or range 2 with a ranged die.
   function attackableObjectives(game, unit) {
-    if (!unit.location || !unit.dice.some((die) => ["melee", "ranged", "magic"].includes(die))) return [];
+    if (!unit.location || !combat.attackDice(unit, game).some((die) => ["melee", "ranged", "magic"].includes(die))) return [];
     return game.objectives.filter((objective) => {
       if (objective.home) return false;
       if (unitAt(game, objective.x, objective.y)) return false;
       const distance = hexDistance(unit, objective);
-      return distance === 1 || (distance === 2 && unit.dice.includes("ranged"));
+      return distance === 1 || (distance === 2 && combat.hasRangedAttack(unit, game));
     });
   }
 
   // Damage to an objective adds a permanent point for the attacker.
   function attack(game, MythosCombat, unit, objective, random = Math.random) {
     const range = hexDistance(unit, objective);
-    const result = MythosCombat.resolve(unit, { defenseDice: DEFENSE_DICE, dice: [] }, range, random);
+    const result = MythosCombat.resolve(unit, { defenseDice: DEFENSE_DICE, dice: [] }, range, random, game);
     const hit = result.damageToDefender > 0;
     if (hit) objective.bonus[unit.player - 1] += 1;
     updateControl(game);

@@ -18,6 +18,35 @@ test("dice have the requested six faces", () => {
   assert.deepEqual(combat.DIE_SIDES.defense, ["block", "block", "block", "miss", "miss", "miss"]);
 });
 
+test("curse tokens affect dice and silence passives", () => {
+  const mythos = { ...unit(["melee", "melee", "ranged", "magic"], 4), alive: true,
+    abilities: [{ name: "Monstrosity", cost: "Passive", text: "At the start of the game change this Mythos's attack dice count to 12 melee dice, but this Mythos cannot move and attack on the same turn" }] };
+  mythos.abilities = [];
+  mythos.equipment = { cardId: "token:burned", owner: 2 };
+  assert.deepEqual(combat.attackDice(mythos), ["ranged", "magic"]);
+  mythos.equipment = { cardId: "token:freezing", owner: 2 };
+  assert.equal(combat.defenseDice(mythos), 0);
+  mythos.abilities = [{ name: "Monstrosity", cost: "Passive", text: "At the start of the game change this Mythos's attack dice count to 12 melee dice, but this Mythos cannot move and attack on the same turn" }];
+  mythos.equipment = { cardId: "token:silenced", owner: 2 };
+  assert.equal(combat.attackDice(mythos).length, 4);
+  mythos.equipment = { cardId: "token:decay", owner: 2 };
+  assert.equal(combat.defenseDice(mythos), 1);
+});
+
+test("Aura Break suppresses other auras only while its unsilenced owner is on the field", () => {
+  const auraBreak = { name: "Aura Break", cost: "Passive", text: "All aura abilties have no effect (except this ability)" };
+  const source = { alive: true, location: "1,1", abilities: [auraBreak] };
+  const game = { units: [source] };
+  assert.equal(combat.isAbilityImplemented(auraBreak), true);
+  assert.equal(combat.auraSuppressed(game, { name: "Hunters Aura" }), true);
+  assert.equal(combat.auraSuppressed(game, auraBreak), false);
+  source.equipment = { cardId: "token:silenced", owner: 2 };
+  assert.equal(combat.auraSuppressed(game, { name: "Hunters Aura" }), false);
+  source.equipment = null;
+  source.location = null;
+  assert.equal(combat.auraSuppressed(game, { name: "Hunters Aura" }), false);
+});
+
 test("random stats reach both inclusive dice limits and contain only attack types", () => {
   for (const [value, attack, defense] of [[0, 3, 2], [0.999, 6, 5]]) {
     const stats = combat.randomStats(() => value);
@@ -97,6 +126,258 @@ test("at distance two only ranged attack dice work and defense still rolls", () 
   assert.equal(result.damageToAttacker, 0);
 });
 
+test("Destructo Disk permits only magic and ranged dice at range two, including through blocks", () => {
+  const attacker = { ...unit(["melee", "magic", "ranged"]), abilities: [{ name: "Destructo Disk", text: "Fiascos magic dice can be used as if they were ranged attacks.", cost: "Passive" }] };
+  const result = combat.resolve(attacker, unit([], 2), 2, rolls([0, 0, 0, 0, 0]));
+  assert.equal(combat.hasRangedAttack(attacker), true);
+  assert.equal(result.attacker[0].reason, "range");
+  assert.equal(result.attacker[1].canceled, false);
+  assert.equal(result.attacker[2].reason, "block");
+  assert.equal(result.damageToDefender, 1);
+  attacker.abilities[0].text = "Magic dice can attack at range 3";
+  assert.equal(combat.hasRangedMagic(attacker), false);
+  assert.equal(combat.resolve(attacker, unit([]), 2, rolls([0, 0, 0])).attacker[1].reason, "range");
+});
+
+test("Hunting Bow adds two ranged attack dice while equipped", () => {
+  const attacker = { ...unit(["melee"]), equipment: { cardId: "hunters-bow", owner: 1 } };
+  assert.equal(combat.hasRangedAttack(attacker), true);
+  const result = combat.resolve(attacker, unit([]), 2, rolls([0, 0, 0]));
+  assert.deepEqual(result.attacker.map((die) => die.type), ["melee", "ranged", "ranged"]);
+  assert.equal(result.attacker[0].reason, "range");
+  assert.equal(result.damageToDefender, 2);
+  attacker.equipment = null;
+  assert.equal(combat.hasRangedAttack(attacker), false);
+  assert.equal(combat.resolve(attacker, unit([]), 1, rolls([0])).attacker.length, 1);
+});
+
+test("Dragon Slayer doubles damage against dragon Mythos only", () => {
+  const attacker = { ...unit(["magic"]), abilities: [{ name: "Dragon Slayer", text: "This mythos does double damage when attacking dragon mythos", cost: "Passive" }] };
+  assert.equal(combat.resolve(attacker, { ...unit([], 1), tags: ["Dragon"] }, 1, rolls([0, 0])).damageToDefender, 2);
+  assert.equal(combat.resolve(attacker, { ...unit([], 1), tags: ["Beast"] }, 1, rolls([0, 0])).damageToDefender, 1);
+  assert.equal(combat.hasRangedMagic(attacker), false);
+  attacker.abilities[0].text = "Does triple damage to dragons";
+  assert.equal(combat.resolve(attacker, { ...unit([]), tags: ["Dragon"] }, 1, rolls([0])).damageToDefender, 1);
+});
+
+test("Dragon Strike ignores defense when attack and defense counts match", () => {
+  const attacker = { ...unit(["melee", "melee"]), abilities: [{ name: "Dragon Strike", text: "When attacking, if the defending mythos's defense dice count is the same as your attack dice count ignore there defense rolls", cost: "Passive" }] };
+  const matching = combat.resolve(attacker, { ...unit([], 2), health: 3 }, 1, rolls([0, 0, 0, 0]));
+  assert.equal(matching.damageToDefender, 2);
+  assert.ok(matching.defender.every((die) => die.reason === "ignored"));
+  const different = combat.resolve(attacker, { ...unit([], 1), health: 3 }, 1, rolls([0, 0, 0]));
+  assert.equal(different.damageToDefender, 1);
+  assert.equal(combat.resolve(attacker, unit([], 2), 1, rolls([0, 0, 0, 0])).damageToDefender, 0);
+});
+
+test("Glacial passives transform melee dice and add three defense dice only on Glacial", () => {
+  const game = { map: { biomes: [["Glacial", "Glacial", "Desert"]] } };
+  const frost = { ...unit(["melee", "ranged"]), x: 0, y: 0, location: "0,0", abilities: [
+    { name: "Frost Magic", text: "while in a glacial biome, this Mythos melee attack dice become magic attack dice", cost: "Passive" },
+  ] };
+  const stone = { ...unit(["melee"], 1), x: 1, y: 0, location: "1,0", health: 4, abilities: [
+    { name: "Stone Cold", text: "While in a glacial biome, this Mythos Defense roll is a d20", cost: "Passive" },
+  ] };
+  const result = combat.resolve(frost, stone, 1, rolls([0, 0, 0, 0, 0, 0]), game);
+  assert.deepEqual(result.attacker.map((die) => die.type), ["magic", "ranged"]);
+  assert.equal(result.defender.length, 4);
+  assert.equal(result.damageToDefender, 1);
+  stone.x = 2;
+  assert.equal(combat.defenseDice(stone, game), 1);
+  frost.x = 2;
+  assert.deepEqual(combat.attackDice(frost, game), ["melee", "ranged"]);
+});
+
+test("Wardens Shield blocks the next damage, including magic, but not a miss", () => {
+  const defender = { ...unit([]), equipment: { cardId: "wardens-shield", owner: 2 } };
+  const hit = combat.resolve(unit(["magic"]), defender, 1, rolls([0]));
+  assert.equal(hit.damageToDefender, 0);
+  assert.equal(hit.shieldConsumed, true);
+  const miss = combat.resolve(unit(["magic"]), defender, 1, rolls([5]));
+  assert.equal(miss.damageToDefender, 0);
+  assert.equal(miss.shieldConsumed, false);
+});
+
+test("Territorial doubles damage against beasts only beside a controlled objective", () => {
+  const attacker = { ...unit(["magic"]), id: "a", player: 1, x: 2, y: 3, location: "2,3", abilities: [
+    { name: "Territorial", text: "When in control of an adjacent objective, this mythos deals double damage while attacking beast mythos", cost: "Passive" },
+  ] };
+  const defender = { ...unit([]), tags: ["Beast"] };
+  const game = { units: [attacker], objectives: [{ x: 3, y: 3, owner: 1 }] };
+  assert.equal(combat.resolve(attacker, defender, 1, rolls([0]), game).damageToDefender, 2);
+  game.objectives[0].owner = 2;
+  assert.equal(combat.resolve(attacker, defender, 1, rolls([0]), game).damageToDefender, 1);
+  game.objectives[0].owner = 1;
+  defender.tags = ["Dragon"];
+  assert.equal(combat.resolve(attacker, defender, 1, rolls([0]), game).damageToDefender, 1);
+});
+
+test("Dum Down lets friendly Mythos block magic while its owner is on the field", () => {
+  const ally = { ...unit([]), id: "ally", player: 2, alive: true, location: "0,0", abilities: [
+    { name: "Dum Down", text: "Ally Mythos and this Mythos may roll block magic dice with defense dice", cost: "Passive" },
+  ] };
+  const defender = { ...unit([], 1), id: "defender", player: 2, alive: true, location: "1,0" };
+  const game = { units: [ally, defender] };
+  assert.equal(combat.resolve(unit(["magic"]), defender, 1, rolls([0, 0]), game).damageToDefender, 0);
+  ally.location = null;
+  assert.equal(combat.resolve(unit(["magic"]), defender, 1, rolls([0, 0]), game).damageToDefender, 1);
+});
+
+test("Improvised Weapon adds adjacent allied attack dice without modifying either unit", () => {
+  const attacker = { ...unit(["melee"]), id: "a", player: 1, x: 2, y: 3, location: "2,3" };
+  const ally = { ...unit(["magic"]), id: "b", player: 1, alive: true, x: 3, y: 3, location: "3,3", abilities: [
+    { name: "Improvised Weapon", text: "When an adjacent ally mythos attacks, they add this mythos attack dice to their own for this turn", cost: "Passive" },
+  ] };
+  const game = { units: [attacker, ally] };
+  assert.deepEqual(combat.attackDice(attacker, game), ["melee", "magic"]);
+  ally.player = 2;
+  assert.deepEqual(combat.attackDice(attacker, game), ["melee"]);
+  assert.deepEqual(ally.dice, ["magic"]);
+});
+
+test("Sun Bathe heals its living owner in Desert at the start of their turn", () => {
+  const unit = { name: "Kash", player: 1, alive: true, x: 0, y: 0, location: "0,0", health: 1, maxHealth: 4, abilities: [
+    { name: "Sun Bathe", text: "When starting your turn in a desert biome, heal 5 hp", cost: "Passive" },
+  ] };
+  const game = { units: [unit], map: { biomes: [["Desert"]] } };
+  assert.deepEqual(combat.startTurn(game, 2), []);
+  assert.deepEqual(combat.startTurn(game, 1), ["Kash"]);
+  assert.equal(unit.health, 4);
+  assert.deepEqual(combat.startTurn(game, 1), []);
+  unit.health = 1;
+  game.map.biomes[0][0] = "Glacial";
+  assert.deepEqual(combat.startTurn(game, 1), []);
+});
+
+test("Enraged counts actual damage through healing, but not blocked damage", () => {
+  assert.equal(combat.isAbilityImplemented({ name: "Enraged", cost: "Passive" }), false);
+  const mythos = { ...unit(["melee"]), health: 4, maxHealth: 4, abilities: [
+    { name: "Enraged", text: "This Mythos has +1 melee attack dice for each damage it has taken", cost: "Passive" },
+  ] };
+  combat.takeDamage(mythos, 2);
+  mythos.health = 4;
+  combat.takeDamage(mythos, 0);
+  assert.deepEqual(combat.attackDice(mythos), ["melee", "melee", "melee"]);
+  assert.equal(mythos.damageTaken, 2);
+});
+
+test("Kings stack against all other Mythos and affect melee before Frost Magic", () => {
+  const king = (id, player) => ({ id, player, alive: true, location: `${id},0`, abilities: [
+    { name: "King of Beasts", text: "Other Beast mythos have -2 attack dice", cost: "Passive" },
+  ] });
+  const first = { ...unit(["melee", "melee", "melee"]), ...king("a", 1) };
+  const second = { ...unit(["melee", "melee", "melee"]), ...king("b", 2) };
+  const target = { ...unit(["melee", "melee", "melee", "melee", "melee", "ranged"]), id: "c", player: 1, alive: true, location: "0,0", x: 0, y: 0, abilities: [
+    { name: "Frost Magic", text: "while in a glacial biome, this Mythos melee attack dice become magic attack dice", cost: "Passive" },
+  ] };
+  const game = { units: [first, second, target], map: { biomes: [["Glacial"]] } };
+  assert.deepEqual(combat.attackDice(first, game), ["melee"]);
+  assert.deepEqual(combat.attackDice(target, game), ["magic", "ranged"]);
+  second.alive = false;
+  assert.deepEqual(combat.attackDice(target, game), ["magic", "magic", "magic", "ranged"]);
+});
+
+test("Thorns deals true damage once when melee is blocked and no damage gets through", () => {
+  const attacker = { ...unit(["melee"]), health: 4, equipment: { cardId: "wardens-shield", owner: 1 } };
+  const defender = { ...unit([], 1), health: 4, abilities: [
+    { name: "Thorns", text: "When this mythos is attacked by melee attack damage it deals 2 attack damage back to the attacking mythos", cost: "Passive" },
+  ] };
+  const blocked = combat.resolve(attacker, defender, 1, rolls([0, 0]));
+  assert.equal(blocked.damageToAttacker, 2);
+  combat.applyDamage(attacker, defender, blocked);
+  assert.equal(attacker.health, 2);
+  assert.equal(attacker.equipment.cardId, "wardens-shield");
+  attacker.dice.push("melee");
+  const partial = combat.resolve(attacker, defender, 1, rolls([0, 0, 0]));
+  assert.equal(partial.damageToAttacker, 0);
+  assert.ok(partial.damageToDefender > 0);
+});
+
+test("Ravage heals to full only when defeating an enemy", () => {
+  const attacker = { player: 1, health: 1, maxHealth: 5, abilities: [
+    { name: "Ravage", text: "When this mythos defeats an enemy Mythos, heal 50% of this Mythos total HP", cost: "Passive" },
+  ] };
+  const defender = { player: 2, health: 2 };
+  combat.applyDamage(attacker, defender, { damageToAttacker: 0, damageToDefender: 1 });
+  assert.equal(attacker.health, 1);
+  combat.applyDamage(attacker, defender, { damageToAttacker: 0, damageToDefender: 1 });
+  assert.equal(attacker.health, 5);
+});
+
+test("Web Shot applies stuck only to a surviving enemy on a successful roll", () => {
+  const attacker = { player: 1, abilities: [
+    { name: "Web Shot", text: "After attacking an enemy Mythos, they have a 35% chance to be stuck", cost: "Passive" },
+  ] };
+  const defender = { player: 2, alive: true };
+  assert.equal(combat.applyAfterAttack(attacker, defender, () => 0.35), false);
+  assert.equal(combat.applyAfterAttack(attacker, defender, () => 0.349), true);
+  assert.equal(defender.stuck, true);
+  defender.alive = false;
+  assert.equal(combat.applyAfterAttack(attacker, defender, () => 0), false);
+});
+
+test("Monstrosity uses twelve melee dice instead of sheet attack dice", () => {
+  const mythos = { ...unit(["ranged"]), abilities: [
+    { name: "Monstrosity", cost: "Passive", text: "At the start of the game change this Mythos's attack dice count to 12 melee dice, but this Mythos cannot move and attack on the same turn" },
+  ] };
+  assert.deepEqual(combat.attackDice(mythos), Array(12).fill("melee"));
+  assert.deepEqual(mythos.dice, ["ranged"]);
+});
+
+test("Desert King snapshots other Desert Mythos on deployment", () => {
+  const king = { ...unit(["melee"]), id: "king", player: 1, alive: true, location: "0,0", abilities: [
+    { name: "Desert King", cost: "3 Mana", text: "This mythos has +1 melee attack dice this turn for each other Desert mythos in play" },
+  ] };
+  const allies = [{ id: "a", alive: true, location: "1,0", biome: "Desert" },
+    { id: "b", alive: true, location: "2,0", biome: "Ocean, Desert" },
+    { id: "c", alive: true, location: null, biome: "Desert" }];
+  const game = { units: [king, ...allies] };
+  combat.onDeployment(game, king);
+  assert.equal(king.desertKingBonus, 2);
+  allies[0].alive = false;
+  assert.deepEqual(combat.attackDice(king, game), ["melee", "melee", "melee"]);
+});
+
+test("Arid Gleam reflects unblocked magic in Desert without bouncing it again", () => {
+  const ability = { name: "Arid Gleam", cost: "Passive", text: "While in a desert biome, this Mythos is immune to magic damage, also counter attack when any magic damage is dealt to this Mythos" };
+  const attacker = { ...unit(["magic"]), id: "a", player: 1, x: 0, y: 0, location: "0,0", health: 4, abilities: [ability] };
+  const defender = { ...unit([]), id: "b", player: 2, x: 1, y: 0, location: "1,0", health: 4, abilities: [ability],
+    equipment: { cardId: "wardens-shield", owner: 2 } };
+  const game = { units: [attacker, defender], map: { biomes: [["Desert", "Desert"]] } };
+  const result = combat.resolve(attacker, defender, 1, rolls([0]), game);
+  assert.equal(result.damageToAttacker, 1);
+  assert.equal(result.damageToDefender, 0);
+  assert.equal(result.shieldConsumed, false);
+  attacker.equipment = { cardId: "wardens-shield", owner: 1 };
+  const shielded = combat.resolve(attacker, defender, 1, rolls([0]), game);
+  assert.equal(shielded.damageToAttacker, 0);
+  assert.equal(shielded.attackerShieldConsumed, true);
+  game.map.biomes[0][1] = "Woodlands";
+  assert.equal(combat.resolve(attacker, defender, 1, rolls([0]), game).damageToDefender, 0);
+  defender.equipment = null;
+  assert.equal(combat.resolve(attacker, defender, 1, rolls([0]), game).damageToDefender, 1);
+});
+
+test("Arid Gleam reflects only unblocked magic, with attack multipliers and separate shields", () => {
+  const arid = { name: "Arid Gleam", cost: "Passive", text: "While in a desert biome, this Mythos is immune to magic damage, also counter attack when any magic damage is dealt to this Mythos" };
+  const slayer = { name: "Dragon Slayer", cost: "Passive", text: "This mythos does double damage when attacking dragon mythos" };
+  const dum = { name: "Dum Down", cost: "Passive", text: "Ally Mythos and this Mythos may roll block magic dice with defense dice" };
+  const attacker = { ...unit(["melee", "magic"]), id: "a", player: 1, x: 0, y: 0, location: "0,0", health: 4, abilities: [slayer] };
+  const defender = { ...unit([], 1), id: "b", player: 2, x: 1, y: 0, location: "1,0", alive: true, health: 4,
+    tags: ["Dragon"], abilities: [arid], equipment: { cardId: "wardens-shield", owner: 2 } };
+  const game = { units: [attacker, defender], map: { biomes: [["Woodlands", "Desert"]] } };
+  let result = combat.resolve(attacker, defender, 1, rolls([0, 0, 5]), game);
+  assert.equal(result.damageToAttacker, 2);
+  assert.equal(result.damageToDefender, 0);
+  assert.equal(result.shieldConsumed, true);
+  defender.abilities.push(dum);
+  defender.equipment = null;
+  result = combat.resolve(attacker, defender, 1, rolls([0, 0, 0]), game);
+  assert.equal(result.damageToAttacker + result.damageToDefender, 2);
+  result = combat.resolve(attacker, defender, 1, rolls([5, 0, 0]), game);
+  assert.equal(result.damageToAttacker, 0);
+  assert.equal(result.damageToDefender, 0);
+});
 test("only attacker attack dice and defender defense dice are rolled", () => {
   let calls = 0;
   const result = combat.resolve(unit(["melee"], 7), unit(["magic", "magic", "ranged"], 2), 1, () => { calls += 1; return 0; });

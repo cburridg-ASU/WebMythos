@@ -57,9 +57,9 @@ function renderMenuProfile() {
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
-    if (saved && typeof saved.name === "string" && saved.name.trim().length <= 24 && Number.isInteger(saved.avatar) && saved.avatar >= 0 && saved.avatar < CHARACTER_FILES.length) return { name: saved.name.trim(), avatar: saved.avatar, teams: saved.teams || {} };
+    if (saved && typeof saved.name === "string" && saved.name.trim().length <= 24 && Number.isInteger(saved.avatar) && saved.avatar >= 0 && saved.avatar < CHARACTER_FILES.length) return { name: saved.name.trim(), avatar: saved.avatar, teams: saved.teams || {}, basicDecks: saved.basicDecks || {}, decks: saved.decks || {} };
   } catch {}
-  return { name: "", avatar: 0, teams: {} };
+  return { name: "", avatar: 0, teams: {}, basicDecks: {}, decks: {} };
 }
 
 function renderAvatars() {
@@ -145,6 +145,7 @@ const onlineSession = {
   playing: false,
   player: 0,
   pending: false,
+  pendingBasicCard: false,
   hasSnapshot: false,
   matchId: null,
   lastDuel: "",
@@ -155,6 +156,59 @@ const onlineSession = {
   mode: "random",
   teamReady: [false, false],
   pendingTeamSync: false,
+  getDeck(player) {
+    let deck = profile.decks?.[player];
+    if (deck == null && (profile.teams?.[player] || profile.basicDecks?.[player])) {
+      try {
+        const team = profile.teams?.[player];
+        const basics = profile.basicDecks?.[player];
+        if ((team != null && (!Array.isArray(team) || team.some((member) => !member || typeof member.mythosId !== "string")))
+          || (basics != null && (!Array.isArray(basics) || basics.some((id) => typeof id !== "string")))) {
+          throw new Error("The old saved team or basic deck has an invalid format.");
+        }
+        deck = UnifiedCards.migrate(team, basics);
+        const oldRefs = [
+          ...(team || []).map((member) => UnifiedCards.mythosRef(member.mythosId)),
+          ...(basics || []).map(UnifiedCards.basicRef),
+        ];
+        if (!this.saveDeck(player, deck)) return null;
+        if (oldRefs.some((ref) => oldRefs.filter((item) => item === ref).length > deck.filter((item) => item === ref).length)) {
+          showToast("Some old cards could not be migrated. Review your saved deck.");
+        }
+      } catch (error) {
+        console.error("Could not migrate the saved deck.", error);
+        showToast("Could not migrate the saved deck. Review your cards.");
+        return null;
+      }
+    }
+    if (deck != null && !UnifiedCards.validDeck(deck)) {
+      showToast(`Player ${player}'s saved deck is invalid. Review it in the deck builder.`);
+      return null;
+    }
+    return deck ? deck.slice() : null;
+  },
+  getDeckDraft(player) {
+    const valid = this.getDeck(player);
+    if (valid) return valid;
+    const deck = profile.decks?.[player];
+    return Array.isArray(deck) ? deck.slice() : null;
+  },
+  saveDeck(player, deck) {
+    if (!UnifiedCards.validDeck(deck)) return false;
+    const updated = { ...profile, decks: { ...profile.decks, [player]: deck.slice() } };
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+    } catch {
+      showToast("Could not save your deck in this browser.");
+      return false;
+    }
+    profile = updated;
+    if (player === 1 && this.inRoom) {
+      this.pendingTeamSync = true;
+      syncSavedTeam(!this.playing || state.gameOver);
+    }
+    return true;
+  },
   getDraft(player) {
     const team = profile.teams?.[player];
     return MythosData.validDraft(team) ? team : null;
@@ -162,6 +216,30 @@ const onlineSession = {
   getTeam(player) {
     const team = this.getDraft(player);
     return MythosData.validTeam(team) ? team : null;
+  },
+  getBasicDeck(player) {
+    const deck = profile.basicDecks?.[player];
+    return BasicCards.validDeck(deck) ? deck.slice() : null;
+  },
+  basicDeckInvalid(player) {
+    const deck = profile.basicDecks?.[player];
+    return deck != null && !BasicCards.validDeck(deck);
+  },
+  saveBasicDeck(player, deck) {
+    if (!BasicCards.validDeck(deck)) return false;
+    const updated = { ...profile, basicDecks: { ...profile.basicDecks, [player]: deck.slice() } };
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+    } catch {
+      showToast("Could not save your basic deck in this browser.");
+      return false;
+    }
+    profile = updated;
+    if (player === 1 && this.inRoom) {
+      this.pendingTeamSync = true;
+      syncSavedTeam(!this.playing || state.gameOver);
+    }
+    return true;
   },
   teamInvalid(player) {
     const team = profile.teams?.[player];
@@ -184,25 +262,53 @@ const onlineSession = {
     return true;
   },
   canControl(player) {
-    return this.inRoom && this.playing && this.hasSnapshot && !this.reconnecting && this.connected.every(Boolean) && connection?.readyState === WebSocket.OPEN && !this.pending && this.player === player && state.currentPlayer === player && !state.gameOver;
+    return this.canRespond(player) && state.currentPlayer === player && !state.reaction;
   },
-  performAction(unitId, x, y, attackMode) {
+  canRespond(player) {
+    return this.inRoom && this.playing && this.hasSnapshot && !this.reconnecting && this.connected.every(Boolean) && connection?.readyState === WebSocket.OPEN && !this.pending && this.player === player && !state.gameOver;
+  },
+  performAction(unitId, x, y, attackMode, ability) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
     this.pending = true;
-    connection.send(JSON.stringify({ type: "action", unitId, x, y, attackMode }));
+    connection.send(JSON.stringify({ type: "action", unitId, x, y, attackMode, ability }));
+  },
+  useActionAbility(unitId, actionAbility, targetId, x, y) {
+    if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "action", unitId, actionAbility, targetId, x, y }));
+  },
+  useManaAbility(unitId, manaAbility, targetId) {
+    if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "action", unitId, manaAbility, targetId }));
   },
   finishTurn(unitId) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
     this.pending = true;
     connection.send(JSON.stringify({ type: "action", unitId, endTurn: true }));
   },
+  playBasicCard(handIndex, targetId) {
+    if (!this.canRespond(this.player) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
+    this.pending = true;
+    this.pendingBasicCard = true;
+    connection.send(JSON.stringify({ type: "basic-card", handIndex, targetId }));
+  },
+  passSpell() {
+    if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "spell-pass" }));
+  },
+  chooseSpell(choice) {
+    if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "spell-choice", choice }));
+  },
 };
 window.onlineSession = onlineSession;
 
 function syncSavedTeam(allowed) {
-  const team = onlineSession.getTeam(1);
   if (!allowed || !onlineSession.pendingTeamSync || connection?.readyState !== WebSocket.OPEN) return;
-  connection.send(JSON.stringify({ type: "team", team }));
+  connection.send(JSON.stringify({ type: "team", deck: onlineSession.getDeck(1) }));
   onlineSession.pendingTeamSync = false;
 }
 
@@ -214,7 +320,7 @@ function updateRoom(message) {
   onlineSession.teamReady = message.teamReady;
   onlineSession.reconnecting = false;
   document.querySelector("#room-code").textContent = message.code;
-  document.querySelector("#room-mode-status").textContent = message.mode === "custom" ? "Saved teams: both players must save a team." : "Random teams";
+  document.querySelector("#room-mode-status").textContent = message.mode === "custom" ? "Saved decks: both players must save a deck." : "Random decks";
   lobbyEntry.hidden = true;
   lobbyRoom.hidden = false;
   roomPlayers.replaceChildren();
@@ -233,14 +339,14 @@ function updateRoom(message) {
       row.append(placeholder);
     }
     const name = document.createElement("strong");
-    name.textContent = player ? `${player.name}${index + 1 === onlineSession.player ? " (you)" : ""}${message.connected[index] ? "" : " (disconnected)"}${message.mode === "custom" ? message.teamReady[index] ? " · team ready" : " · team needed" : ""}` : "Waiting for Player Two";
+    name.textContent = player ? `${player.name}${index + 1 === onlineSession.player ? " (you)" : ""}${message.connected[index] ? "" : " (disconnected)"}${message.mode === "custom" ? message.teamReady[index] ? " · deck ready" : " · deck needed" : ""}` : "Waiting for Player Two";
     row.append(name);
     roomPlayers.append(row);
   });
   startRoom.hidden = onlineSession.player !== 1;
   startRoom.disabled = !message.connected.every(Boolean) || (message.mode === "custom" && !message.teamReady.every(Boolean)) || (message.playing && !state.gameOver);
   startRoom.textContent = message.playing && state.gameOver ? "Rematch" : "Start match";
-  lobbyStatus.textContent = message.players.some((player, index) => player && !message.connected[index]) ? "A player disconnected. Waiting for them to reconnect." : message.playing ? "Match in progress" : message.mode === "custom" && message.players.some((player, index) => player && !message.teamReady[index]) ? "Both players need a complete saved team." : message.players[1] ? "Both players are ready" : "Waiting for another player";
+  lobbyStatus.textContent = message.players.some((player, index) => player && !message.connected[index]) ? "A player disconnected. Waiting for them to reconnect." : message.playing ? "Match in progress" : message.mode === "custom" && message.players.some((player, index) => player && !message.teamReady[index]) ? "Both players need a complete saved deck." : message.players[1] ? "Both players are ready" : "Waiting for another player";
   if (wasPlaying && !message.playing) {
     onlineSession.hasSnapshot = false;
     onlineSession.pending = false;
@@ -266,8 +372,19 @@ function restorePendingAttack() {
 }
 
 function applyGame(game) {
+  const newMatch = !onlineSession.hasSnapshot || onlineSession.matchId !== game.id || state.map.seed !== game.seed;
+  const previousZone = !newMatch ? state.basicCards[onlineSession.player - 1] : null;
+  const nextZone = game.basicCards[onlineSession.player - 1];
+  if (previousZone?.hand && nextZone?.hand && nextZone.deckCount < previousZone.deckCount && nextZone.hand.length > previousZone.hand.length) {
+    basicDrawn = { player: onlineSession.player, index: nextZone.hand.length - 1 };
+  }
+  if (onlineSession.hasSnapshot && state.currentPlayer !== game.currentPlayer) {
+    selectedBasicCard = null;
+    setBasicStatus("Drag a card to the battlefield, or select a card and choose a target. Unsupported card effects cannot be played yet.");
+  }
   onlineSession.playing = true;
   onlineSession.pending = false;
+  onlineSession.pendingBasicCard = false;
   const snapshot = JSON.stringify(game);
   if (onlineSession.hasSnapshot && onlineSession.lastSnapshot === snapshot) {
     restorePendingAttack();
@@ -283,6 +400,9 @@ function applyGame(game) {
     onlineSession.matchId = game.id;
   }
   onlineSession.lastSnapshot = snapshot;
+  pendingMovementAbility = null;
+  pendingTargetedMana = null;
+  pendingHeavySlam = null;
   state.board = game.board;
   state.units = game.units;
   state.currentPlayer = game.currentPlayer;
@@ -291,6 +411,15 @@ function applyGame(game) {
   state.lastMove = game.lastMove;
   state.objectives = game.objectives;
   state.mana = game.mana;
+  state.movementBoosts = game.movementBoosts;
+  state.reaction = game.reaction;
+  state.recentDeployments = game.recentDeployments || [];
+  state.basicCards = game.basicCards;
+  state.basicCardCatalog = game.basicCardCatalog;
+  if (newMatch && nextZone?.hand?.length) basicDrawn = { player: onlineSession.player, index: nextZone.hand.length - 1 };
+  if (game.message.startsWith(`Player ${onlineSession.player} plays `)) {
+    setBasicStatus(game.message);
+  }
   state.pendingAttackUnitId = game.pendingAttackUnitId || null;
   state.deployedUnitId = game.deployedUnitId || null;
   state.selectedId = null;
@@ -341,6 +470,7 @@ function resetConnection(message) {
   onlineSession.playing = false;
   onlineSession.player = 0;
   onlineSession.pending = false;
+  onlineSession.pendingBasicCard = false;
   onlineSession.hasSnapshot = false;
   onlineSession.matchId = null;
   onlineSession.lastSnapshot = "";
@@ -352,7 +482,7 @@ function resetConnection(message) {
   lobbyStatus.textContent = message || "Not connected";
   localSlots();
   if (wasInRoom) {
-    if (localTeams && (!onlineSession.getTeam(1) || !onlineSession.getTeam(2))) {
+    if (localTeams && (!onlineSession.getDeck(1) || !onlineSession.getDeck(2))) {
       localTeams = null;
       showToast("Saved local teams are incomplete. Switched to random local play.");
     }
@@ -368,6 +498,7 @@ function scheduleReconnect(immediate = false) {
   onlineSession.inRoom = true;
   onlineSession.reconnecting = true;
   onlineSession.pending = false;
+  onlineSession.pendingBasicCard = false;
   onlineSession.connected = [false, false];
   lobbyEntry.hidden = true;
   lobbyRoom.hidden = false;
@@ -389,8 +520,8 @@ function connectToRoom(type, code = "") {
     openProfile();
     return;
   }
-  if (type === "create" && document.querySelector("#room-mode").value === "custom" && !onlineSession.getTeam(1)) {
-    lobbyStatus.textContent = "Build and save a complete six-Mythos team before creating a saved-team room.";
+  if (type === "create" && document.querySelector("#room-mode").value === "custom" && !onlineSession.getDeck(1)) {
+    lobbyStatus.textContent = "Build and save a complete deck before creating a saved-deck room.";
     showToast(lobbyStatus.textContent);
     return;
   }
@@ -405,7 +536,7 @@ function connectToRoom(type, code = "") {
   const connectTimer = setTimeout(() => { if (socket.readyState === WebSocket.CONNECTING) socket.close(); }, 10000);
   socket.addEventListener("open", () => {
     clearTimeout(connectTimer);
-    socket.send(JSON.stringify(type === "resume" ? { type, ...resumeTicket } : { type, code, profile: { name: profile.name, avatar: profile.avatar }, team: onlineSession.getTeam(1), mode: document.querySelector("#room-mode").value }));
+    socket.send(JSON.stringify(type === "resume" ? { type, ...resumeTicket } : { type, code, profile: { name: profile.name, avatar: profile.avatar }, deck: onlineSession.getDeck(1), mode: document.querySelector("#room-mode").value }));
   });
   socket.addEventListener("message", (event) => {
     clearTimeout(syncTimer);
@@ -427,7 +558,9 @@ function connectToRoom(type, code = "") {
       lobbyStatus.textContent = message.message;
       showToast(message.message);
     } else if (message.type === "error") {
+      if (onlineSession.pendingBasicCard) setBasicStatus(message.message);
       onlineSession.pending = false;
+      onlineSession.pendingBasicCard = false;
       lobbyStatus.textContent = message.message;
       showToast(message.message);
       if (!onlineSession.inRoom) { connection = null; socket.close(); }

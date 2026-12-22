@@ -2,15 +2,21 @@ const MythosAI = (() => {
   const objectives = typeof module !== "undefined" ? require("./objectives") : MythosObjectives;
   const combat = typeof module !== "undefined" ? require("./combat") : MythosCombat;
 
-  function attackPower(unit, target, range) {
+  function attackPower(unit, target, range, game) {
     let magic = 0;
     let blockable = 0;
-    for (const die of unit.dice) {
-      if (die === "magic" && range === 1) magic += 0.5;
-      if (die === "melee" && range === 1) blockable += (5 / 6) * (target.dice.includes("magic") ? 2 : 1);
-      if (die === "ranged") blockable += (2 / 3) * (target.dice.includes("melee") ? 2 : 1);
+    const targetDice = combat.baseAttackDice(target, game);
+    for (const die of combat.attackDice(unit, game)) {
+      if (die === "magic" && (range === 1 || combat.hasRangedMagic(unit, game))) magic += 0.5;
+      if (die === "melee" && range === 1) blockable += (5 / 6) * (targetDice.includes("magic") ? 2 : 1);
+      if (die === "ranged") blockable += (2 / 3) * (targetDice.includes("melee") ? 2 : 1);
     }
-    return magic + Math.max(0, blockable - target.defenseDice * 0.5);
+    if (combat.reflectsMagic(target, game)) magic = 0;
+    if (combat.magicCanBeBlocked(target, game)) { blockable += magic; magic = 0; }
+    const damage = magic + Math.max(0, blockable - (combat.ignoresDefense(unit, target, game) ? 0 : combat.defenseDice(target, game) * 0.5));
+    return (target.tags || []).some((tag) => tag.toLowerCase() === "dragon")
+      && combat.hasAbility(unit, "dragon slayer")
+      ? damage * 2 : damage;
   }
 
   function attackRange(game, unit, target) {
@@ -18,7 +24,7 @@ const MythosAI = (() => {
     if (!target.approach) return 2;
     const home = game.positions.goals[1];
     if (unit.x === home.x && unit.y === home.y) return 2;
-    return attackPower(unit, target.occupant, 1) > attackPower(unit, target.occupant, 2) ? 1 : 2;
+    return attackPower(unit, target.occupant, 1, game) > attackPower(unit, target.occupant, 2, game) ? 1 : 2;
   }
 
   function manaRace(game) {
@@ -77,8 +83,8 @@ const MythosAI = (() => {
         for (const enemy of game.units) {
           if (enemy.player !== 1 || !enemy.alive || !enemy.location || combat.hexDistance(enemy, home) > enemy.move) continue;
           const distance = combat.hexDistance(spot, enemy);
-          if (distance !== 1 && !(distance === 2 && unit.dice.includes("ranged"))) continue;
-          const power = attackPower(unit, enemy, distance);
+          if (distance !== 1 && !(distance === 2 && combat.hasRangedAttack(unit, game))) continue;
+          const power = attackPower(unit, enemy, distance, game);
           if (!best || power > best.power) best = { type: "deploy", unit, x: spot.x, y: spot.y, power };
         }
       }
@@ -94,7 +100,7 @@ const MythosAI = (() => {
       for (const target of options.values()) {
         const enemy = target.occupant;
         if (!enemy || enemy.player !== 1 || combat.hexDistance(enemy, home) > enemy.move + (immediateOnly ? 0 : 2)) continue;
-        const power = attackPower(unit, enemy, attackRange(game, unit, target));
+        const power = attackPower(unit, enemy, attackRange(game, unit, target), game);
         if (!best || power > best.power || (power === best.power && enemy.health < best.target.occupant.health)) {
           best = { type: "attack", unit, target, power };
         }
@@ -125,7 +131,7 @@ const MythosAI = (() => {
         if (option.occupant) {
           const enemy = option.occupant;
           if (enemy.player !== 1 || combat.hexDistance(enemy, center) > 1) continue;
-          const power = attackPower(unit, enemy, attackRange(game, unit, option));
+          const power = attackPower(unit, enemy, attackRange(game, unit, option), game);
           if (!centerAttack || power > centerAttack.power) centerAttack = { type: "attack", unit, target: option, power };
           continue;
         }
@@ -133,9 +139,9 @@ const MythosAI = (() => {
         const before = combat.hexDistance(unit, center);
         const after = combat.hexDistance(option, center);
         const objectiveOpen = !objectives.unitAt(game, center.x, center.y);
-        const canAttackObjective = objectiveOpen && (after === 1 || (after === 2 && unit.dice.includes("ranged")));
+        const canAttackObjective = objectiveOpen && (after === 1 || (after === 2 && combat.hasRangedAttack(unit, game)));
         if (canAttackObjective) {
-          const power = attackPower(unit, { dice: [], defenseDice: objectives.DEFENSE_DICE }, after);
+          const power = attackPower(unit, { dice: [], defenseDice: objectives.DEFENSE_DICE }, after, game);
           const points = ownPoints - (before <= 1 ? 1 : 0) + (after <= 1 ? 1 : 0);
           const flipsControl = points + 1 > enemyPoints;
           const previousFlips = objectiveMove && objectiveMove.points + 1 > enemyPoints;

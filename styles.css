@@ -102,6 +102,10 @@ h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 42px;
 .board-caption span:nth-child(2) { color: #6a7968; }
 
 .turn-prompt { display: flex; min-height: 48px; align-items: center; gap: 10px; padding: 11px 2px; color: #58665d; font-size: 11px; }
+.spell-window { padding: 12px; border: 1px solid #dfbf72; border-radius: 4px; background: #28332f; color: #fff2d6; }
+.spell-window p { margin: 6px 0; }
+.spell-window #spell-window-stack, .spell-window #spell-window-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.spell-window .squad-button { min-height: 36px; padding: 5px 10px; font-size: 13px; }
 .prompt-symbol { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dbe5d2; color: var(--forest); font-size: 15px; }
 .text-button { margin-left: auto; border: 0; background: transparent; color: var(--coral); font-size: 10px; font-weight: 700; cursor: pointer; }
 
@@ -222,6 +226,7 @@ body { background: #193f41; }
 .biome-backdrop[data-biome="Desert"] { background-image: url("assets/backgrounds/Desert.png"); }
 .biome-backdrop[data-biome="Mountain"] { background-image: url("assets/backgrounds/Mountain.png"); }
 .biome-backdrop[data-biome="Glacial"] { background-image: url("assets/backgrounds/Glacial.png"); }
+.biome-backdrop[data-biome="Ocean"] { filter: sepia(.7) saturate(2.5) hue-rotate(155deg); }
 .biome-backdrop[data-biome="Darklands"] { background-image: url("assets/backgrounds/Darklands.png"); }
 .world-backdrop::after { position: absolute; inset: 0; background: #102b2b66; content: ""; }
 .game-shell { position: relative; z-index: 1; width: min(1240px, calc(100% - 48px)); }
@@ -318,6 +323,7 @@ h1 { overflow-wrap: anywhere; }
 .board { position: relative; display: block; width: 100%; aspect-ratio: 1.10217; padding: 0; border: 0; background: #324c42; }
 .cell, .cell:nth-child(odd) { position: absolute; display: grid; width: 14.285714%; height: 18.181818%; min-height: 0; padding: 0; border: 0; background: transparent; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); transition: filter .15s ease; }
 .cell::before { position: absolute; inset: 0; border: 0; border-radius: 0; background: var(--terrain) center / 100% 100% no-repeat; content: ""; opacity: 1; }
+.cell.is-ocean::before { filter: sepia(.7) saturate(2.5) hue-rotate(155deg); }
 .cell::after { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; background: transparent; content: ""; pointer-events: none; }
 .cell:hover:not(:disabled) { z-index: 2; transform: none; box-shadow: none; filter: brightness(1.2); }
 .cell:focus-visible { z-index: 3; outline: none; }
