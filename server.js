@@ -19,7 +19,7 @@ const SEED_PATTERN = MythosMap.SEED_PATTERN;
 const ART_ROOT = path.join(__dirname, ".github", "workflows", "Assets", "2D");
 const rooms = new Map();
 const app = express();
-for (const file of ["index.html", "art.js", "combat.js", "combat-presentation.js", "objectives.js", "ai-strategy.js", "mythos-data.js", "basic-cards.js", "unified-cards.js", "basic-card.js", "basic-card.css", "map-layout.js", "abilities.js", "game.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js", "mythos-card.js", "mythos-card.css", "card-layouts.js"]) {
+for (const file of ["index.html", "art.js", "combat.js", "combat-presentation.js", "objectives.js", "ai-strategy.js", "mythos-data.js", "basic-cards.js", "unified-cards.js", "basic-card.js", "basic-card.css", "map-layout.js", "abilities.js", "game.js", "move-animation.js", "styles.css", "commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "characters.js", "online.js", "team-builder.js", "mythos-card.js", "mythos-card.css", "card-layouts.js"]) {
   app.get(file === "index.html" ? ["/", "/index.html"] : `/${file}`, (request, response) => response.sendFile(path.join(__dirname, file)));
 }
 app.get("/assets/backgrounds/landscapes.js", (request, response) => {

@@ -50,6 +50,14 @@ test("hosted game serves Commander theme and artwork", async () => {
   await once(server, "listening");
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
+    const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+    const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1]);
+    assert.ok(scripts.length > 0);
+    for (const script of scripts) {
+      const response = await fetch(`${base}/${script}`);
+      assert.equal(response.status, 200, script);
+      assert.match(response.headers.get("content-type"), /(?:java|ecma)script/i, script);
+    }
     for (const file of ["commander-theme.css", "commander-backdrop.js", "commander-showcase.js", "ai-strategy.js", "card-layouts.js", "mythos-card.js", "mythos-card.css", "combat-presentation.js", "abilities.js", "basic-cards.js", "unified-cards.js", "basic-card.js", "basic-card.css"]) {
       const response = await fetch(`${base}/${file}`);
       assert.equal(response.status, 200, file);
