@@ -2807,21 +2807,33 @@ BasicCards.useCached();
 const firstRefresh = refreshMythosData();
 setInterval(() => refreshMythosData(30000), 60000);
 
-// Loading screen: shown until the page has loaded and a roster is available (saved or live), or ten seconds pass.
+// Loading screen: stays until the page has loaded and a roster is available (saved or live). If the sheet can't be reached it says so and offers a retry.
 (() => {
   const boot = document.querySelector("#boot-screen");
   if (!boot) return;
   const note = document.querySelector("#boot-note");
+  const retry = document.querySelector("#boot-retry");
   const loaded = document.readyState === "complete" ? Promise.resolve() : new Promise((resolve) => addEventListener("load", resolve, { once: true }));
-  const hasData = MythosData.source !== "unavailable" && BasicCards.source !== "unavailable";
-  const slow = setTimeout(() => { if (note) note.textContent = "Still loading. This can take a moment on a slow connection."; }, 4000);
-  Promise.race([Promise.all([loaded, hasData ? Promise.resolve() : firstRefresh.catch(() => {})]), new Promise((resolve) => setTimeout(resolve, 10000))]).then(() => {
+  const hasData = () => MythosData.source !== "unavailable" && BasicCards.source !== "unavailable";
+  const slow = setTimeout(() => { if (note && !hasData() && retry.hidden) note.textContent = "Still loading. This can take a moment on a slow connection."; }, 4000);
+  function finish() {
     clearTimeout(slow);
     boot.classList.add("is-done");
     setTimeout(() => boot.remove(), 500);
     // Hidden biome backdrops are large, so they download only after the menu is usable.
     (window.requestIdleCallback || setTimeout)(() => document.body.classList.add("backdrops-ready"));
-  });
+  }
+  async function attempt(pending) {
+    retry.hidden = true;
+    if (note) note.textContent = "Loading the realm…";
+    await Promise.all([loaded, hasData() ? null : pending.catch(() => {})]);
+    if (hasData()) return finish();
+    const reason = [MythosData.lastError, BasicCards.lastError].find(Boolean);
+    note.textContent = `Couldn't load the Mythos Realms sheet${reason ? ` (${reason.message || reason})` : ""}. Check your connection, then try again.`;
+    retry.hidden = false;
+  }
+  retry.addEventListener("click", () => attempt(refreshMythosData()));
+  attempt(firstRefresh);
 })();
 
 window.__debugBoard = () => {
