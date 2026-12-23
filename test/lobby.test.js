@@ -60,6 +60,11 @@ test("hosted game serves Commander theme and artwork", async () => {
       assert.equal(response.status, 200, file);
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", "assets", "backgrounds", file)));
     }
+    for (const file of ["OceanBiome.png", ...Array.from({ length: 5 }, (_, index) => `Base${index + 1}.png`), ...Array.from({ length: 5 }, (_, index) => `2Base${index + 1}.png`)]) {
+      const response = await fetch(`${base}/assets/board/${file}`);
+      assert.equal(response.status, 200, file);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), fs.readFileSync(path.join(__dirname, "..", "assets", "board", file)));
+    }
     const manifest = await fetch(`${base}/assets/backgrounds/landscapes.js`);
     assert.equal(manifest.status, 200);
     assert.equal(manifest.headers.get("cache-control"), "no-cache");

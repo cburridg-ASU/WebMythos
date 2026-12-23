@@ -126,7 +126,10 @@ const MythosMap = (() => {
       const water = layouts[Math.floor(Number.parseInt(seed.slice(3), 16) / 104) % layouts.length];
       for (const [x, y] of water) if (isPlayable(seed, x, y)) biomes[y][x] = "Ocean";
     }
-    return { seed, name, biomes };
+    const { goals } = positions(seed);
+    for (const goal of Object.values(goals)) biomes[goal.y][goal.x] = null;
+    const baseVariants = { 1: 1 + Math.floor(random() * 5), 2: 1 + Math.floor(random() * 5) };
+    return { seed, name, biomes, baseVariants };
   }
 
   function canContinueMovement(unit, map, spot, steps) {

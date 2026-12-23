@@ -137,6 +137,12 @@ test("deployment presentation preserves the revealed Mythos card after its state
   assert.deepEqual(game.cardEvents[1].targets, [{ x: 1, y: 3, unitId: "ally" }]);
 });
 
+test("biomeless bases cannot be targeted as a biome region", () => {
+  const map = require("../map-layout").generate("v7-00000000");
+  const goals = require("../map-layout").positions(map.seed).goals;
+  for (const base of Object.values(goals)) assert.equal(cards.validRegionTarget({ map }, base.x, base.y), false);
+});
+
 test("random decks cap copies and turns draw until the deck is empty", () => {
   const deck = cards.randomDeck(() => 0);
   assert.equal(cards.validDeck(deck), true);

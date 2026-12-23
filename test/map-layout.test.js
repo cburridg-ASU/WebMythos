@@ -2,10 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const MythosMap = require("../map-layout");
 
-test("legacy biome generation remains stable and v7 uses varied fixed Ocean layouts", () => {
+test("legacy non-goal terrain remains stable and v7 uses varied fixed Ocean layouts", () => {
   const legacy = MythosMap.generate("v6-00000048");
   assert.equal(legacy.name, "Stormmere Barrens");
-  assert.deepEqual(legacy.biomes[0], [null, "Desert", "Desert", "Desert", "Desert", "Desert", "Woodlands"]);
+  assert.deepEqual(legacy.biomes[0], [null, null, "Desert", "Desert", "Desert", "Desert", "Woodlands"]);
   assert.deepEqual(legacy.biomes[4], [null, "Darklands", "Darklands", "Darklands", "Glacial", "Glacial", "Woodlands"]);
   const layouts = new Set();
   for (const value of [0, 104, 208, 312]) {
@@ -22,6 +22,32 @@ test("legacy biome generation remains stable and v7 uses varied fixed Ocean layo
     assert.deepEqual(MythosMap.generate(seed), map);
   }
   assert.equal(layouts.size, 4);
+});
+
+test("bases are biome-free and their seeded artwork varies independently for each player", () => {
+  const variants = [new Set(), new Set()];
+  for (let value = 0; value < 256; value++) {
+    const seed = `v7-${value.toString(16).padStart(8, "0")}`;
+    const map = MythosMap.generate(seed);
+    const { goals, spawns } = MythosMap.positions(seed);
+    assert.deepEqual(MythosMap.generate(seed), map);
+    for (const player of [1, 2]) {
+      const base = goals[3 - player];
+      assert.equal(map.biomes[base.y][base.x], null);
+      assert.ok(map.baseVariants[player] >= 1 && map.baseVariants[player] <= 5);
+      variants[player - 1].add(map.baseVariants[player]);
+      for (const spawn of spawns[player]) assert.ok(map.biomes[spawn.y][spawn.x]);
+    }
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      if (!MythosMap.isPlayable(seed, x, y) || Object.values(goals).some((goal) => goal.x === x && goal.y === y)) continue;
+      assert.ok(map.biomes[y][x], `${seed}: ${x},${y}`);
+    }
+  }
+  assert.deepEqual(variants.map((set) => set.size), [5, 5]);
+  for (const seed of ["v6-00000048", "v4-1234abcd", "v2-1234abcd", "1234abcd"]) {
+    const map = MythosMap.generate(seed);
+    for (const goal of Object.values(MythosMap.positions(seed).goals)) assert.equal(map.biomes[goal.y][goal.x], null);
+  }
 });
 const MythosCombat = require("../combat");
 

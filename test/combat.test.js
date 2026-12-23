@@ -249,6 +249,17 @@ test("Sun Bathe heals its living owner in Desert at the start of their turn", ()
   assert.deepEqual(combat.startTurn(game, 1), []);
 });
 
+test("biome-dependent healing does not activate on a base", () => {
+  const mapModule = require("../map-layout");
+  const map = mapModule.generate("v7-00000000");
+  const base = mapModule.positions(map.seed).goals[2];
+  const mythos = { ...base, location: `${base.x},${base.y}`, name: "Kash", player: 1, alive: true, health: 1, maxHealth: 4, abilities: [
+    { name: "Sun Bathe", text: "When starting your turn in a desert biome, heal 5 hp", cost: "Passive" },
+  ] };
+  assert.deepEqual(combat.startTurn({ units: [mythos], map }, 1), []);
+  assert.equal(mythos.health, 1);
+});
+
 test("Enraged counts actual damage through healing, but not blocked damage", () => {
   assert.equal(combat.isAbilityImplemented({ name: "Enraged", cost: "Passive" }), false);
   const mythos = { ...unit(["melee"]), health: 4, maxHealth: 4, abilities: [

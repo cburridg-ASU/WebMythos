@@ -1093,7 +1093,7 @@ function render() {
   elements.inspector.hidden = !inspected;
   if (inspected) {
     MythosCard.renderUnit(elements.inspectorCard, inspected);
-    elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome : "BENCH"}`;
+    elements.inspectorTeam.textContent = `PLAYER ${inspected.player} · ${inspected.location ? selectedBiome || "BASE" : "BENCH"}`;
     elements.inspectorHp.textContent = `${inspected.health}/${inspected.maxHealth}`;
     elements.inspector.style.setProperty("--health", `${healthPercent(inspected)}%`);
     elements.inspectorMove.textContent = inspected.move;
@@ -1470,11 +1470,14 @@ function renderBoard() {
       cell.style.left = `${(x + (y % 2) * 0.5 - 0.5) / SIZE * 100}%`;
       cell.style.top = `${y * 0.75 / 5.5 * 100}%`;
       const terrain = state.map.biomes[y][x];
-      cell.style.setProperty("--terrain", `url("${artUrl("board", `${terrain === "Ocean" ? "Glacial" : terrain}.png`)}")`);
+      const baseOwner = isGoalTile(x, y, 2) ? 1 : isGoalTile(x, y, 1) ? 2 : null;
+      const artwork = baseOwner ? `${baseOwner === 2 ? "2" : ""}Base${state.map.baseVariants[baseOwner]}.png`
+        : terrain === "Ocean" ? "OceanBiome.png" : `${terrain}.png`;
+      cell.style.setProperty("--terrain", `url("${artUrl("board", artwork)}")`);
       if (terrain === "Ocean") cell.classList.add("is-ocean");
       cell.setAttribute("role", "gridcell");
-      const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : isGoalTile(x, y, 1) || isGoalTile(x, y, 2) ? ", goal" : "";
-      cell.setAttribute("aria-label", `${state.map.biomes[y][x]} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}, HP ${occupant.health} of ${occupant.maxHealth}${occupant.stuck ? ", stuck" : ""}` : ""}`);
+      const tileType = isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2) ? ", spawn" : "";
+      cell.setAttribute("aria-label", `${baseOwner ? `Player ${baseOwner} base, goal for Player ${3 - baseOwner}` : terrain} hex ${x + 1}, ${y + 1}${tileType}${occupant ? `, ${occupant.name}, Player ${occupant.player}, HP ${occupant.health} of ${occupant.maxHealth}${occupant.stuck ? ", stuck" : ""}` : ""}`);
 
       if (isSpawnTile(x, y, 1) || isSpawnTile(x, y, 2)) cell.classList.add("is-spawn");
       if (isSpawnTile(x, y, 1)) cell.classList.add("is-spawn-one");
@@ -2390,8 +2393,8 @@ function showCombatOverlay(duel) {
   activeCombat = duel;
   const plan = CombatPresentation.plan(duel);
   const terrain = state.map.biomes[duel.attackerPosition.y][duel.attackerPosition.x];
-  const biome = terrain === "Ocean" ? "Glacial" : terrain;
-  elements.combatOverlay.style.backgroundImage = `url("${artUrl("backgrounds", `${biome}.png`)}")`;
+  elements.combatOverlay.style.backgroundImage = terrain && terrain !== "Ocean"
+    ? `url("${artUrl("backgrounds", `${terrain}.png`)}")` : "none";
   const attacker = { player: duel.attackerPlayer, name: duel.attackerName, image: duel.attackerImage, role: "Attack", rolls: duel.attackerRolls, health: duel.attackerHealth, maxHealth: duel.attackerMaxHealth };
   const defender = { player: duel.defenderPlayer, name: duel.defenderName, image: duel.defenderImage, role: "Defense", rolls: duel.defenderRolls, health: duel.defenderHealthBefore ?? duel.defenderHealth, maxHealth: duel.defenderMaxHealth, objective: duel.objective };
   for (const contender of [attacker, defender]) {
