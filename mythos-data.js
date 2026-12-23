@@ -357,11 +357,10 @@ const MythosData = (() => {
           console.warn("Could not load Mythos abilities; retaining the previous definitions.", error);
           return lastAbilityRows;
         });
-        const [mythosRows, abilityRows, colors] = await Promise.all([download("Mythos", fetcher), abilityRequest, colorRequest]);
+        const [mythosRows, abilityRows] = await Promise.all([download("Mythos", fetcher), abilityRequest]);
         const built = buildCatalog(mythosRows, abilityRows);
         if (built.skipped.length) console.warn("Mythos sheet rows not used:\n" + built.skipped.join("\n"));
         if (built.warnings.length) console.warn("Mythos ability definitions:\n" + built.warnings.join("\n"));
-        if (colors) biomeColors = colors;
         catalog.splice(0, catalog.length, ...built.catalog);
         abilityList = built.abilities;
         lastAbilityRows = abilityRows;
@@ -371,6 +370,13 @@ const MythosData = (() => {
         cachedCatalog = null;
         saveCache(mythosRows, abilityRows);
         listeners.forEach((listener) => listener());
+        // Biome colors come from a much heavier page, so they apply when ready instead of holding up the roster.
+        colorRequest.then((colors) => {
+          if (!colors) return;
+          biomeColors = colors;
+          saveCache(mythosRows, abilityRows);
+          listeners.forEach((listener) => listener());
+        });
         return true;
       } catch (error) {
         lastError = error;
@@ -388,6 +394,17 @@ const MythosData = (() => {
       }
     })();
     return inflight;
+  }
+
+  // Shows the last saved roster immediately so the app is usable while the live sheet loads.
+  function useCached() {
+    if (source !== "unavailable" || !cachedCatalog) return false;
+    catalog.splice(0, catalog.length, ...cachedCatalog.catalog);
+    abilityList = cachedCatalog.abilities;
+    source = "cache";
+    cachedCatalog = null;
+    listeners.forEach((listener) => listener());
+    return true;
   }
 
   function onUpdate(listener) {
@@ -444,7 +461,7 @@ const MythosData = (() => {
   }
 
   restoreCache();
-  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, randomTeam, makeUnit, makeBaseUnit, refresh, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, mythosRef: (id) => `mythos:${id}`, unitRef: (id) => `unit:${id}`, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
+  return { catalog, types, teamSize, abilityPicks, limits, validDraft, validTeam, randomTeam, makeUnit, makeBaseUnit, refresh, useCached, onUpdate, parseCsv, buildCatalog, parseBiomeColors, biomePattern, biomeBackground, paintBiome, repaintBiomes, mythosRef: (id) => `mythos:${id}`, unitRef: (id) => `unit:${id}`, artworkId: (name) => findArt(name)?.id || null, get source() { return source; }, get lastError() { return lastError; }, get abilities() { return abilityList; } };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosData;

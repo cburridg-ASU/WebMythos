@@ -104,6 +104,20 @@
     console.warn("Could not restore the cached basic card catalog.", error);
   }
 
+  // Shows the last saved catalog immediately so the app is usable while the live sheet loads.
+  function useCached() {
+    if (source !== "unavailable" || !cachedRows) return false;
+    try {
+      install(buildCatalog(cachedRows), "cache");
+      cachedRows = null;
+      return true;
+    } catch (error) {
+      console.warn("Could not restore the cached basic card catalog.", error);
+      cachedRows = null;
+      return false;
+    }
+  }
+
   function refresh({ maxAge = 0, fetcher = globalThis.fetch } = {}) {
     if (inflight) return inflight;
     if (maxAge && Date.now() - lastRefresh < maxAge) return Promise.resolve(false);
@@ -688,7 +702,7 @@
   }
 
   return {
-    catalog, byId, deckSize, openingHand, buildCatalog, refresh, snapshot, get,
+    catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
     validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
