@@ -47,6 +47,10 @@ let squadPreviewId = null;
 let selectedBasicCard = null;
 let basicPointer = null;
 let basicDrawn = null;
+const moveLayer = Object.assign(document.createElement("div"), { className: "move-layer" });
+let lastPositions = new Map();
+let lastPositionsSeed = null;
+let lastMoveCount = 0;
 let pendingMovementAbility = null;
 let pendingTargetedMana = null;
 let pendingHeavySlam = null;
@@ -1521,6 +1525,7 @@ function renderBoard() {
 
       if (occupant) {
         const piece = document.createElement("span");
+        piece.dataset.unitId = occupant.id;
         piece.className = `piece ${occupant.player === 2 ? "player-two" : ""} ${state.inspectedId === occupant.id ? "is-active" : ""}`;
         MythosData.paintBiome(piece, occupant);
         const image = document.createElement("img");
@@ -1542,7 +1547,28 @@ function renderBoard() {
     }
   }
 
+  fragment.append(moveLayer);
   elements.board.replaceChildren(fragment);
+  animateMoves();
+}
+
+
+// Compares unit positions with the previous draw and animates anyone who moved between two board hexes.
+function animateMoves() {
+  const next = new Map();
+  for (const unit of state.units) if (unit.alive && unit.location) next.set(unit.id, { x: unit.x, y: unit.y });
+  const fresh = lastPositionsSeed !== state.map.seed || (state.moveCount || 0) < lastMoveCount || document.querySelector("#game-view").hidden;
+  if (!fresh) {
+    for (const unit of state.units) {
+      const before = lastPositions.get(unit.id);
+      const after = next.get(unit.id);
+      if (before && after && (before.x !== after.x || before.y !== after.y)) MoveAnimation.play(elements.board, moveLayer, unit, before, after);
+    }
+  }
+  MoveAnimation.hideMoving(elements.board);
+  lastPositions = next;
+  lastPositionsSeed = state.map.seed;
+  lastMoveCount = state.moveCount || 0;
 }
 
 function renderRoster() {
@@ -1830,6 +1856,7 @@ function moveUnit(unit, x, y, ability = null) {
     showToast("That movement is no longer available.");
     return;
   }
+  MoveAnimation.hint(unit.id, { ability: ability?.name, path });
   if (!BasicCards.moveAlong(state, unit, path)) {
     addLog(`${unit.name} is defeated by Cursed Trinket.`);
     endTurn();
@@ -1885,6 +1912,7 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
     showToast("That attack approach is no longer available.");
     return;
   }
+  MoveAnimation.hint(attacker.id, { path });
   if (!BasicCards.moveAlong(state, attacker, path)) {
     addLog(`${attacker.name} is defeated by Cursed Trinket.`);
     endTurn();
@@ -1989,8 +2017,8 @@ function aiTurnActive() {
 
 function scheduleAI() {
   clearTimeout(aiTimer);
-  if (!aiTurnActive() || state.reaction || elements.combatOverlay.open || combatMapTimer) return;
-  aiTimer = setTimeout(takeAITurn, 900);
+  if (!aiTurnActive() || state.reaction || elements.combatOverlay.open || combatMapTimer || combatDeferred) return;
+  aiTimer = setTimeout(takeAITurn, 900 + MoveAnimation.remaining());
 }
 
 function aiAttackScore(unit, target) {
@@ -2340,6 +2368,7 @@ function setDuelDisplay(duel) {
 let combatTimers = [];
 let combatAnimations = [];
 let combatMapTimer = null;
+let combatDeferred = 0;
 let activeCombat = null;
 let ignoredCombatCloses = 0;
 const combatQueue = [];
@@ -2384,6 +2413,11 @@ function positionCombatOverlay() {
 function showCombatOverlay(duel) {
   if (document.querySelector("#game-view").hidden) {
     showToast(CombatPresentation.describe(duel, CombatPresentation.plan(duel).outcome));
+    return;
+  }
+  if (MoveAnimation.remaining() && !duel.afterMove) {
+    combatDeferred += 1;
+    setTimeout(() => { combatDeferred -= 1; showCombatOverlay({ ...duel, afterMove: true }); }, MoveAnimation.remaining());
     return;
   }
   if (activeCombat || combatMapTimer) {
