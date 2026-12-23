@@ -16,6 +16,7 @@
       #boot-screen.is-done { opacity: 0; pointer-events: none; }
       #boot-screen .boot-spinner { width: 46px; height: 46px; border: 4px solid #ffe0914d; border-top-color: #ffe091; border-radius: 50%; animation: boot-spin .9s linear infinite; }
       #boot-screen small { display: block; min-height: 1.4em; color: #cfe0d0; font-weight: 400; letter-spacing: .02em; }
+      #boot-screen button { padding: 9px 18px; border: 1px solid #ffe091; border-radius: 4px; background: #ffe091; color: #1b2f2b; font: 800 14px Georgia, serif; cursor: pointer; }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { #boot-screen .boot-spinner { animation-duration: 3s; } }
     </style>
@@ -50,8 +51,9 @@
       <div class="boot-spinner" aria-hidden="true"></div>
       <div>MYTHOS REALMS</div>
       <small id="boot-note">Loading the realm…</small>
+      <button id="boot-retry" type="button" hidden>Try again</button>
     </div>
-    <script>setTimeout(function () { var boot = document.getElementById("boot-screen"); if (boot) boot.classList.add("is-done"); }, 25000);</script>
+    <script>setTimeout(function () { var boot = document.getElementById("boot-screen"); if (boot) boot.classList.add("is-done"); }, 120000);</script>
     <div class="world-backdrop" aria-hidden="true">
       <div class="door-backdrop"></div>
       <div class="commander-landscapes">
