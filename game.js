@@ -2802,8 +2802,27 @@ MythosData.onUpdate(() => {
 BasicCards.onUpdate(() => {
   if (!hasStartedMatch && !window.onlineSession?.inRoom) startMap(state.map.seed);
 });
-refreshMythosData();
+MythosData.useCached();
+BasicCards.useCached();
+const firstRefresh = refreshMythosData();
 setInterval(() => refreshMythosData(30000), 60000);
+
+// Loading screen: shown until the page has loaded and a roster is available (saved or live), or ten seconds pass.
+(() => {
+  const boot = document.querySelector("#boot-screen");
+  if (!boot) return;
+  const note = document.querySelector("#boot-note");
+  const loaded = document.readyState === "complete" ? Promise.resolve() : new Promise((resolve) => addEventListener("load", resolve, { once: true }));
+  const hasData = MythosData.source !== "unavailable" && BasicCards.source !== "unavailable";
+  const slow = setTimeout(() => { if (note) note.textContent = "Still loading. This can take a moment on a slow connection."; }, 4000);
+  Promise.race([Promise.all([loaded, hasData ? Promise.resolve() : firstRefresh.catch(() => {})]), new Promise((resolve) => setTimeout(resolve, 10000))]).then(() => {
+    clearTimeout(slow);
+    boot.classList.add("is-done");
+    setTimeout(() => boot.remove(), 500);
+    // Hidden biome backdrops are large, so they download only after the menu is usable.
+    (window.requestIdleCallback || setTimeout)(() => document.body.classList.add("backdrops-ready"));
+  });
+})();
 
 window.__debugBoard = () => {
   console.table(Array.from({ length: SIZE }, (_, y) =>

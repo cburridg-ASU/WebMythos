@@ -222,12 +222,12 @@ body { background: #193f41; }
 .door-backdrop { inset: auto; top: 50%; left: 50%; width: 100dvh; height: 100vw; background-image: url("assets/backgrounds/CardBack.png"); background-position: center; background-size: cover; transform: translate(-50%, -50%) rotate(90deg); }
 .biome-backdrop { opacity: 0; background-position: center; background-size: cover; transition: opacity .65s ease; }
 .biome-backdrop.is-visible { opacity: 1; }
-.biome-backdrop[data-biome="Woodlands"] { background-image: url("assets/backgrounds/Woodlands.png"); }
-.biome-backdrop[data-biome="Desert"] { background-image: url("assets/backgrounds/Desert.png"); }
-.biome-backdrop[data-biome="Mountain"] { background-image: url("assets/backgrounds/Mountain.png"); }
-.biome-backdrop[data-biome="Glacial"] { background-image: url("assets/backgrounds/Glacial.png"); }
+body.backdrops-ready .biome-backdrop[data-biome="Woodlands"] { background-image: url("assets/backgrounds/Woodlands.png"); }
+body.backdrops-ready .biome-backdrop[data-biome="Desert"] { background-image: url("assets/backgrounds/Desert.png"); }
+body.backdrops-ready .biome-backdrop[data-biome="Mountain"] { background-image: url("assets/backgrounds/Mountain.png"); }
+body.backdrops-ready .biome-backdrop[data-biome="Glacial"] { background-image: url("assets/backgrounds/Glacial.png"); }
 .biome-backdrop[data-biome="Ocean"] { background-image: linear-gradient(#10486d, #0b253e); }
-.biome-backdrop[data-biome="Darklands"] { background-image: url("assets/backgrounds/Darklands.png"); }
+body.backdrops-ready .biome-backdrop[data-biome="Darklands"] { background-image: url("assets/backgrounds/Darklands.png"); }
 .world-backdrop::after { position: absolute; inset: 0; background: #102b2b66; content: ""; }
 .game-shell { position: relative; z-index: 1; width: min(1240px, calc(100% - 48px)); }
 .topbar { height: 66px; border-bottom: 1px solid #8eb6a466; }

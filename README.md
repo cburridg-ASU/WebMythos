@@ -44,6 +44,10 @@ Mythos cards use the item-card panel beneath their biome frames by default. For 
 
 Moves glide hex by hex with a light squash and stretch, and combat and the AI's next action wait for them to finish. Teleporting abilities (Sand Crawler, Dive) vanish and reappear instead, and fast dashes (Feral Lunge, Horn Charge) pounce in a quick stretched slide; edit the `styles` table in [move-animation.js](./move-animation.js) to change how an ability moves. Reduced-motion settings turn animation off. Mythos are no longer cropped by their hex; only the terrain is hex-shaped.
 
+## Startup
+
+A loading screen covers the page until it has loaded and a roster is available, for at most ten seconds. The last saved Mythos and basic card catalogs load instantly from the browser, then refresh from the sheet in the background, so only a first-ever visit waits for the sheet. Biome colors load separately and repaint when they arrive, and the large biome backdrops download only after the menu is usable.
+
 ## Objectives and mana
 
 - The four deploy tiles and the center tile are objectives. A player's points at an objective are their Mythos on or adjacent to it plus permanent points earned by damaging it (objectives have 3 defense dice). The player with the most points controls it; ties keep the current controller.

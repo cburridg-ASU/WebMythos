@@ -9,7 +9,16 @@
     <link rel="icon" type="image/png" href="assets/backgrounds/cameron-burridge-mythoslogosmall.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet"></noscript>
+    <style>
+      #boot-screen { position: fixed; inset: 0; z-index: 9999; display: grid; align-content: center; justify-items: center; gap: 16px; background: radial-gradient(circle at 50% 40%, #1d4a4a, #0c1f24); color: #fff0c8; font: 700 15px/1.4 Georgia, serif; letter-spacing: .08em; text-align: center; transition: opacity .35s ease; }
+      #boot-screen.is-done { opacity: 0; pointer-events: none; }
+      #boot-screen .boot-spinner { width: 46px; height: 46px; border: 4px solid #ffe0914d; border-top-color: #ffe091; border-radius: 50%; animation: boot-spin .9s linear infinite; }
+      #boot-screen small { display: block; min-height: 1.4em; color: #cfe0d0; font-weight: 400; letter-spacing: .02em; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #boot-screen .boot-spinner { animation-duration: 3s; } }
+    </style>
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="commander-theme.css">
     <link rel="stylesheet" href="mythos-card.css">
@@ -37,6 +46,12 @@
     <script src="team-builder.js" defer></script>
   </head>
   <body class="commander-theme">
+    <div id="boot-screen" role="status" aria-live="polite">
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <div>MYTHOS REALMS</div>
+      <small id="boot-note">Loading the realm…</small>
+    </div>
+    <script>setTimeout(function () { var boot = document.getElementById("boot-screen"); if (boot) boot.classList.add("is-done"); }, 25000);</script>
     <div class="world-backdrop" aria-hidden="true">
       <div class="door-backdrop"></div>
       <div class="commander-landscapes">
