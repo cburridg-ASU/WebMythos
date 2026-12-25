@@ -191,7 +191,10 @@
           <div class="board-frame">
             <div class="board" id="board" role="grid" aria-label="Hex battlefield with spawn points and opposing goals"></div>
             <div class="board-ability-bar" id="board-ability-bar" hidden>
-              <strong id="board-ability-title"></strong>
+              <div class="board-ability-head">
+                <strong id="board-ability-title"></strong>
+                <button type="button" id="board-ability-toggle" aria-expanded="true" aria-label="Collapse abilities" title="Collapse abilities">−</button>
+              </div>
               <div id="board-abilities"></div>
               <small id="board-ability-help"></small>
             </div>

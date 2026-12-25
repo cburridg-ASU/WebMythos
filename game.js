@@ -1147,8 +1147,7 @@ function renderBoardPrompts() {
     renderAbilities(document.querySelector("#board-abilities"), active, unit);
     document.querySelector("#board-ability-help").textContent = unit.id === state.deployedUnitId || state.recentDeployments.includes(unit.id)
       ? "Newly deployed Mythos cannot use movement abilities this turn."
-      : MythosCombat.isSilenced(unit) ? "Silenced Mythos cannot use abilities."
-      : "Choose an ability, then follow the highlighted targets.";
+      : MythosCombat.isSilenced(unit) ? "Silenced Mythos cannot use abilities." : "";
   }
   const prompt = document.querySelector("#board-action-prompt");
   const card = currentBasicCard();
@@ -1160,6 +1159,14 @@ function renderBoardPrompts() {
       ? elements.promptText.textContent : `${card.name}: choose a highlighted ${card.unit ? "deployment objective" : card.target === "region" ? "biome hex" : "Mythos"}.`;
   }
 }
+
+document.querySelector("#board-ability-toggle").addEventListener("click", (event) => {
+  const bar = document.querySelector("#board-ability-bar");
+  const collapsed = bar.classList.toggle("is-collapsed");
+  event.currentTarget.textContent = collapsed ? "+" : "−";
+  event.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+  event.currentTarget.title = event.currentTarget.ariaLabel = collapsed ? "Expand abilities" : "Collapse abilities";
+});
 
 document.querySelector("#board-cancel-action").addEventListener("click", () => {
   if (pendingMovementAbility || pendingTargetedMana || pendingHeavySlam) {
