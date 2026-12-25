@@ -157,3 +157,10 @@ body.commander-theme .team-panel .team-card-body { grid-template-areas: "catalog
 .ability-kind-active { color: #c62828 !important; }
 .ability-kind-mana { color: #7b2fbf !important; }
 .ability-kind-charge { color: #b88900 !important; }
+
+button.ability-kind, #board-abilities button.ability-kind { color: #fff !important; text-shadow: 0 1px 2px #000a; }
+button.ability-kind-passive, #board-abilities button.ability-kind-passive { background: #1f5fbf; border-color: #8fb8f0; }
+button.ability-kind-movement, #board-abilities button.ability-kind-movement { background: #1f8a3b; border-color: #8fdca4; }
+button.ability-kind-active, #board-abilities button.ability-kind-active { background: #c62828; border-color: #f0a0a0; }
+button.ability-kind-mana, #board-abilities button.ability-kind-mana { background: #7b2fbf; border-color: #c9a0f0; }
+button.ability-kind-charge, #board-abilities button.ability-kind-charge { background: #b88900; border-color: #f0d68a; }
