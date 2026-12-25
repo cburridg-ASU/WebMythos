@@ -877,8 +877,9 @@ function resolveLocalReactionAction(pending) {
         addLog(MythosAbilities.targetedManaMessage(unit, target, result));
         resolved = true;
       }
-    } else if (MythosAbilities.useMana(state, unit, ability)) {
-      addLog(`${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`);
+    } else if (MythosAbilities.useMana(state, unit, ability, { damage: (victim) => { if (BasicCards.damageUnit(state, victim, 1)) MythosCombat.afterDefeat(unit, victim); } })) {
+      MythosObjectives.updateControl(state);
+      addLog(MythosAbilities.manaMessage(unit, ability));
       resolved = true;
     }
   } else if (unit && action.kind === "action" && ability && canUseActionAbility(unit, ability, true)) {
@@ -943,7 +944,7 @@ function collectReachable(unit) {
 
   if (unit.stuck || state.recentDeployments.includes(unit.id)) return collectAttackTargets(unit);
   for (const [key, option] of MythosAbilities.movementOptions(state, unit, BasicCards.movementAllowance(state, unit))) reachable.set(key, option);
-  if (MythosCombat.hasAbility(unit, "monstrosity")) {
+  if (MythosCombat.monstrosityLocked(unit)) {
     for (const [key, option] of reachable) if (option.occupant && option.path.length) reachable.delete(key);
     for (const [key, option] of collectAttackTargets(unit)) reachable.set(key, option);
   }
@@ -1318,8 +1319,8 @@ function canUseManaAbility(unit, ability, resolving = false) {
   return Boolean(unit?.alive && unit.location && unit.player === state.currentPlayer && !state.gameOver && !state.reaction && (resolving || !aiTurnActive())
     && !MythosCombat.isSilenced(unit)
     && (!state.pendingAttackUnitId || state.pendingAttackUnitId === state.deployedUnitId)
-    && state.mana[unit.player - 1] >= (rule?.cost || 2) && !unit.manaAbilitiesUsed?.includes(ability.name)
-    && (rule ? MythosAbilities.targetedManaTargets(state, unit, ability).length : MythosAbilities.manaTargets(state, unit).length)
+    && state.mana[unit.player - 1] >= (rule?.cost || MythosAbilities.manaCost(ability) || 2) && !unit.manaAbilitiesUsed?.includes(ability.name)
+    && (rule ? MythosAbilities.targetedManaTargets(state, unit, ability).length : MythosAbilities.canUseSelfMana(state, unit, ability))
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
 }
 
@@ -1856,6 +1857,7 @@ function moveUnit(unit, x, y, ability = null) {
     showToast("That movement is no longer available.");
     return;
   }
+  if (ability) state.mana[unit.player - 1] -= MythosAbilities.manaCost(ability);
   MoveAnimation.hint(unit.id, { ability: ability?.name, path });
   if (!BasicCards.moveAlong(state, unit, path)) {
     addLog(`${unit.name} is defeated by Cursed Trinket.`);
@@ -1873,7 +1875,7 @@ function finishMovement(unit) {
     return;
   }
 
-  const targets = state.deployedUnitId !== unit.id && MythosCombat.hasAbility(unit, "monstrosity")
+  const targets = state.deployedUnitId !== unit.id && MythosCombat.monstrosityLocked(unit)
     ? new Map() : collectAttackTargets(unit);
   const otherCanAct = state.deployedUnitId === unit.id && otherUnitCanAct(unit);
   if (targets.size || canUseAnyAction(unit) || otherCanAct) {
@@ -1930,7 +1932,7 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
     if (defeated.health > 0) continue;
     BasicCards.defeatUnit(state, defeated);
   }
-  if (MythosCombat.applyAfterAttack(attacker, defender)) damage.outcome += ` ${defender.name} is stuck.`;
+  if (MythosCombat.applyAfterAttack(attacker, defender, combat.damageToDefender > 0)) damage.outcome += ` ${defender.name} is stuck.`;
   const duel = { attackerPosition: { x: approach.x, y: approach.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
   setDuelDisplay(duel);
   showCombatOverlay(duel);
@@ -1953,11 +1955,14 @@ function endTurn() {
   for (const failure of fishing.failed) addLog(`Old Fishing Rod: ${failure}.`);
   MythosObjectives.updateControl(state);
   MythosAbilities.endTurn(state, state.currentPlayer);
-  for (const unit of state.units) if (unit.player === state.currentPlayer) unit.stuck = false;
+  for (const name of BasicCards.drawEndTurnAbilities(state, state.currentPlayer)) addLog(`${name} draws a card with Forage.`);
+  const extraTurn = state.units.some((unit) => unit.player === state.currentPlayer && unit.extraTurn);
+  for (const unit of state.units) if (unit.player === state.currentPlayer) { unit.stuck = false; unit.extraTurn = false; }
   state.movementBoosts[state.currentPlayer - 1] = 0;
   state.moveCount += 1;
   if (state.currentPlayer === 2) state.round += 1;
-  state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
+  if (extraTurn) addLog(`Player ${state.currentPlayer} takes an additional turn with Ravage.`);
+  else state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
   if (state.currentPlayer === 2) aiMemory.usedCards.clear();
   MythosAbilities.startTurn(state, state.currentPlayer);
   if (!BasicCards.draw(state.basicCards[state.currentPlayer - 1])) {

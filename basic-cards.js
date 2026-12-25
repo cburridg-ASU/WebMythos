@@ -216,6 +216,17 @@
     return { drawn, failed: false };
   }
 
+  // Forage draws a card at the end of its owner's turn; an empty deck simply draws nothing.
+  function drawEndTurnAbilities(game, player) {
+    const drawn = [];
+    for (const unit of game.units) {
+      if (unit.player !== player || !unit.alive || !unit.location || game.map.biomes[unit.y][unit.x] !== "Woodlands"
+        || !combat.hasAbility(unit, "forage") || !draw(game.basicCards[player - 1])) continue;
+      drawn.push(unit.name);
+    }
+    return drawn;
+  }
+
   function createZones(decks, random = Math.random) {
     if (!Array.isArray(decks) || decks.length !== 2 || !decks.every(validDeck)) throw new Error("Both basic decks must contain 10 valid cards.");
     return decks.map((deck) => {
@@ -453,6 +464,11 @@
     return true;
   }
 
+  function dragonCount(game, player) {
+    return game.units.filter((item) => item.player === player && item.alive && item.location
+      && (item.tags || []).some((tag) => tag.toLowerCase() === "dragon")).length;
+  }
+
   function useTargetedMana(game, unit, ability, target, random = Math.random) {
     const rule = abilities.targetedManaInfo(ability);
     if (!rule || !unit.alive || !unit.location || combat.isSilenced(unit) || game.gameOver || game.currentPlayer !== unit.player
@@ -462,18 +478,24 @@
     game.mana[unit.player - 1] -= rule.cost;
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
     if (rule.accuracy && random() >= rule.accuracy) return { hit: false, name: ability.name };
-    if (!rule.damage) {
-      target.doomDefensePlayer = unit.player;
-      const cursed = game.map.biomes[target.y][target.x] === "Darklands" && applyStatus(game, target, "decay", unit.player);
-      return { hit: true, name: ability.name, status: cursed ? "Doom Decay" : null,
-        tokenExhausted: game.map.biomes[target.y][target.x] === "Darklands" && !cursed };
+    if (rule.borrow) {
+      target.borrowedDice = combat.baseAttackDice(unit, game);
+      return { hit: true, name: ability.name };
     }
-    const blockable = rule.type !== "magic" || combat.magicCanBeBlocked(target, game);
+    if (rule.heal) {
+      target.health = Math.min(target.maxHealth, target.health + rule.heal);
+      return { hit: true, name: ability.name };
+    }
+    if (!rule.damage) {
+      const plagued = applyStatus(game, target, rule.status, unit.player);
+      return { hit: true, name: ability.name, status: plagued ? "plagued" : null, tokenExhausted: !plagued };
+    }
+    const blockable = rule.type === "magic" ? combat.magicCanBeBlocked(target, game) : rule.type !== "true";
     const blocked = blockable && combat.defenseDice(target, game) > 0 && random() < 0.5;
     if (!blocked) {
       const recipient = rule.type === "magic" && combat.reflectsMagic(target, game) ? unit : target;
       if (recipient.equipment?.cardId === "wardens-shield") discardEquipment(game, recipient);
-      else if (damageUnit(game, recipient, rule.damage)) combat.afterDefeat(unit, recipient);
+      else if (damageUnit(game, recipient, rule.damage === "dragons" ? dragonCount(game, unit.player) : rule.damage)) combat.afterDefeat(unit, recipient);
     }
     const statusAttempted = target.alive && (!rule.chance || random() < rule.chance);
     const status = statusAttempted && applyStatus(game, target, rule.status, unit.player);
@@ -705,6 +727,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
+    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
   };
 });

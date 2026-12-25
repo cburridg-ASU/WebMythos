@@ -91,42 +91,38 @@ test("units retain their biome and tags when the live roster changes", () => {
   }
 });
 
-test("sheet rows become catalog entries with stats, typed dice and ability names", () => {
+test("sheet rows become catalog entries with stats, typed dice and a pool of typed abilities", () => {
   const mythos = data.parseCsv([
-    "Mythos Name,Image,Description,Tags,Biome,Other?,HP,ATK Dice,DEF Dice,Magic,Ranged,Speed,Play Style,Ability,Ability 2,Ability 3,Melee,Live Status",
-    '001.Dum Roc,,"A solid, friendly rock","Elemental  Construct\tGuardian",Mountains,None,3.0,2.0,8.0,0,0,1.0,Tank/Supp,dum down,Rock Solid,Ignored,FALSE,Live',
-    '035.Boanoko,,,Beast,Woodlands,None,4.0,5.0,3.0,TRUE,TRUE,3.0,Aggro,Guard,,Ignored,FALSE,Live',
-    '036.Percula,,,Beast,,None,3.0,4.0,3.0,FALSE,TRUE,2.0,Aggro,,,,TRUE,Live',
-    "007.Workabee,,,Insectoid,,None,,3.0,2.0,0,0,1.0,Token,,,,Live",
-    "999.Unknown Thing,,,,,None,3.0,3.0,3.0,0,0,2.0,Aggro,,,,Live",
+    "Mythos Name,Image,Description,Tags,Biome,Other?,HP,ATK Dice,DEF Dice,Magic,Ranged,Speed,Play Style,Signiture Ability,Ability 2,Ability 3,Ability 4,Ability 5,Melee,Live Status",
+    '001.Dum Roc,,"A solid, friendly rock","Elemental  Construct\tGuardian",Mountains,None,3.0,2.0,8.0,0,0,1.0,Tank/Supp,(passive ability) Dum Down - Ally may roll defense,(Passive) Rock Solid- Immune to magic,"(Mana 3 ability) Dragon Strike - deal true damage",(Movement) Sand Crawler - move to desert,Name Only,FALSE,Live',
+    '035.Boanoko,,,Beast,Woodlands,None,4.0,5.0,3.0,TRUE,TRUE,3.0,Aggro,Guard,,,,,FALSE,Live',
+    '036.Percula,,,Beast,,None,3.0,4.0,3.0,FALSE,TRUE,2.0,Aggro,,,,,,TRUE,Live',
+    "007.Workabee,,,Insectoid,,None,,3.0,2.0,0,0,1.0,Token,,,,,,,Live",
+    "999.Unknown Thing,,,,,None,3.0,3.0,3.0,0,0,2.0,Aggro,,,,,,,Live",
   ].join("\r\n"));
-  const abilities = data.parseCsv("Ability Name,Cost,Signature?\nDum Down- Ally may roll defense,Passive ,\nRock Solid- Immune to magic,Passive,\nGuard- block,2 Mana,");
-  const { catalog, abilities: list } = data.buildCatalog(mythos, abilities);
+  const { catalog, abilities: list } = data.buildCatalog(mythos);
   assert.deepEqual(catalog.map((item) => item.name), ["Dum Roc", "Boanoko", "Percula"]);
   assert.equal(catalog[0].description, "A solid, friendly rock");
   assert.deepEqual(catalog[0].tags, ["Elemental", "Construct", "Guardian"]);
   assert.deepEqual(catalog[0].baseStats, { health: 3, move: 1, defenseDice: 8, dice: ["melee", "melee"] });
-  assert.deepEqual(catalog[0].abilities.map((ability) => [ability.name, ability.text, ability.cost]), [["Dum Down", "Ally may roll defense", "Passive"], ["Rock Solid", "Immune to magic", "Passive"]]);
-  assert.deepEqual(catalog[1].abilities.map((ability) => ability.name), ["Guard"]);
+  assert.deepEqual(catalog[0].abilities.map((ability) => [ability.name, ability.text, ability.cost]), [
+    ["Dum Down", "Ally may roll defense", "Passive"], ["Rock Solid", "Immune to magic", "Passive"],
+    ["Dragon Strike", "deal true damage", "3 mana"], ["Sand Crawler", "move to desert", "Movement"],
+  ]);
+  assert.deepEqual(catalog[1].abilities, []);
   assert.deepEqual(catalog[2].abilities, []);
   assert.deepEqual(catalog[1].baseStats.dice, ["ranged", "ranged", "ranged", "magic", "magic"]);
   assert.deepEqual(catalog[2].baseStats.dice, ["ranged", "ranged", "melee", "melee"]);
-  assert.equal(list.length, 3);
+  assert.equal(list.length, 4);
 });
 
-test("ability references use the last duplicate and report missing definitions", () => {
-  const rows = data.parseCsv("Mythos Name,HP,ATK Dice,DEF Dice,Speed,Live Status,Ability,Ability 2\nDum Roc,3,3,3,2,Live,Frost Magic,Missing\nTatsu,3,3,3,2,Live,Doom Decay- old description,");
-  const pool = data.parseCsv("Ability Name,Cost\nFrost Magic- first,Passive\nFrost Magic- second,2 Mana\nDoom Decay- current description,3 Mana");
-  const result = data.buildCatalog(rows, pool);
-  assert.deepEqual(result.catalog[0].abilities, [
-    { name: "Frost Magic", text: "second", cost: "2 Mana" },
-    { name: "Missing", text: "Ability definition not found in the Abilities sheet.", cost: "" },
-  ]);
-  assert.equal(result.catalog[1].abilities[0].text, "current description");
-  assert.match(result.warnings.join("\n"), /Duplicate ability "Frost Magic"/);
-  assert.match(result.warnings.join("\n"), /Dum Roc.*Missing.*not found/);
-  const legacy = data.parseCsv("Mythos Name,HP,ATK Dice,DEF Dice,Speed,Live Status,Signiture Ability\nDum Roc,3,3,3,2,Live,Doom Decay- old description");
-  assert.equal(data.buildCatalog(legacy, pool).catalog[0].abilities[0].text, "current description");
+test("ability cells read their type, name and effect and skip name-only cells", () => {
+  const parse = (text) => data.buildCatalog(data.parseCsv(`Mythos Name,HP,ATK Dice,DEF Dice,Speed,Live Status,Ability\nDum Roc,3,3,3,2,Live,"${text}"`)).catalog[0].abilities;
+  assert.deepEqual(parse("(Mana 1) Berry Gift - heal an ally"), [{ name: "Berry Gift", text: "heal an ally", cost: "1 mana" }]);
+  assert.deepEqual(parse("(Movement ability) Horn Charge - move 3"), [{ name: "Horn Charge", text: "move 3", cost: "Movement" }]);
+  assert.deepEqual(parse("(Passive) Ravage- after defeating"), [{ name: "Ravage", text: "after defeating", cost: "Passive" }]);
+  assert.deepEqual(parse("Enraged - when damaged"), [{ name: "Enraged", text: "when damaged", cost: "Passive" }]);
+  assert.deepEqual(parse("Industrial Takeover"), []);
 });
 
 test("startup, refresh and cache expose only the last successfully loaded live roster", async () => {
@@ -146,12 +142,6 @@ test("startup, refresh and cache expose only the last successfully loaded live r
   assert.equal(await fresh.refresh({ fetcher: async () => { throw new Error("offline"); } }), false);
   assert.equal(fresh.catalog.length, 0);
   assert.equal(fresh.source, "unavailable");
-  const missingDefinitions = async (url) => {
-    if (url.includes("sheet=Abilities")) throw new Error("abilities unavailable");
-    return fetcher(url);
-  };
-  assert.equal(await fresh.refresh({ fetcher: missingDefinitions }), false);
-  assert.equal(fresh.source, "unavailable");
   assert.equal(await fresh.refresh({ fetcher }), true);
   assert.deepEqual(Array.from(fresh.catalog, (item) => item.name), ["Dum Roc"]);
   const cached = load();
@@ -165,14 +155,10 @@ test("startup, refresh and cache expose only the last successfully loaded live r
   assert.equal(checked.catalog.length, 0);
   assert.equal(await checked.refresh({ fetcher }), true);
   assert.equal(checked.catalog.length, 0);
-  const missingAbilities = async (url) => {
-    if (url.includes("sheet=Abilities")) throw new Error("abilities unavailable");
-    return fetcher(url);
-  };
-  assert.equal(await cached.refresh({ fetcher: missingAbilities }), true);
+  assert.equal(await cached.refresh({ fetcher }), true);
   assert.equal(cached.catalog.length, 0);
   assert.equal(load().catalog.length, 0);
-  assert.throws(() => cached.buildCatalog([["Mythos Name"], ["Dum Roc"]], []), /Live Status/);
+  assert.throws(() => cached.buildCatalog([["Mythos Name"], ["Dum Roc"]]), /Live Status/);
 });
 
 test("formatted biome cells preserve both inherited and multi-biome text colors", () => {

@@ -2,28 +2,29 @@
   if (typeof module === "object" && module.exports) module.exports = factory(require("./map-layout"), require("./combat"));
   else root.MythosAbilities = factory(MythosMap, MythosCombat);
 })(typeof globalThis !== "undefined" ? globalThis : this, function (map, combat) {
-  const movement = {
-    "sand crawler": "movetoanyunoccupieddesertbiomespace",
-    "dive": "mustbeinanoceanbiomeyoumaymovetoanyotheroceanbiome",
-    "horn charge": "moveupto5spacesinastraightline",
-    "feral lunge": "rangeof2moveadjacenttoanenemymythos",
-  };
-  const normalize = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Abilities are recognized by name and the type shown on the sheet (Passive, Movement, "N mana"); the effect text is for display.
+  const movement = { "sand crawler": "movement", "dive": "movement", "horn charge": "movement", "feral lunge": "1 mana" };
+  const HORN_CHARGE_RANGE = 3;
+  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana" };
+  const categoryOf = (ability) => ability?.cost?.trim().toLowerCase();
+  const manaCost = (ability) => Number(categoryOf(ability)?.match(/^(\d+) mana$/)?.[1]) || 0;
   const targetedMana = {
-    "fire ball": { text: "accuracy50rangeof2deal1magicdamageandthetargetisnowburned", display: "Accuracy 50%, range 2: deal 2 magic damage and burn the target.", cost: 3, range: 2, accuracy: 0.5, damage: 2, type: "magic", status: "burned" },
-    "frost slash": { text: "deal1meleedamagetoanenemymythos35chancethetargetisnowfreezing", cost: 2, range: 1, enemy: true, damage: 1, type: "melee", status: "freezing", chance: 0.35 },
-    "hydro force": { text: "accuracy50rangeof3deal1rangeddamageandthetargetisnowsilenced", display: "Accuracy 50%, range 3: deal 2 ranged damage and silence the target.", cost: 2, range: 3, accuracy: 0.5, damage: 2, type: "ranged", status: "silenced" },
-    "doom decay": { text: "setamythosdefensedicecountto1forthisturnifthattargetisinadarklandsbiometheyarenowcursed", display: "Set a Mythos's defense to 1 this turn. On Darklands, curse it to keep its defense at 1.", cost: 3 },
+    "fire ball": { cost: 3, range: 2, accuracy: 0.5, damage: 2, type: "magic", status: "burned" },
+    "frost slash": { cost: 2, range: 1, enemy: true, damage: 1, type: "true", status: "freezing" },
+    "hydro force": { cost: 3, range: 2, enemy: true, damage: 2, type: "true", status: "silenced" },
+    "doom decay": { cost: 1, darklands: true, status: "decay" },
+    "dragon strike": { cost: 3, range: 1, enemy: true, damage: "dragons", type: "true" },
+    "improvised weapon": { cost: 1, range: 1, ally: true, borrow: true },
+    "berry gift": { cost: 1, ally: true, heal: 2, woodlands: true },
   };
 
   function targetedManaInfo(ability) {
     const rule = targetedMana[ability?.name?.trim().toLowerCase()];
-    return rule && (normalize(ability.text) === rule.text || (rule.display && normalize(ability.text) === normalize(rule.display)))
-      && ability.cost?.trim().toLowerCase() === `${rule.cost} mana` ? rule : null;
+    return rule && categoryOf(ability) === `${rule.cost} mana` ? rule : null;
   }
 
   function displayText(ability) {
-    return targetedManaInfo(ability)?.display || combat.abilityText(ability);
+    return combat.abilityText(ability);
   }
 
   function targetedManaMessage(unit, target, result) {
@@ -38,19 +39,19 @@
 
   function targetedManaTargets(game, unit, ability) {
     const rule = targetedManaInfo(ability);
-    if (!rule || !unit?.location) return [];
+    if (!rule || !unit?.location || (rule.woodlands && game.map.biomes[unit.y][unit.x] !== "Woodlands")) return [];
     return game.units.filter((target) => target.alive && target.location && (!rule.damage || target.id !== unit.id)
+      && (!rule.ally || (target.player === unit.player && target.id !== unit.id)) && (!rule.heal || target.health < target.maxHealth)
+      && (!rule.darklands || game.map.biomes[target.y][target.x] === "Darklands")
       && (!rule.enemy || target.player !== unit.player) && (!rule.range || combat.hexDistance(unit, target) <= rule.range));
   }
 
   function isAction(ability) {
-    return ability?.name?.trim().toLowerCase() === "whirling edge" && ability.cost?.trim().toLowerCase() === "action"
-      && ["deald6attackdamagetoalladjacentmythos", "deal1truedamagetoalladjacentmythos"].includes(normalize(ability.text));
+    return ability?.name?.trim().toLowerCase() === "whirling edge" && categoryOf(ability) === "action";
   }
 
   function isHeavySlam(ability) {
-    return ability?.name?.trim().toLowerCase() === "heavy slam" && ability.cost?.trim().toLowerCase() === "action"
-      && normalize(ability.text) === "movetargetenemymythostoanemptyadjacentspacetothismythosthendeal1meleedamage";
+    return ability?.name?.trim().toLowerCase() === "heavy slam" && categoryOf(ability) === "action";
   }
 
   function heavySlamDestinations(game, unit) {
@@ -70,24 +71,48 @@
   }
 
   function isMana(ability) {
-    return ability?.name?.trim().toLowerCase() === "gaurdians blessing" && ability.cost?.trim().toLowerCase() === "2 mana"
-      && normalize(ability.text) === "giveadjacentallies2defdicefor1turn";
+    const name = ability?.name?.trim().toLowerCase();
+    return Boolean(selfMana[name] && categoryOf(ability) === selfMana[name]);
   }
 
-  function manaTargets(game, unit) {
-    return actionTargets(game, unit).filter((other) => other.player === unit.player);
+  // Guardians Blessing affects adjacent allies; Whirling Edge hits every adjacent Mythos and any adjacent center objective.
+  function manaTargets(game, unit, ability) {
+    const adjacent = actionTargets(game, unit);
+    if (ability?.name?.trim().toLowerCase() === "whirling edge") return adjacent;
+    return adjacent.filter((other) => other.player === unit.player);
   }
 
-  function useMana(game, unit, ability) {
+  function whirlingObjectives(game, unit) {
+    return game.objectives.filter((objective) => !objective.home && map.neighbors(unit.x, unit.y).some((spot) => spot.x === objective.x && spot.y === objective.y));
+  }
+
+  function canUseSelfMana(game, unit, ability) {
+    if (!isMana(ability)) return false;
+    const whirling = ability.name.trim().toLowerCase() === "whirling edge";
+    return manaTargets(game, unit, ability).length > 0 || (whirling && whirlingObjectives(game, unit).length > 0);
+  }
+
+  // hooks.damage(target) applies 1 true damage to a Mythos so the caller can handle defeat rules.
+  function useMana(game, unit, ability, hooks = {}) {
+    const cost = manaCost(ability);
     if (!isMana(ability) || unit.equipment?.cardId === "token:silenced" || !unit.alive || !unit.location || game.gameOver || game.currentPlayer !== unit.player
       || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)
-      || game.mana[unit.player - 1] < 2 || unit.manaAbilitiesUsed?.includes(ability.name)) return false;
-    const targets = manaTargets(game, unit);
-    if (!targets.length) return false;
-    game.mana[unit.player - 1] -= 2;
+      || game.mana[unit.player - 1] < cost || unit.manaAbilitiesUsed?.includes(ability.name)
+      || !canUseSelfMana(game, unit, ability)) return false;
+    const targets = manaTargets(game, unit, ability);
+    game.mana[unit.player - 1] -= cost;
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
-    for (const target of targets) target.guardianBlessings = [...(target.guardianBlessings || []), unit.player];
+    if (ability.name.trim().toLowerCase() === "whirling edge") {
+      for (const target of targets) hooks.damage?.(target);
+      for (const objective of whirlingObjectives(game, unit)) objective.bonus[unit.player - 1] += 1;
+    } else for (const target of targets) target.guardianBlessings = [...(target.guardianBlessings || []), unit.player];
     return true;
+  }
+
+  function manaMessage(unit, ability) {
+    return ability.name.trim().toLowerCase() === "whirling edge"
+      ? `${unit.name} uses ${ability.name}, dealing 1 true damage to adjacent Mythos and objectives.`
+      : `${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`;
   }
 
   function startTurn(game, player) {
@@ -98,13 +123,15 @@
   }
 
   function endTurn(game, player) {
-    for (const unit of game.units) if (unit.doomDefensePlayer === player) unit.doomDefensePlayer = null;
+    for (const unit of game.units) {
+      if (unit.doomDefensePlayer === player) unit.doomDefensePlayer = null;
+      if (unit.player === player) unit.borrowedDice = null;
+    }
   }
 
   function isMovement(ability) {
     const name = ability?.name?.trim().toLowerCase();
-    return Boolean(movement[name] && ability.cost?.trim().toLowerCase() === "movement"
-      && normalize(ability.text) === movement[name]);
+    return Boolean(movement[name] && categoryOf(ability) === movement[name]);
   }
 
   function occupied(game, x, y) {
@@ -112,7 +139,7 @@
   }
 
   function movementPath(game, unit, ability, x, y) {
-    if (!isMovement(ability) || unit.equipment?.cardId === "token:silenced" || !unit.alive || !unit.location || unit.stuck || !map.isPlayable(game.map.seed, x, y)
+    if (!isMovement(ability) || game.mana?.[unit.player - 1] < manaCost(ability) || unit.equipment?.cardId === "token:silenced" || !unit.alive || !unit.location || unit.stuck || !map.isPlayable(game.map.seed, x, y)
       || (unit.x === x && unit.y === y) || occupied(game, x, y)) return null;
     const name = ability.name.trim().toLowerCase();
     if (name === "sand crawler") return game.map.biomes[y][x] === "Desert" ? [{ x, y }] : null;
@@ -140,7 +167,7 @@
     const deltaR = y - unit.y;
     const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]];
     for (const [dq, dr] of directions) {
-      for (let distance = 1; distance <= 5; distance++) {
+      for (let distance = 1; distance <= HORN_CHARGE_RANGE; distance++) {
         if (deltaQ !== dq * distance || deltaR !== dr * distance) continue;
         let previous = { x: unit.x, y: unit.y };
         const path = [];
@@ -200,5 +227,5 @@
     return targets;
   }
 
-  return { isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, useMana, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
+  return { isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
 });
