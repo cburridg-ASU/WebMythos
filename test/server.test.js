@@ -1094,3 +1094,85 @@ test("objectives: home objectives cannot be attacked", () => {
   Object.assign(unit, { x: 1, y: 1, location: "1,1", dice: ["melee", "melee", "melee"] });
   assert.deepEqual(MythosObjectives.attackableObjectives(game, unit), []);
 });
+
+test("Blizzard sticks every enemy Mythos standing in a Glacial biome", () => {
+  const game = createGame("v2-1234abcd");
+  const caster = game.units[0];
+  const [glacial, dry] = [game.units[6], game.units[7]];
+  Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Blizzard", cost: "2 mana", text: "x" }] });
+  Object.assign(glacial, { x: 5, y: 3, location: "5,3" });
+  Object.assign(dry, { x: 6, y: 3, location: "6,3" });
+  for (const [unit, x] of [[caster, 1], [glacial, 5], [dry, 6]]) game.board[3][x] = unit.id;
+  game.map.biomes[3][5] = "Glacial";
+  game.map.biomes[3][6] = "Desert";
+  game.mana[0] = 2;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Blizzard" }), true);
+  assert.equal(glacial.stuck, true);
+  assert.notEqual(dry.stuck, true);
+  assert.equal(game.mana[0], 0);
+});
+
+test("Heat Wave hits every Mythos in the chosen biome, one extra in Mountains", () => {
+  const game = createGame("v2-1234abcd");
+  const caster = game.units[0];
+  const [first, second] = [game.units[6], game.units[7]];
+  Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Heat Wave", cost: "2 mana", text: "x" }] });
+  Object.assign(first, { x: 5, y: 3, location: "5,3", health: 5, maxHealth: 5 });
+  Object.assign(second, { x: 6, y: 3, location: "6,3", health: 5, maxHealth: 5 });
+  for (const [unit, x] of [[caster, 1], [first, 5], [second, 6]]) game.board[3][x] = unit.id;
+  game.map.biomes[3][5] = game.map.biomes[3][6] = "Mountains";
+  game.mana[0] = 2;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Heat Wave", targetId: first.id }), true);
+  assert.equal(first.health, 3);
+  assert.equal(second.health, 3);
+});
+
+test("Twin Blades makes an immediate attack on an adjacent enemy", () => {
+  const game = createGame("v2-1234abcd");
+  const caster = game.units[0];
+  const target = game.units[6];
+  Object.assign(caster, { x: 1, y: 3, location: "1,3", dice: ["melee", "melee"], abilities: [{ name: "Twin Blades", cost: "2 mana", text: "x" }] });
+  Object.assign(target, { x: 2, y: 3, location: "2,3", health: 9, maxHealth: 9, defenseDice: 0 });
+  game.board[3][1] = caster.id;
+  game.board[3][2] = target.id;
+  game.mana[0] = 2;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Twin Blades", targetId: target.id }, () => 0), true);
+  assert.ok(target.health < 9);
+  assert.equal(game.mana[0], 0);
+});
+
+test("Illusive Retreat returns to the home objective and grants evasion in Glacial or Ocean", () => {
+  const game = createGame("v2-1234abcd");
+  const unit = game.units[0];
+  const attacker = game.units[6];
+  const home = game.objectives.find((objective) => objective.home === 1);
+  Object.assign(unit, { x: 3, y: 3, location: "3,3", abilities: [{ name: "Illusive Retreat", cost: "Movement", text: "x" }] });
+  game.board[3][3] = unit.id;
+  game.map.biomes[home.y][home.x] = "Ocean";
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 4, y: 3, ability: "Illusive Retreat" }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: home.x, y: home.y, ability: "Illusive Retreat" }), true);
+  assert.deepEqual([unit.x, unit.y], [home.x, home.y]);
+  assert.equal(unit.evasion, true);
+  unit.health = 5;
+  attacker.dice = ["melee", "melee"];
+  const result = MythosCombat.resolve(attacker, unit, 1, () => 0, game);
+  assert.equal(result.damageToDefender, 0);
+  assert.equal(MythosCombat.applyDamage(attacker, unit, result).outcome, `${unit.name} evades the attack.`);
+  assert.equal(unit.evasion, false);
+});
+
+test("Triple Strike and Evocate trigger when the Mythos is deployed", () => {
+  const game = createGame("v2-1234abcd");
+  const unit = game.units[0];
+  const enemy = game.units[6];
+  const spells = BasicCards.catalog.filter((card) => card.type === "Spell").slice(0, 2);
+  Object.assign(unit, { x: 3, y: 3, location: "3,3", abilities: [
+    { name: "Triple Strike", cost: "Passive", text: "x" }, { name: "Evocate", cost: "Passive", text: "x" }] });
+  Object.assign(enemy, { x: 4, y: 3, location: "4,3", health: 5, maxHealth: 5 });
+  const zone = game.basicCards[0];
+  zone.deck = [...spells.map((card) => UnifiedCards.basicRef(card.id)), ...zone.deck];
+  const handBefore = zone.hand.length;
+  BasicCards.recordDeployment(game, unit);
+  assert.equal(enemy.health, 2);
+  assert.equal(zone.hand.length, handBefore + spells.length);
+});

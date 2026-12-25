@@ -270,6 +270,34 @@
     }].slice(-30);
   }
 
+  // Evocate fetches two spells from the deck; Triple Strike hits the weakest adjacent enemy for 3 true damage.
+  function deploymentAbilities(game, unit, random = Math.random) {
+    const messages = [];
+    if (combat.hasAbility(unit, "evocate")) {
+      const zone = game.basicCards[unit.player - 1];
+      const found = [];
+      for (let index = zone.deck.length - 1; index >= 0 && found.length < 2; index--) {
+        if (get(zone.deck[index], game)?.type === "Spell") found.push(index);
+      }
+      for (const index of found) zone.hand.push(zone.deck.splice(index, 1)[0]);
+      if (found.length) {
+        zone.deck = shuffle(zone.deck, random);
+        messages.push(`${unit.name} evocates ${found.length} spell${found.length > 1 ? "s" : ""} into hand.`);
+      }
+    }
+    if (combat.hasAbility(unit, "triple strike") && unit.location) {
+      const target = game.units.filter((item) => item.alive && item.location && item.player !== unit.player && combat.hexDistance(unit, item) === 1)
+        .sort((a, b) => a.health - b.health)[0];
+      if (target) {
+        if (target.equipment?.cardId === "wardens-shield") discardEquipment(game, target);
+        else if (damageUnit(game, target, 3)) combat.afterDefeat(unit, target);
+        messages.push(`${unit.name}'s Triple Strike hits ${target.name} for 3 true damage.`);
+      }
+    }
+    for (const message of messages) cardEvent(game, "effect", unit.player, `unit:${unit.id}`, [{ x: unit.x, y: unit.y, unitId: unit.id }], message);
+    return messages;
+  }
+
   function recordDeployment(game, unit) {
     const snapshot = {
       id: unit.id, mythosId: unit.mythosId, name: unit.name, image: unit.image,
@@ -279,6 +307,7 @@
     const targets = [{ x: unit.x, y: unit.y, unitId: unit.id }];
     cardEvent(game, "play", unit.player, `unit:${unit.id}`, targets, "", snapshot);
     cardEvent(game, "effect", unit.player, `unit:${unit.id}`, targets, `${unit.name} deploys.`, snapshot);
+    deploymentAbilities(game, unit);
   }
 
   function damageRegion(game, x, y) {
@@ -478,6 +507,24 @@
     game.mana[unit.player - 1] -= rule.cost;
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
     if (rule.accuracy && random() >= rule.accuracy) return { hit: false, name: ability.name };
+    if (rule.attack) {
+      const duel = combat.resolve(unit, target, 1, random, game);
+      if (duel.shieldConsumed) discardEquipment(game, target);
+      if (duel.attackerShieldConsumed) discardEquipment(game, unit);
+      const applied = combat.applyDamage(unit, target, duel);
+      for (const fighter of [unit, target]) if (fighter.health === 0 && fighter.alive) defeatUnit(game, fighter);
+      const stuck = combat.applyAfterAttack(unit, target, duel.damageToDefender > 0);
+      return { hit: true, name: ability.name, attackOutcome: `${applied.outcome}${stuck ? ` ${target.name} is stuck.` : ""}` };
+    }
+    if (rule.biomeBlast) {
+      const biome = game.map.biomes[target.y][target.x];
+      const damage = rule.damage + (biome === "Mountains" ? 1 : 0);
+      for (const victim of game.units.filter((item) => item.alive && item.location && game.map.biomes[item.y][item.x] === biome)) {
+        if (victim.equipment?.cardId === "wardens-shield") discardEquipment(game, victim);
+        else if (damageUnit(game, victim, damage)) combat.afterDefeat(unit, victim);
+      }
+      return { hit: true, name: ability.name, biome, damage };
+    }
     if (rule.borrow) {
       target.borrowedDice = combat.baseAttackDice(unit, game);
       return { hit: true, name: ability.name };
@@ -676,6 +723,7 @@
       if (game.pendingAttackUnitId === target.id) game.pendingAttackUnitId = replacement.id;
       if (game.deployedUnitId === target.id) game.deployedUnitId = replacement.id;
       combat.onDeployment(game, replacement);
+      deploymentAbilities(game, replacement);
       objectives.updateControl(game);
       game.message = `Player ${player} switches ${target.name} for ${replacement.name}.`;
       cardEvent(game, "effect", player, "quick-switch", [{ x, y, unitId: replacement.id }], game.message);
@@ -697,6 +745,7 @@
       game.board[y][x] = unit.id;
       game.recentDeployments = [...(game.recentDeployments || []), unit.id];
       combat.onDeployment(game, unit);
+      deploymentAbilities(game, unit);
       objectives.updateControl(game);
       game.message = `Player ${player} deploys ${unit.name} with Rune Summon.`;
       cardEvent(game, "effect", player, "rune-summon", [{ x, y, unitId: unit.id }], game.message);
@@ -727,6 +776,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
+    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
   };
 });

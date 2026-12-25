@@ -157,6 +157,13 @@ const MythosAI = (() => {
     return null;
   }
 
+  // Enemy Mythos minus friendly Mythos sharing the target's biome; Heat Wave hits both.
+  function biomeBalance(game, target, player) {
+    const biome = game.map.biomes[target.y][target.x];
+    return game.units.filter((item) => item.alive && item.location && game.map.biomes[item.y][item.x] === biome)
+      .reduce((total, item) => total + (item.player === player ? -1 : 1), 0);
+  }
+
   function abilityCandidate(game, player, style = "defensive") {
     if (game.gameOver || game.reaction || game.currentPlayer !== player) return null;
     const deploymentChoice = game.pendingAttackUnitId && game.pendingAttackUnitId === game.deployedUnitId;
@@ -171,14 +178,15 @@ const MythosAI = (() => {
         const rule = abilities.targetedManaInfo(ability);
         if ((!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name)) {
           if (rule && game.mana[player - 1] >= rule.cost) {
-            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player);
+            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player
+              && (!rule.biomeBlast || biomeBalance(game, item, player) > 0));
             for (const target of targets) {
               const home = game.positions.goals[3 - player];
               const threat = combat.hexDistance(target, home) <= target.move ? 8 : 0;
               consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat, "offense", rule.cost);
             }
           } else if (abilities.isMana(ability) && game.mana[player - 1] >= abilities.manaCost(ability) && abilities.canUseSelfMana(game, unit, ability)) {
-            const offensive = ability.name.trim().toLowerCase() === "whirling edge";
+            const offensive = ["whirling edge", "blizzard"].includes(ability.name.trim().toLowerCase());
             consider({ kind: "mana", unitId: unit.id, name: ability.name }, 11, offensive ? "offense" : "defense", abilities.manaCost(ability));
           }
         }

@@ -8,7 +8,7 @@ const MythosCombat = (() => {
   const DIE_TYPES = ["melee", "ranged", "magic"];
   // Abilities are recognized by name and the Passive type from the sheet; the effect text is for display.
   const passives = new Set(["destructo disk", "dragon slayer", "frost magic", "stone cold", "territorial", "dum down", "enraged", "herbal restoration",
-    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break"]);
+    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break", "evocate", "triple strike"]);
 
   function randomStats(random = Math.random) {
     const health = 2 + Math.floor(random() * 2);
@@ -173,13 +173,15 @@ const MythosCombat = (() => {
     }
     if (damageToDefender > 0 && hasAbility(defenderUnit, "stone skin") && defenderUnit.location && game?.map?.biomes?.[defenderUnit.y]?.[defenderUnit.x] === "Mountains"
       && attacker.some((die) => die.type === "melee" && !die.canceled)) damageToDefender = Math.max(0, damageToDefender - 2);
+    const evaded = damageToDefender > 0 && Boolean(defenderUnit.evasion);
+    if (evaded) damageToDefender = 0;
     const shieldConsumed = damageToDefender > 0 && defenderUnit.equipment?.cardId === "wardens-shield";
     if (shieldConsumed) damageToDefender = 0;
     const thorns = hasAbility(defenderUnit, "thorns")
       && attacker.some((die) => die.type === "melee" && die.reason === "block");
     const attackerShieldConsumed = reflectedMagic > 0 && attackerUnit.equipment?.cardId === "wardens-shield";
     if (attackerShieldConsumed) reflectedMagic = 0;
-    return { attacker, defender, damageToAttacker: reflectedMagic + (thorns ? 2 : 0), damageToDefender, shieldConsumed, attackerShieldConsumed, reflectedMagic, thorns };
+    return { attacker, defender, damageToAttacker: reflectedMagic + (thorns ? 2 : 0), damageToDefender, shieldConsumed, attackerShieldConsumed, reflectedMagic, thorns, evaded };
   }
 
   function hexDistance(first, second) {
@@ -193,6 +195,7 @@ const MythosCombat = (() => {
   function startTurn(game, player) {
     const healed = [];
     for (const unit of game.units) {
+      if (unit.player === player) unit.evasion = false;
       if (unit.player === player) unit.startedInDesert = Boolean(unit.location && game.map.biomes[unit.y][unit.x] === "Desert");
       if (unit.player !== player || !unit.alive || !unit.location || unit.health >= unit.maxHealth
         || game.map.biomes[unit.y][unit.x] !== "Desert" || !hasAbility(unit, "sun bathe")) continue;
@@ -239,10 +242,11 @@ const MythosCombat = (() => {
   function applyDamage(attacker, defender, result) {
     takeDamage(attacker, result.damageToAttacker);
     takeDamage(defender, result.damageToDefender);
+    if (result.evaded) defender.evasion = false;
     const attackerDefeated = attacker.health === 0;
     const defenderDefeated = defender.health === 0;
     if (defenderDefeated && !attackerDefeated && attacker.player !== defender.player && hasAbility(attacker, "ravage")) ravage(attacker);
-    const outcome = attackerDefeated && defenderDefeated ? "Both Mythos are defeated." : attackerDefeated ? `${attacker.name} is defeated.` : defenderDefeated ? `${defender.name} is defeated.` : result.thorns ? `${defender.name}'s Thorns deals 2 damage to ${attacker.name}.` : result.attackerShieldConsumed ? `${attacker.name}'s Wardens Shield blocks reflected magic.` : result.reflectedMagic ? `${defender.name} takes ${result.damageToDefender} damage and reflects ${result.reflectedMagic} magic damage.` : result.shieldConsumed ? `${defender.name}'s Wardens Shield blocks the damage.` : `${defender.name} takes ${result.damageToDefender} damage.`;
+    const outcome = attackerDefeated && defenderDefeated ? "Both Mythos are defeated." : attackerDefeated ? `${attacker.name} is defeated.` : defenderDefeated ? `${defender.name} is defeated.` : result.evaded ? `${defender.name} evades the attack.` : result.thorns ? `${defender.name}'s Thorns deals 2 damage to ${attacker.name}.` : result.attackerShieldConsumed ? `${attacker.name}'s Wardens Shield blocks reflected magic.` : result.reflectedMagic ? `${defender.name} takes ${result.damageToDefender} damage and reflects ${result.reflectedMagic} magic damage.` : result.shieldConsumed ? `${defender.name}'s Wardens Shield blocks the damage.` : `${defender.name} takes ${result.damageToDefender} damage.`;
     return { attackerDefeated, defenderDefeated, outcome };
   }
 

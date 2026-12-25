@@ -1866,6 +1866,7 @@ function moveUnit(unit, x, y, ability = null) {
     return;
   }
   addLog(`${unit.name} moves across the field.`);
+  if (ability && MythosAbilities.afterMovement(state, unit, ability)) addLog(`${unit.name} gains evasion.`);
 
   finishMovement(unit);
 }
