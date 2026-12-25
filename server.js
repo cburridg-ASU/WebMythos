@@ -282,6 +282,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       advanceTurn(game, player);
       return true;
     }
+    if (movementAbility) MythosAbilities.afterMovement(game, unit, movementAbility);
   } else {
     unit.x = destination.x;
     unit.y = destination.y;

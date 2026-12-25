@@ -3,9 +3,9 @@
   else root.MythosAbilities = factory(MythosMap, MythosCombat);
 })(typeof globalThis !== "undefined" ? globalThis : this, function (map, combat) {
   // Abilities are recognized by name and the type shown on the sheet (Passive, Movement, "N mana"); the effect text is for display.
-  const movement = { "sand crawler": "movement", "dive": "movement", "horn charge": "movement", "feral lunge": "1 mana" };
+  const movement = { "sand crawler": "movement", "dive": "movement", "horn charge": "movement", "feral lunge": "1 mana", "illusive retreat": "movement" };
   const HORN_CHARGE_RANGE = 3;
-  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana" };
+  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana", "blizzard": "2 mana" };
   const categoryOf = (ability) => ability?.cost?.trim().toLowerCase();
   const manaCost = (ability) => Number(categoryOf(ability)?.match(/^(\d+) mana$/)?.[1]) || 0;
   const targetedMana = {
@@ -16,6 +16,8 @@
     "dragon strike": { cost: 3, range: 1, enemy: true, damage: "dragons", type: "true" },
     "improvised weapon": { cost: 1, range: 1, ally: true, borrow: true },
     "berry gift": { cost: 1, ally: true, heal: 2, woodlands: true },
+    "heat wave": { cost: 2, biomeBlast: true, damage: 1, type: "true" },
+    "twin blades": { cost: 2, range: 1, enemy: true, attack: true },
   };
 
   function targetedManaInfo(ability) {
@@ -30,6 +32,8 @@
   function targetedManaMessage(unit, target, result) {
     const start = `${unit.name} uses ${result.name} on ${target.name}`;
     if (!result.hit) return `${start}, but misses.`;
+    if (result.attackOutcome) return `${unit.name} uses ${result.name} on ${target.name}. ${result.attackOutcome}`;
+    if (result.biome) return `${unit.name} uses ${result.name}, dealing ${result.damage} true damage to every Mythos in the ${result.biome} biome.`;
     const details = [];
     if (result.blocked) details.push("damage blocked");
     if (result.status) details.push(`${result.status} applied`);
@@ -40,7 +44,7 @@
   function targetedManaTargets(game, unit, ability) {
     const rule = targetedManaInfo(ability);
     if (!rule || !unit?.location || (rule.woodlands && game.map.biomes[unit.y][unit.x] !== "Woodlands")) return [];
-    return game.units.filter((target) => target.alive && target.location && (!rule.damage || target.id !== unit.id)
+    return game.units.filter((target) => target.alive && target.location && (!rule.damage || rule.biomeBlast || target.id !== unit.id)
       && (!rule.ally || (target.player === unit.player && target.id !== unit.id)) && (!rule.heal || target.health < target.maxHealth)
       && (!rule.darklands || game.map.biomes[target.y][target.x] === "Darklands")
       && (!rule.enemy || target.player !== unit.player) && (!rule.range || combat.hexDistance(unit, target) <= rule.range));
@@ -78,7 +82,11 @@
   // Guardians Blessing affects adjacent allies; Whirling Edge hits every adjacent Mythos and any adjacent center objective.
   function manaTargets(game, unit, ability) {
     const adjacent = actionTargets(game, unit);
-    if (ability?.name?.trim().toLowerCase() === "whirling edge") return adjacent;
+    const name = ability?.name?.trim().toLowerCase();
+    if (name === "whirling edge") return adjacent;
+    // Blizzard sticks every enemy Mythos standing in a Glacial biome.
+    if (name === "blizzard") return game.units.filter((other) => other.alive && other.location && other.player !== unit.player
+      && !other.stuck && game.map.biomes[other.y][other.x] === "Glacial");
     return adjacent.filter((other) => other.player === unit.player);
   }
 
@@ -105,11 +113,14 @@
     if (ability.name.trim().toLowerCase() === "whirling edge") {
       for (const target of targets) hooks.damage?.(target);
       for (const objective of whirlingObjectives(game, unit)) objective.bonus[unit.player - 1] += 1;
+    } else if (ability.name.trim().toLowerCase() === "blizzard") {
+      for (const target of targets) target.stuck = true;
     } else for (const target of targets) target.guardianBlessings = [...(target.guardianBlessings || []), unit.player];
     return true;
   }
 
   function manaMessage(unit, ability) {
+    if (ability.name.trim().toLowerCase() === "blizzard") return `${unit.name} uses ${ability.name}, sticking every enemy Mythos in a Glacial biome.`;
     return ability.name.trim().toLowerCase() === "whirling edge"
       ? `${unit.name} uses ${ability.name}, dealing 1 true damage to adjacent Mythos and objectives.`
       : `${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`;
@@ -142,6 +153,10 @@
     if (!isMovement(ability) || game.mana?.[unit.player - 1] < manaCost(ability) || unit.equipment?.cardId === "token:silenced" || !unit.alive || !unit.location || unit.stuck || !map.isPlayable(game.map.seed, x, y)
       || (unit.x === x && unit.y === y) || occupied(game, x, y)) return null;
     const name = ability.name.trim().toLowerCase();
+    if (name === "illusive retreat") {
+      const home = game.objectives?.find((objective) => objective.home === unit.player);
+      return home && home.x === x && home.y === y ? [{ x, y }] : null;
+    }
     if (name === "sand crawler") return game.map.biomes[y][x] === "Desert" ? [{ x, y }] : null;
     if (name === "dive") return game.map.biomes[unit.y][unit.x] === "Ocean" && game.map.biomes[y][x] === "Ocean" ? [{ x, y }] : null;
     if (name === "feral lunge") {
@@ -183,6 +198,13 @@
       }
     }
     return null;
+  }
+
+  // Illusive Retreat grants evasion when the Mythos lands in a Glacial or Ocean biome.
+  function afterMovement(game, unit, ability) {
+    if (ability?.name?.trim().toLowerCase() !== "illusive retreat" || !unit.location) return false;
+    unit.evasion = ["Glacial", "Ocean"].includes(game.map.biomes[unit.y][unit.x]);
+    return unit.evasion;
   }
 
   function validMovement(game, unit, ability, x, y) {
@@ -241,5 +263,5 @@
     return mana ? `${mana} ${ability.name}` : ability.name;
   }
 
-  return { kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
+  return { afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
 });
