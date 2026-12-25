@@ -216,11 +216,16 @@ body.commander-theme .team-panel .team-slot .basic-card-portrait img { object-fi
   box-shadow: 0 4px 14px #0009;
   font: 700 13px/1.25 "Alegreya Sans", sans-serif;
 }
-.board-ability-bar { bottom: 30px; }
-.board-ability-bar strong, .board-ability-bar small { display: block; }
-.board-ability-bar small { margin-top: 4px; color: #cbd9c7; }
-#board-abilities { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-#board-abilities button { padding: 6px 9px; border: 1px solid #b6dfaf; border-radius: 4px; background: #315a3b; color: #fff6db; font: inherit; cursor: pointer; }
+.board-ability-bar { bottom: 8px; left: 50%; right: auto; width: max-content; max-width: calc(100% - 16px); transform: translateX(-50%); padding: 4px 8px; pointer-events: none; opacity: .94; }
+.board-ability-bar strong { display: block; font-size: 12px; }
+.board-ability-bar small { display: block; margin-top: 2px; color: #cbd9c7; font-size: 11px; }
+.board-ability-bar small:empty, .board-ability-bar.is-collapsed small { display: none; }
+.board-ability-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.board-ability-head button { pointer-events: auto; width: 22px; height: 22px; padding: 0; border: 1px solid #e8c175; border-radius: 4px; background: #315a3b; color: #fff6db; font: inherit; line-height: 1; cursor: pointer; }
+.board-ability-bar.is-collapsed #board-abilities { display: none; }
+.board-ability-bar.is-collapsed { padding: 2px 6px; }
+#board-abilities { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#board-abilities button { pointer-events: auto; padding: 4px 8px; border: 1px solid #b6dfaf; border-radius: 4px; background: #315a3b; color: #fff6db; font: inherit; cursor: pointer; }
 #board-abilities button:disabled { opacity: .55; cursor: not-allowed; }
 .board-action-prompt { top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
 .board-action-prompt button { pointer-events: auto; }
@@ -262,7 +267,7 @@ body.commander-theme .team-panel .team-slot .basic-card-portrait img { object-fi
 .spell-window.is-collapsed #spell-window-stack, .spell-window.is-collapsed #spell-window-choices, .spell-window.is-collapsed #spell-window-help { display: none; }
 @media (max-width: 700px) {
   .spell-window { top: 8px; width: min(290px, calc(100vw - 16px)); max-height: 45vh; }
-  .board-ability-bar { left: 8px; right: 8px; bottom: 22px; }
+  .board-ability-bar { bottom: 6px; max-width: calc(100% - 12px); }
   .board-action-prompt { left: 8px; right: 8px; top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
