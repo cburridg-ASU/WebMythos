@@ -177,8 +177,9 @@ const MythosAI = (() => {
               const threat = combat.hexDistance(target, home) <= target.move ? 8 : 0;
               consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat, "offense", rule.cost);
             }
-          } else if (abilities.isMana(ability) && game.mana[player - 1] >= 2 && abilities.manaTargets(game, unit).length) {
-            consider({ kind: "mana", unitId: unit.id, name: ability.name }, 11, "defense", 2);
+          } else if (abilities.isMana(ability) && game.mana[player - 1] >= abilities.manaCost(ability) && abilities.canUseSelfMana(game, unit, ability)) {
+            const offensive = ability.name.trim().toLowerCase() === "whirling edge";
+            consider({ kind: "mana", unitId: unit.id, name: ability.name }, 11, offensive ? "offense" : "defense", abilities.manaCost(ability));
           }
         }
         if (game.pendingAttackUnitId && !deploymentChoice && game.pendingAttackUnitId !== unit.id) continue;

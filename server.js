@@ -154,13 +154,17 @@ function advanceTurn(game, player) {
   }
   if (fishing.failed.length) game.message += ` Old Fishing Rod: ${fishing.failed.join("; ")}.`;
   MythosAbilities.endTurn(game, player);
-  for (const unit of game.units) if (unit.player === player) unit.stuck = false;
+  const foraged = BasicCards.drawEndTurnAbilities(game, player);
+  if (foraged.length) game.message += ` ${foraged.join(", ")} draws with Forage.`;
+  const extraTurn = game.units.some((unit) => unit.player === player && unit.extraTurn);
+  for (const unit of game.units) if (unit.player === player) { unit.stuck = false; unit.extraTurn = false; }
   game.movementBoosts[player - 1] = 0;
   game.pendingAttackUnitId = null;
   game.deployedUnitId = null;
   game.recentDeployments = [];
   if (player === 2) game.round += 1;
-  game.currentPlayer = player === 1 ? 2 : 1;
+  if (extraTurn) game.message += ` Player ${player} takes an additional turn with Ravage.`;
+  else game.currentPlayer = player === 1 ? 2 : 1;
   MythosAbilities.startTurn(game, game.currentPlayer);
   if (!BasicCards.draw(game.basicCards[game.currentPlayer - 1])) {
     game.gameOver = true;
@@ -207,8 +211,9 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       game.message = MythosAbilities.targetedManaMessage(unit, target, result);
       return true;
     }
-    if (!MythosAbilities.useMana(game, unit, ability)) return false;
-    game.message = `${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`;
+    if (!MythosAbilities.useMana(game, unit, ability, { damage: (victim) => { if (BasicCards.damageUnit(game, victim, 1)) MythosCombat.afterDefeat(unit, victim); } })) return false;
+    MythosObjectives.updateControl(game);
+    game.message = MythosAbilities.manaMessage(unit, ability);
     return true;
   }
   if (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id && !(deploymentChoice && unit.location)) return false;
@@ -240,7 +245,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     if (action.attackMode || attackOnly || !unit.location || unit.id === game.deployedUnitId || game.recentDeployments?.includes(unit.id)
       || !MythosAbilities.validMovement(game, unit, movementAbility, action.x, action.y)) return false;
   }
-  const stationaryOnly = unit.stuck || MythosCombat.hasAbility(unit, "monstrosity");
+  const stationaryOnly = unit.stuck || MythosCombat.monstrosityLocked(unit);
   if ((attackOnly || unit.stuck) && !target && !MythosObjectives.objectiveAt(game, action.x, action.y)) return false;
   if ((attackOnly || stationaryOnly) && !target && MythosObjectives.objectiveAt(game, action.x, action.y)) {
     const objective = MythosObjectives.objectiveAt(game, action.x, action.y);
@@ -263,6 +268,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     : ranged || attackOnly || unit.stuck || (stationaryOnly && target) ? { x: unit.x, y: unit.y, path: [] } : canReach(game, unit, action.x, action.y);
   if (!destination) return false;
   if (unit.location && game.recentDeployments?.includes(unit.id) && (destination.x !== unit.x || destination.y !== unit.y)) return false;
+  if (movementAbility) game.mana[player - 1] -= MythosAbilities.manaCost(movementAbility);
   const wasDeployed = Boolean(unit.location);
   if (!wasDeployed) {
     game.deployedUnitId = unit.id;
@@ -296,7 +302,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       if (defeated.health > 0) continue;
       BasicCards.defeatUnit(game, defeated);
     }
-    if (MythosCombat.applyAfterAttack(unit, target, random)) damage.outcome += ` ${target.name} is stuck.`;
+    if (MythosCombat.applyAfterAttack(unit, target, combat.damageToDefender > 0)) damage.outcome += ` ${target.name} is stuck.`;
     game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
     game.message = damage.outcome;
   } else {
@@ -311,7 +317,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
   } else {
     const canAct = !target && canUseAction(game, unit);
-    const canAttack = !target && !(wasDeployed && MythosCombat.hasAbility(unit, "monstrosity")) && attackableFrom(game, unit);
+    const canAttack = !target && !(wasDeployed && MythosCombat.monstrosityLocked(unit)) && attackableFrom(game, unit);
     const anotherCanAct = !target && !wasDeployed && otherUnitCanAct(game, unit);
     if (canAttack || canAct || anotherCanAct) {
       game.pendingAttackUnitId = unit.id;

@@ -6,35 +6,9 @@ const MythosCombat = (() => {
     defense: ["block", "block", "block", "miss", "miss", "miss"],
   };
   const DIE_TYPES = ["melee", "ranged", "magic"];
-  const passiveText = {
-    "destructo disk": "fiascosmagicdicecanbeusedasiftheywererangedattacks",
-    "dragon slayer": "thismythosdoesdoubledamagewhenattackingdragonmythos",
-    "dragon strike": "whenattackingifthedefendingmythossdefensedicecountisthesameasyourattackdicecountignoretheredefenserolls",
-    "frost magic": "whileinaglacialbiomethismythosmeleeattackdicebecomemagicattackdice",
-    "stone cold": "whileinaglacialbiomethismythosdefenserollisad20",
-    "territorial": "whenincontrolofanadjacentobjectivethismythosdealsdoubledamagewhileattackingbeastmythos",
-    "improvised weapon": "whenanadjacentallymythosattackstheyaddthismythosattackdicetotheirownforthisturn",
-    "sun bathe": "whenstartingyourturninadesertbiomeheal5hp",
-    "dum down": "allymythosandthismythosmayrollblockmagicdicewithdefensedice",
-    "enraged": "thismythoshas1meleeattackdiceforeachdamageithastaken",
-    "herbal restoration": "whenthismythosturnstartsinawoodlandsbiomedrawacard",
-    "king of beasts": "otherbeastmythoshave2attackdice",
-    "thorns": "whenthismythosisattackedbymeleeattackdamageitdeals2attackdamagebacktotheattackingmythos",
-    "ravage": "whenthismythosdefeatsanenemymythosheal50ofthismythostotalhp",
-    "web shot": "afterattackinganenemymythostheyhavea35chancetobestuck",
-    "monstrosity": "atthestartofthegamechangethismythossattackdicecountto12meleedicebutthismythoscannotmoveandattackonthesameturn",
-    "desert king": "thismythoshas1meleeattackdicethisturnforeachotherdesertmythosinplay",
-    "arid gleam": "whileinadesertbiomethismythosisimmunetomagicdamagealsocounterattackwhenanymagicdamageisdealttothismythos",
-    "aura break": "allauraabiltieshavenoeffectexceptthisability",
-  };
-  const updatedPassiveText = {
-    "stone cold": "whileinaglacialbiomethismythoshas3defensedice",
-    "king of beasts": "allothermythoshave2meleeattackdice",
-    "thorns": "ifdefenseblocksameleedieandallincomingdamageisblockeddeal2unblockabledamagetotheattacker",
-    "ravage": "whenthismythosdefeatsanenemymythoshealittofullhp",
-    "desert king": "whenthismythosisdeployeditgains1meleedieforeachotherdesertmythosonthefield",
-    "arid gleam": "whileinadesertbiomereflectincomingmagicdamagetotheattacker",
-  };
+  // Abilities are recognized by name and the Passive type from the sheet; the effect text is for display.
+  const passives = new Set(["destructo disk", "dragon slayer", "frost magic", "stone cold", "territorial", "dum down", "enraged", "herbal restoration",
+    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break"]);
 
   function randomStats(random = Math.random) {
     const health = 2 + Math.floor(random() * 2);
@@ -52,11 +26,7 @@ const MythosCombat = (() => {
   }
 
   function isAbilityImplemented(ability) {
-    const name = ability.name?.trim().toLowerCase();
-    const text = ability.text?.replace(/[^a-z0-9]/gi, "").toLowerCase();
-    const category = ability.cost?.trim().toLowerCase();
-    return Boolean(passiveText[name] && (category === "passive" || (name === "desert king" && category === "3 mana"))
-      && (text === passiveText[name] || (updatedPassiveText[name] && text === updatedPassiveText[name])));
+    return Boolean(passives.has(ability?.name?.trim().toLowerCase()) && ability.cost?.trim().toLowerCase() === "passive");
   }
 
   function isSilenced(unit) {
@@ -76,14 +46,6 @@ const MythosCombat = (() => {
   }
 
   function abilityText(ability) {
-    if (!isAbilityImplemented(ability)) return ability.text;
-    const name = ability.name?.trim().toLowerCase();
-    if (name === "stone cold") return "While in a Glacial biome, this Mythos has +3 defense dice.";
-    if (name === "king of beasts") return "All other Mythos have -2 melee attack dice.";
-    if (name === "thorns") return "If defense blocks a melee die and all incoming damage is blocked, deal 2 unblockable damage to the attacker.";
-    if (name === "ravage") return "When this Mythos defeats an enemy Mythos, heal it to full HP.";
-    if (name === "desert king") return "When this Mythos is deployed, it gains +1 melee die for each other Desert Mythos on the field.";
-    if (name === "arid gleam") return "While in a Desert biome, reflect incoming magic damage to the attacker.";
     return ability.text;
   }
 
@@ -91,11 +53,20 @@ const MythosCombat = (() => {
     return Boolean(unit.location && game?.map?.biomes?.[unit.y]?.[unit.x] === "Glacial");
   }
 
+  function adjacentObjectives(unit, game) {
+    return unit.location && hasAbility(unit, "territorial") ? (game?.objectives || []).filter((objective) => hexDistance(unit, objective) === 1) : [];
+  }
+
+  function nearObjective(unit, game) {
+    return adjacentObjectives(unit, game).length > 0;
+  }
+
   function baseAttackDice(unit, game) {
-    const dice = hasAbility(unit, "monstrosity") ? Array(12).fill("melee") : [...unit.dice];
+    const dice = [...unit.dice];
+    if (nearObjective(unit, game)) dice.push(...Array(3).fill("melee"));
     if (hasAbility(unit, "enraged")) dice.push(...Array(unit.damageTaken || 0).fill("melee"));
     if (hasAbility(unit, "desert king")) dice.push(...Array(unit.desertKingBonus || 0).fill("melee"));
-    let reduction = unit.location ? (game?.units || []).filter((other) =>
+    let reduction = unit.location && (unit.tags || []).some((tag) => tag.toLowerCase() === "beast") ? (game?.units || []).filter((other) =>
       other.id !== unit.id && other.alive && other.location && hasAbility(other, "king of beasts")).length * 2 : 0;
     for (let index = dice.length - 1; index >= 0 && reduction > 0; index--) {
       if (dice[index] === "melee") {
@@ -121,13 +92,7 @@ const MythosCombat = (() => {
   function attackDice(unit, game) {
     const dice = [...baseAttackDice(unit, game)];
     if (unit.equipment?.cardId === "hunters-bow") dice.push("ranged", "ranged");
-    if (unit.location) {
-      for (const ally of game?.units || []) {
-        if (ally.id === unit.id || ally.player !== unit.player || !ally.alive || !ally.location
-          || hexDistance(unit, ally) !== 1 || !hasAbility(ally, "improvised weapon")) continue;
-        dice.push(...applyBurned(ally, baseAttackDice(ally, game)));
-      }
-    }
+    if (unit.borrowedDice?.length) dice.push(...unit.borrowedDice);
     return applyBurned(unit, dice);
   }
 
@@ -135,7 +100,8 @@ const MythosCombat = (() => {
     if (unit.equipment?.cardId === "token:freezing") return 0;
     if (unit.equipment?.cardId === "token:decay" || unit.doomDefensePlayer) return 1;
     return unit.defenseDice + (unit.guardianBlessings?.length || 0) * 2
-      + (onGlacial(unit, game) && hasAbility(unit, "stone cold") ? 3 : 0);
+      + (onGlacial(unit, game) && hasAbility(unit, "stone cold") ? 3 : 0)
+      + (adjacentObjectives(unit, game).some((objective) => game.map?.biomes?.[objective.y]?.[objective.x] === "Woodlands") ? 3 : 0);
   }
 
   function hasRangedMagic(unit, game) {
@@ -147,8 +113,7 @@ const MythosCombat = (() => {
   }
 
   function ignoresDefense(attacker, defender, game) {
-    return Number.isFinite(defender.health) && attackDice(attacker, game).length === defenseDice(defender, game)
-      && hasAbility(attacker, "dragon strike");
+    return false;
   }
 
   function magicCanBeBlocked(defender, game) {
@@ -157,7 +122,7 @@ const MythosCombat = (() => {
   }
 
   function reflectsMagic(unit, game) {
-    return Boolean(unit.location && game?.map?.biomes?.[unit.y]?.[unit.x] === "Desert" && hasAbility(unit, "arid gleam"));
+    return Boolean(unit.location && hasAbility(unit, "arid gleam"));
   }
 
   function rollSet(dice, range, random, magicAtRange = false) {
@@ -206,15 +171,11 @@ const MythosCombat = (() => {
       damageToDefender *= 2;
       reflectedMagic *= 2;
     }
-    if (attackerUnit.location && hasAbility(attackerUnit, "territorial")
-      && (defenderUnit.tags || []).some((tag) => tag.toLowerCase() === "beast")
-      && (game?.objectives || []).some((objective) => objective.owner === attackerUnit.player && hexDistance(attackerUnit, objective) === 1)) {
-      damageToDefender *= 2;
-      reflectedMagic *= 2;
-    }
+    if (damageToDefender > 0 && hasAbility(defenderUnit, "stone skin") && defenderUnit.location && game?.map?.biomes?.[defenderUnit.y]?.[defenderUnit.x] === "Mountains"
+      && attacker.some((die) => die.type === "melee" && !die.canceled)) damageToDefender = Math.max(0, damageToDefender - 2);
     const shieldConsumed = damageToDefender > 0 && defenderUnit.equipment?.cardId === "wardens-shield";
     if (shieldConsumed) damageToDefender = 0;
-    const thorns = damageToDefender === 0 && hasAbility(defenderUnit, "thorns")
+    const thorns = hasAbility(defenderUnit, "thorns")
       && attacker.some((die) => die.type === "melee" && die.reason === "block");
     const attackerShieldConsumed = reflectedMagic > 0 && attackerUnit.equipment?.cardId === "wardens-shield";
     if (attackerShieldConsumed) reflectedMagic = 0;
@@ -232,6 +193,7 @@ const MythosCombat = (() => {
   function startTurn(game, player) {
     const healed = [];
     for (const unit of game.units) {
+      if (unit.player === player) unit.startedInDesert = Boolean(unit.location && game.map.biomes[unit.y][unit.x] === "Desert");
       if (unit.player !== player || !unit.alive || !unit.location || unit.health >= unit.maxHealth
         || game.map.biomes[unit.y][unit.x] !== "Desert" || !hasAbility(unit, "sun bathe")) continue;
       unit.health = Math.min(unit.maxHealth, unit.health + 5);
@@ -252,15 +214,26 @@ const MythosCombat = (() => {
     if (dealt > 0) unit.damageTaken = (unit.damageTaken || 0) + dealt;
   }
 
-  function applyAfterAttack(attacker, defender, random = Math.random) {
-    if (!defender.alive || attacker.player === defender.player || !hasAbility(attacker, "web shot") || random() >= 0.35) return false;
+  function applyAfterAttack(attacker, defender, damageDealt = false) {
+    if (!damageDealt || !defender.alive || attacker.player === defender.player || !hasAbility(attacker, "web shot")) return false;
     defender.stuck = true;
     return true;
   }
 
+  // Ravage: the victor's HP is set to 3 (never lowered) and its owner takes another turn.
+  function ravage(attacker) {
+    attacker.health = Math.min(attacker.maxHealth, Math.max(attacker.health, 3));
+    attacker.extraTurn = true;
+  }
+
   function afterDefeat(attacker, defender) {
     if (attacker.alive !== false && attacker.health > 0 && defender.alive === false
-      && attacker.player !== defender.player && hasAbility(attacker, "ravage")) attacker.health = attacker.maxHealth;
+      && attacker.player !== defender.player && hasAbility(attacker, "ravage")) ravage(attacker);
+  }
+
+  // Monstrosity: no moving and attacking on the same turn unless the turn began in a Desert.
+  function monstrosityLocked(unit) {
+    return hasAbility(unit, "monstrosity") && !unit.startedInDesert;
   }
 
   function applyDamage(attacker, defender, result) {
@@ -268,12 +241,12 @@ const MythosCombat = (() => {
     takeDamage(defender, result.damageToDefender);
     const attackerDefeated = attacker.health === 0;
     const defenderDefeated = defender.health === 0;
-    if (defenderDefeated && !attackerDefeated && attacker.player !== defender.player && hasAbility(attacker, "ravage")) attacker.health = attacker.maxHealth;
+    if (defenderDefeated && !attackerDefeated && attacker.player !== defender.player && hasAbility(attacker, "ravage")) ravage(attacker);
     const outcome = attackerDefeated && defenderDefeated ? "Both Mythos are defeated." : attackerDefeated ? `${attacker.name} is defeated.` : defenderDefeated ? `${defender.name} is defeated.` : result.thorns ? `${defender.name}'s Thorns deals 2 damage to ${attacker.name}.` : result.attackerShieldConsumed ? `${attacker.name}'s Wardens Shield blocks reflected magic.` : result.reflectedMagic ? `${defender.name} takes ${result.damageToDefender} damage and reflects ${result.reflectedMagic} magic damage.` : result.shieldConsumed ? `${defender.name}'s Wardens Shield blocks the damage.` : `${defender.name} takes ${result.damageToDefender} damage.`;
     return { attackerDefeated, defenderDefeated, outcome };
   }
 
-  return { DIE_SIDES, DIE_TYPES, randomStats, isAbilityImplemented, abilityText, hasAbility, isSilenced, auraSuppressed, hasRangedMagic, hasRangedAttack, baseAttackDice, attackDice, defenseDice, ignoresDefense, magicCanBeBlocked, reflectsMagic, resolve, hexDistance, onDeployment, startTurn, takeDamage, afterDefeat, applyAfterAttack, applyDamage };
+  return { DIE_SIDES, DIE_TYPES, randomStats, isAbilityImplemented, abilityText, hasAbility, isSilenced, auraSuppressed, hasRangedMagic, hasRangedAttack, baseAttackDice, attackDice, defenseDice, ignoresDefense, magicCanBeBlocked, reflectsMagic, resolve, hexDistance, onDeployment, startTurn, takeDamage, afterDefeat, monstrosityLocked, applyAfterAttack, applyDamage };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosCombat;

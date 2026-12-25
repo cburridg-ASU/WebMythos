@@ -194,7 +194,7 @@ test("an ability waits for responses and fizzles if Polymorph removes it", () =>
   const attacker = game.units[0];
   const defender = game.units[6];
   Object.assign(attacker, { x: 1, y: 3, location: "1,3", abilities: [
-    { name: "Hydro Force", cost: "2 Mana", text: "accuracy 50%, range of 3, deal 1 ranged damage and the target is now silenced" },
+    { name: "Hydro Force", cost: "3 mana", text: "range of 2 target enemy Mythos takes 2 true damage and is now silenced" },
   ] });
   Object.assign(defender, { x: 2, y: 3, location: "2,3", health: 4 });
   game.board[3][1] = attacker.id;

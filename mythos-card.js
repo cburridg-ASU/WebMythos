@@ -205,7 +205,7 @@ const MythosCard = (() => {
     render(target, {
       id: unit.mythosId, name: unit.name, image: unit.image, biome, tags, abilities,
       baseStats: { health: unit.health, move: unit.move, defenseDice: unit.defenseDice,
-        dice: MythosCombat.hasAbility(unit, "monstrosity") ? Array(12).fill("melee") : unit.dice },
+        dice: unit.dice },
     }, abilities.map((ability) => ability.name));
   }
 
