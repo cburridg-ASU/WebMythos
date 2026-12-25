@@ -1293,7 +1293,8 @@ function renderAbilities(container, abilities = [], unit = null) {
     const mana = MythosAbilities.isMana(ability) || Boolean(MythosAbilities.targetedManaInfo(ability));
     const element = document.createElement((movement || action || mana) && unit ? "button" : "span");
     const implemented = movement || action || mana || MythosCombat.isAbilityImplemented(ability);
-    element.textContent = `${ability.name}${(movement || action || mana) && unit && ability.cost ? ` · ${ability.cost}` : ""}${implemented ? "" : " (not active yet)"}`;
+    element.className = `ability-kind ability-kind-${MythosAbilities.kind(ability)}`;
+    element.textContent = `${MythosAbilities.label(ability)}${implemented ? "" : " (not active yet)"}`;
     element.title = `${ability.cost || "Passive"}: ${MythosAbilities.displayText(ability) || ability.text || ""}`;
     if (movement && unit) {
       element.type = "button";

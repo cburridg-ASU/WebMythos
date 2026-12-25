@@ -162,7 +162,8 @@ const MythosCard = (() => {
     for (const ability of selected.map((name) => (mythos.abilities || []).find((item) => item.name === name)).filter(Boolean)) {
       const line = document.createElement("p");
       const heading = document.createElement("strong");
-      heading.textContent = ability.name;
+      heading.textContent = MythosAbilities.label(ability);
+      heading.className = `ability-kind ability-kind-${MythosAbilities.kind(ability)}`;
       const status = MythosCombat.isAbilityImplemented(ability) || MythosAbilities.isMovement(ability) || MythosAbilities.isAction(ability) || MythosAbilities.isHeavySlam(ability) || MythosAbilities.isMana(ability) || MythosAbilities.targetedManaInfo(ability) ? "" : " (not active yet)";
       const text = MythosAbilities.isAction(ability) ? "Deal 1 true damage to all adjacent Mythos." : MythosAbilities.displayText(ability);
       line.append(heading, document.createTextNode(`${status}${text ? ` - ${text}` : ""}`));
