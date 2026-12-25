@@ -227,5 +227,19 @@
     return targets;
   }
 
-  return { isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
+  function kind(ability) {
+    const type = categoryOf(ability) || "passive";
+    if (type === "movement") return "movement";
+    if (type === "charge") return "charge";
+    if (type === "action" || type === "active") return "active";
+    return /\d+\s*mana|mana\s*\d+/.test(type) ? "mana" : "passive";
+  }
+
+  // Mana abilities lead with their cost, e.g. "3 Fire Ball".
+  function label(ability) {
+    const mana = kind(ability) === "mana" ? categoryOf(ability).match(/\d+/)?.[0] : null;
+    return mana ? `${mana} ${ability.name}` : ability.name;
+  }
+
+  return { kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
 });
