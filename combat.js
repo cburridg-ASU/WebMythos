@@ -8,7 +8,7 @@ const MythosCombat = (() => {
   const DIE_TYPES = ["melee", "ranged", "magic"];
   // Abilities are recognized by name and the Passive type from the sheet; the effect text is for display.
   const passives = new Set(["destructo disk", "dragon slayer", "frost magic", "stone cold", "territorial", "dum down", "enraged", "herbal restoration",
-    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break", "evocate", "triple strike"]);
+    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break", "evocate", "triple strike", "commanders tactics", "under handed attack", "nemato shock", "snotosis"]);
 
   function randomStats(random = Math.random) {
     const health = 2 + Math.floor(random() * 2);
@@ -65,6 +65,8 @@ const MythosCombat = (() => {
     const dice = [...unit.dice];
     if (nearObjective(unit, game)) dice.push(...Array(3).fill("melee"));
     if (hasAbility(unit, "enraged")) dice.push(...Array(unit.damageTaken || 0).fill("melee"));
+    if (unit.location && hasAbility(unit, "under handed attack")) dice.push(...Array((game?.units || []).filter((other) =>
+      other.id !== unit.id && other.alive && other.location && (/membran?e/i.test(other.name || "") || (other.tags || []).some((tag) => /membran?e/i.test(tag)))).length).fill("melee"));
     if (hasAbility(unit, "desert king")) dice.push(...Array(unit.desertKingBonus || 0).fill("melee"));
     let reduction = unit.location && (unit.tags || []).some((tag) => tag.toLowerCase() === "beast") ? (game?.units || []).filter((other) =>
       other.id !== unit.id && other.alive && other.location && hasAbility(other, "king of beasts")).length * 2 : 0;
@@ -96,7 +98,18 @@ const MythosCombat = (() => {
     return applyBurned(unit, dice);
   }
 
+  // Commanders Tactics: a commander standing in Woodlands raises its allies' (and the controlled objectives') defense to 10.
+  function commandersTactics(game, player) {
+    return (game?.units || []).some((other) => other.player === player && other.alive && other.location && game.map?.biomes?.[other.y]?.[other.x] === "Woodlands"
+      && hasAbility(other, "commanders tactics", game));
+  }
+
   function defenseDice(unit, game) {
+    const dice = baseDefenseDice(unit, game);
+    return unit.player && commandersTactics(game, unit.player) ? Math.max(dice, 10) : dice;
+  }
+
+  function baseDefenseDice(unit, game) {
     if (unit.equipment?.cardId === "token:freezing") return 0;
     if (unit.equipment?.cardId === "token:decay" || unit.doomDefensePlayer) return 1;
     return unit.defenseDice + (unit.guardianBlessings?.length || 0) * 2
@@ -250,7 +263,7 @@ const MythosCombat = (() => {
     return { attackerDefeated, defenderDefeated, outcome };
   }
 
-  return { DIE_SIDES, DIE_TYPES, randomStats, isAbilityImplemented, abilityText, hasAbility, isSilenced, auraSuppressed, hasRangedMagic, hasRangedAttack, baseAttackDice, attackDice, defenseDice, ignoresDefense, magicCanBeBlocked, reflectsMagic, resolve, hexDistance, onDeployment, startTurn, takeDamage, afterDefeat, monstrosityLocked, applyAfterAttack, applyDamage };
+  return { commandersTactics, DIE_SIDES, DIE_TYPES, randomStats, isAbilityImplemented, abilityText, hasAbility, isSilenced, auraSuppressed, hasRangedMagic, hasRangedAttack, baseAttackDice, attackDice, defenseDice, ignoresDefense, magicCanBeBlocked, reflectsMagic, resolve, hexDistance, onDeployment, startTurn, takeDamage, afterDefeat, monstrosityLocked, applyAfterAttack, applyDamage };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosCombat;

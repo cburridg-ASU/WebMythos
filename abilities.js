@@ -5,7 +5,7 @@
   // Abilities are recognized by name and the type shown on the sheet (Passive, Movement, "N mana"); the effect text is for display.
   const movement = { "sand crawler": "movement", "dive": "movement", "horn charge": "movement", "feral lunge": "1 mana", "illusive retreat": "movement" };
   const HORN_CHARGE_RANGE = 3;
-  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana", "blizzard": "2 mana" };
+  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana", "blizzard": "2 mana", "light speed": "charge" };
   const categoryOf = (ability) => ability?.cost?.trim().toLowerCase();
   const manaCost = (ability) => Number(categoryOf(ability)?.match(/^(\d+) mana$/)?.[1]) || 0;
   const targetedMana = {
@@ -18,11 +18,58 @@
     "berry gift": { cost: 1, ally: true, heal: 2, woodlands: true },
     "heat wave": { cost: 2, biomeBlast: true, damage: 1, type: "true" },
     "twin blades": { cost: 2, range: 1, enemy: true, attack: true },
+    "spear of wrath": { cost: 0, charge: true, enemy: true, damage: "skylands", type: "true" },
+    "dark lure": { cost: 0, charge: true, range: 1, enemy: true, lure: true },
+    "swarm": { cost: 2, tile: "swarm" },
+    "mobilized mycelium": { cost: 2, tile: "woodlands" },
   };
 
   function targetedManaInfo(ability) {
     const rule = targetedMana[ability?.name?.trim().toLowerCase()];
-    return rule && categoryOf(ability) === `${rule.cost} mana` ? rule : null;
+    return rule && categoryOf(ability) === (rule.charge ? "charge" : `${rule.cost} mana`) ? rule : null;
+  }
+
+  // Charge abilities are spent like mana abilities, but only after the Mythos has ended a turn charging them.
+  const isCharged = (unit, ability) => Boolean(unit?.charges?.includes(ability?.name));
+  const isChargeAbility = (ability) => categoryOf(ability) === "charge" && Boolean(targetedManaInfo(ability) || selfMana[ability?.name?.trim().toLowerCase()]);
+  const needsCharge = (unit, ability) => isChargeAbility(ability) && !isCharged(unit, ability);
+  const spendCharge = (unit, ability) => { if (isChargeAbility(ability)) unit.charges = unit.charges.filter((name) => name !== ability.name); };
+
+  function canCharge(game, unit, ability) {
+    return isChargeAbility(ability) && !isCharged(unit, ability) && Boolean(unit.alive && unit.location) && unit.equipment?.cardId !== "token:silenced"
+      && !game.gameOver && !game.reaction && game.currentPlayer === unit.player
+      && (!game.pendingAttackUnitId || game.pendingAttackUnitId === unit.id);
+  }
+
+  function charge(game, unit, ability) {
+    if (!canCharge(game, unit, ability)) return false;
+    unit.charges = [...(unit.charges || []), ability.name];
+    return true;
+  }
+
+  function openSpots(game, test) {
+    const spots = [];
+    for (let y = 0; y < map.SIZE; y++) for (let x = 0; x < map.SIZE; x++) {
+      if (!map.isPlayable(game.map.seed, x, y) || occupied(game, x, y) || game.objectives?.some((item) => item.home && item.x === x && item.y === y)) continue;
+      if (test(x, y)) spots.push({ x, y });
+    }
+    return spots;
+  }
+
+  const lureSpots = (game) => openSpots(game, (x, y) => game.map.biomes[y][x] === "Darklands");
+
+  function swarmUnit(game, unit) {
+    const hand = game.basicCards?.[unit.player - 1]?.hand || [];
+    return game.units.find((item) => item.player === unit.player && !item.location && item.alive !== false && hand.includes(`unit:${item.id}`)
+      && (item.tags || []).some((tag) => tag.toLowerCase() === "insectoid"));
+  }
+
+  // Swarm and Mobilized Mycelium pick an empty space instead of a Mythos.
+  function manaTiles(game, unit, ability) {
+    const rule = targetedManaInfo(ability);
+    if (!rule?.tile || !unit?.location || needsCharge(unit, ability)) return [];
+    if (rule.tile === "swarm") return swarmUnit(game, unit) ? openSpots(game, (x, y) => map.neighbors(unit.x, unit.y).some((spot) => spot.x === x && spot.y === y)) : [];
+    return openSpots(game, (x, y) => game.map.biomes[y][x] === "Woodlands");
   }
 
   function displayText(ability) {
@@ -30,6 +77,8 @@
   }
 
   function targetedManaMessage(unit, target, result) {
+    if (result.summoned) return `${unit.name} uses ${result.name}, summoning ${result.summoned}.`;
+    if (result.lured != null) return `${unit.name} uses ${result.name}, pulling ${target.name} into the Darklands${result.defeated ? " where it is defeated" : ""}.`;
     const start = `${unit.name} uses ${result.name} on ${target.name}`;
     if (!result.hit) return `${start}, but misses.`;
     if (result.attackOutcome) return `${unit.name} uses ${result.name} on ${target.name}. ${result.attackOutcome}`;
@@ -43,7 +92,7 @@
 
   function targetedManaTargets(game, unit, ability) {
     const rule = targetedManaInfo(ability);
-    if (!rule || !unit?.location || (rule.woodlands && game.map.biomes[unit.y][unit.x] !== "Woodlands")) return [];
+    if (!rule || rule.tile || !unit?.location || needsCharge(unit, ability) || (rule.lure && !lureSpots(game).length) || (rule.woodlands && game.map.biomes[unit.y][unit.x] !== "Woodlands")) return [];
     return game.units.filter((target) => target.alive && target.location && (!rule.damage || rule.biomeBlast || target.id !== unit.id)
       && (!rule.ally || (target.player === unit.player && target.id !== unit.id)) && (!rule.heal || target.health < target.maxHealth)
       && (!rule.darklands || game.map.biomes[target.y][target.x] === "Darklands")
@@ -85,6 +134,7 @@
     const name = ability?.name?.trim().toLowerCase();
     if (name === "whirling edge") return adjacent;
     // Blizzard sticks every enemy Mythos standing in a Glacial biome.
+    if (name === "light speed") return [];
     if (name === "blizzard") return game.units.filter((other) => other.alive && other.location && other.player !== unit.player
       && !other.stuck && game.map.biomes[other.y][other.x] === "Glacial");
     return adjacent.filter((other) => other.player === unit.player);
@@ -95,7 +145,8 @@
   }
 
   function canUseSelfMana(game, unit, ability) {
-    if (!isMana(ability)) return false;
+    if (!isMana(ability) || needsCharge(unit, ability)) return false;
+    if (ability.name.trim().toLowerCase() === "light speed") return !game.lightSpeed?.[unit.player - 1];
     const whirling = ability.name.trim().toLowerCase() === "whirling edge";
     return manaTargets(game, unit, ability).length > 0 || (whirling && whirlingObjectives(game, unit).length > 0);
   }
@@ -108,11 +159,15 @@
       || game.mana[unit.player - 1] < cost || unit.manaAbilitiesUsed?.includes(ability.name)
       || !canUseSelfMana(game, unit, ability)) return false;
     const targets = manaTargets(game, unit, ability);
+    spendCharge(unit, ability);
     game.mana[unit.player - 1] -= cost;
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
     if (ability.name.trim().toLowerCase() === "whirling edge") {
       for (const target of targets) hooks.damage?.(target);
       for (const objective of whirlingObjectives(game, unit)) objective.bonus[unit.player - 1] += 1;
+    } else if (ability.name.trim().toLowerCase() === "light speed") {
+      game.lightSpeed = [...(game.lightSpeed || [false, false])];
+      game.lightSpeed[unit.player - 1] = true;
     } else if (ability.name.trim().toLowerCase() === "blizzard") {
       for (const target of targets) target.stuck = true;
     } else for (const target of targets) target.guardianBlessings = [...(target.guardianBlessings || []), unit.player];
@@ -120,6 +175,7 @@
   }
 
   function manaMessage(unit, ability) {
+    if (ability.name.trim().toLowerCase() === "light speed") return `${unit.name} uses ${ability.name}; the next mana card costs 0.`;
     if (ability.name.trim().toLowerCase() === "blizzard") return `${unit.name} uses ${ability.name}, sticking every enemy Mythos in a Glacial biome.`;
     return ability.name.trim().toLowerCase() === "whirling edge"
       ? `${unit.name} uses ${ability.name}, dealing 1 true damage to adjacent Mythos and objectives.`
@@ -263,5 +319,5 @@
     return mana ? `${mana} ${ability.name}` : ability.name;
   }
 
-  return { afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
+  return { openSpots, isChargeAbility, isCharged, canCharge, charge, spendCharge, needsCharge, manaTiles, lureSpots, swarmUnit, afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
 });

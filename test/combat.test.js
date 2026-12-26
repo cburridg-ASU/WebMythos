@@ -413,3 +413,16 @@ test("hex range and damage application", () => {
   assert.equal(result.attackerDefeated, false);
   assert.equal(result.defenderDefeated, true);
 });
+
+test("Under Handed Attack adds a die per other membrane and Commanders Tactics sets allies to 10 defense in Woodlands", () => {
+  const passive = (name) => [{ name, cost: "Passive", text: "x" }];
+  const base = { alive: true, location: "1,1", x: 1, y: 1, id: "a", player: 1, dice: ["melee"], defenseDice: 2, tags: [] };
+  const attacker = { ...base, abilities: passive("Under Handed Attack") };
+  const membrane = { ...base, id: "b", x: 2, y: 1, name: "Membrane", abilities: [] };
+  const commander = { ...base, id: "c", x: 3, y: 1, abilities: passive("Commanders Tactics") };
+  const game = { units: [attacker, membrane, commander], map: { biomes: [["Plains", "Plains", "Plains", "Woodlands"], ["Plains", "Plains", "Plains", "Woodlands"]] } };
+  assert.equal(combat.baseAttackDice(attacker, game).length, 2);
+  assert.equal(combat.defenseDice(membrane, game), 10);
+  game.map.biomes[1][3] = "Plains";
+  assert.equal(combat.defenseDice(membrane, game), 2);
+});

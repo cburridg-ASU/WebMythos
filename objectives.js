@@ -93,7 +93,7 @@ const MythosObjectives = (() => {
   // Damage to an objective adds a permanent point for the attacker.
   function attack(game, MythosCombat, unit, objective, random = Math.random) {
     const range = hexDistance(unit, objective);
-    const result = MythosCombat.resolve(unit, { defenseDice: DEFENSE_DICE, dice: [] }, range, random, game);
+    const result = MythosCombat.resolve(unit, { defenseDice: objective.owner && MythosCombat.commandersTactics?.(game, objective.owner) ? 10 : DEFENSE_DICE, dice: [] }, range, random, game);
     const hit = result.damageToDefender > 0;
     if (hit) objective.bonus[unit.player - 1] += 1;
     updateControl(game);

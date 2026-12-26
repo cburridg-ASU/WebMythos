@@ -277,10 +277,15 @@ const onlineSession = {
     this.pending = true;
     connection.send(JSON.stringify({ type: "action", unitId, actionAbility, targetId, x, y }));
   },
-  useManaAbility(unitId, manaAbility, targetId) {
+  chargeAbility(unitId, chargeAbility) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
     this.pending = true;
-    connection.send(JSON.stringify({ type: "action", unitId, manaAbility, targetId }));
+    connection.send(JSON.stringify({ type: "action", unitId, chargeAbility }));
+  },
+  useManaAbility(unitId, manaAbility, targetId, x, y) {
+    if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "action", unitId, manaAbility, targetId, x, y }));
   },
   finishTurn(unitId) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");

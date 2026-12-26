@@ -201,11 +201,19 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
   if (!unit) return false;
   const deploymentChoice = game.pendingAttackUnitId && game.pendingAttackUnitId === game.deployedUnitId;
+  if (action.chargeAbility != null) {
+    const ability = (unit.abilities || []).find((item) => item.name === action.chargeAbility);
+    if (!MythosAbilities.charge(game, unit, ability)) return false;
+    game.message = `${unit.name} charges ${ability.name} and ends the turn.`;
+    advanceTurn(game, player);
+    return true;
+  }
   if (action.manaAbility != null) {
     const ability = (unit.abilities || []).find((item) => item.name === action.manaAbility);
     if (MythosAbilities.targetedManaInfo(ability)) {
       const target = game.units.find((item) => item.id === action.targetId);
-      const result = BasicCards.useTargetedMana(game, unit, ability, target, random);
+      const spot = Number.isInteger(action.x) && Number.isInteger(action.y) ? { x: action.x, y: action.y } : null;
+      const result = BasicCards.useTargetedMana(game, unit, ability, target, random, spot);
       if (!result) return false;
       MythosObjectives.updateControl(game);
       game.message = MythosAbilities.targetedManaMessage(unit, target, result);
@@ -270,6 +278,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   if (unit.location && game.recentDeployments?.includes(unit.id) && (destination.x !== unit.x || destination.y !== unit.y)) return false;
   if (movementAbility) game.mana[player - 1] -= MythosAbilities.manaCost(movementAbility);
   const wasDeployed = Boolean(unit.location);
+  const from = { x: unit.x, y: unit.y };
   if (!wasDeployed) {
     game.deployedUnitId = unit.id;
     const hand = game.basicCards[player - 1].hand;
@@ -283,6 +292,12 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       return true;
     }
     if (movementAbility) MythosAbilities.afterMovement(game, unit, movementAbility);
+    for (const line of BasicCards.reactionStrikes(game, unit, from, random)) game.message = line;
+    if (!unit.alive) {
+      MythosObjectives.updateControl(game);
+      advanceTurn(game, player);
+      return true;
+    }
   } else {
     unit.x = destination.x;
     unit.y = destination.y;
@@ -298,11 +313,14 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     const combat = MythosCombat.resolve(unit, target, range, random, game);
     if (combat.shieldConsumed) BasicCards.discardEquipment(game, target);
     if (combat.attackerShieldConsumed) BasicCards.discardEquipment(game, unit);
+    const attackerHealthBefore = unit.health;
     const damage = MythosCombat.applyDamage(unit, target, combat);
     for (const defeated of [unit, target]) {
       if (defeated.health > 0) continue;
       BasicCards.defeatUnit(game, defeated);
     }
+    BasicCards.afterDamage(game, unit, attackerHealthBefore);
+    BasicCards.afterDamage(game, target, defenderHealthBefore);
     if (MythosCombat.applyAfterAttack(unit, target, combat.damageToDefender > 0)) damage.outcome += ` ${target.name} is stuck.`;
     game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
     game.message = damage.outcome;
@@ -340,7 +358,7 @@ function submitAction(game, player, action) {
     ? occupant(game, action.x, action.y) : null;
   const attacksObjective = unit && MythosObjectives.attackableObjectives(game, unit)
     .some((objective) => objective.x === action.x && objective.y === action.y);
-  const interruptible = unit && (action.manaAbility != null || action.actionAbility != null || action.ability != null
+  const interruptible = unit && action.chargeAbility == null && (action.manaAbility != null || action.actionAbility != null || action.ability != null
     || (target && target.player !== player) || attacksObjective);
   if (!interruptible) return performAction(game, player, action);
   if (!performAction(structuredClone(game), player, action, () => 0.99)) return false;
