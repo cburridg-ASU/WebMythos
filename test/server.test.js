@@ -1176,3 +1176,42 @@ test("Triple Strike and Evocate trigger when the Mythos is deployed", () => {
   assert.equal(enemy.health, 2);
   assert.equal(zone.hand.length, handBefore + spells.length);
 });
+
+test("Spear of Wrath must be charged on an earlier turn, then deals 1 true damage (3 to Skylands)", () => {
+  const game = createGame("v2-1234abcd");
+  const caster = game.units[0];
+  const target = game.units[6];
+  Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Spear of Wrath", cost: "Charge", text: "x" }] });
+  Object.assign(target, { x: 5, y: 3, location: "5,3", health: 9, maxHealth: 9, biome: "Skylands" });
+  game.board[3][1] = caster.id;
+  game.board[3][5] = target.id;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Spear of Wrath", targetId: target.id }, () => 0), false);
+  assert.equal(performAction(game, 1, { unitId: caster.id, chargeAbility: "Spear of Wrath" }, () => 0), true);
+  assert.equal(game.currentPlayer, 2);
+  game.currentPlayer = 1;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Spear of Wrath", targetId: target.id }, () => 0), true);
+  assert.equal(target.health, 6);
+  assert.equal(caster.charges.length, 0);
+});
+
+test("Light Speed makes the next mana card free", () => {
+  const BasicCards = require("../basic-cards");
+  const game = createGame("v2-1234abcd");
+  game.lightSpeed = [true, false];
+  assert.equal(BasicCards.cardCost(game, 1, { cost: 3 }), 0);
+  assert.equal(BasicCards.cardCost(game, 2, { cost: 3 }), 3);
+});
+
+test("Mobilized Mycelium summons a shroom token in an open Woodlands space", () => {
+  const game = createGame("v2-1234abcd");
+  const caster = game.units[0];
+  Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Mobilized Mycelium", cost: "2 mana", text: "x" }] });
+  game.board[3][1] = caster.id;
+  game.mana[0] = 2;
+  game.map.biomes[3][2] = "Woodlands";
+  const spot = require("../abilities").manaTiles(game, caster, caster.abilities[0])[0];
+  assert.ok(spot);
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Mobilized Mycelium", x: spot.x, y: spot.y }, () => 0), true);
+  assert.ok(game.units.some((item) => item.tokenType === "shroom" && item.x === spot.x && item.y === spot.y));
+  assert.equal(game.mana[0], 0);
+});

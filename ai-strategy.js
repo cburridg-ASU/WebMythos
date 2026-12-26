@@ -177,6 +177,7 @@ const MythosAI = (() => {
       for (const ability of unit.abilities || []) {
         const rule = abilities.targetedManaInfo(ability);
         if ((!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name)) {
+          if (rule && (rule.tile || rule.lure)) continue;
           if (rule && game.mana[player - 1] >= rule.cost) {
             const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player
               && (!rule.biomeBlast || biomeBalance(game, item, player) > 0));

@@ -323,7 +323,7 @@ function basicCardReason(card, player) {
     if (!BasicCards.isImplemented(card)) return `${card.name}'s effect is not implemented yet.`;
     if (window.onlineSession?.inRoom && !window.onlineSession.canRespond(player)) return "Wait for the connection or the previous action.";
     if (state.reaction?.choice || (state.reaction && state.reaction.priority !== player)) return "Wait for priority.";
-    if (state.mana[player - 1] < card.cost) return `Not enough mana to play ${card.name}.`;
+    if (state.mana[player - 1] < BasicCards.cardCost(state, player, card)) return `Not enough mana to play ${card.name}.`;
     if (card.id === "counter-spell" && !state.reaction?.stack.some((entry) => entry.player !== player)) return "There is no opposing spell to counter.";
     if (card.id === "rune-summon" && !MythosObjectives.deploySpots(state, player).length) return "No deployment objective is available.";
     if (card.id === "quick-switch" && !state.basicCards[player - 1].hand.some(UnifiedCards.isUnit)) return "You need a Mythos in your hand.";
@@ -340,7 +340,7 @@ function basicCardReason(card, player) {
   }
   if (state.pendingAttackUnitId && state.pendingAttackUnitId !== state.deployedUnitId) return "Play cards before moving.";
   if (!BasicCards.isImplemented(card)) return `${card.name}'s effect is not implemented yet.`;
-  if (state.mana[player - 1] < card.cost) return `Not enough mana to play ${card.name}.`;
+  if (state.mana[player - 1] < BasicCards.cardCost(state, player, card)) return `Not enough mana to play ${card.name}.`;
   if (card.target === "discard" && !state.basicCards[player - 1].discard.some((ref, index) =>
     BasicCards.discardChoice(state, player, `discard:${index}:${ref}`))) return "No available cards in your discard pile.";
   if (card.target && card.target !== "region" && card.target !== "discard" && !state.units.some((unit) => BasicCards.validTarget(card, player, unit))) {
@@ -872,7 +872,7 @@ function resolveLocalReactionAction(pending) {
   let resolved = false;
   if (unit && action.kind === "mana" && ability && canUseManaAbility(unit, ability, true)) {
     if (MythosAbilities.targetedManaInfo(ability)) {
-      const result = BasicCards.useTargetedMana(state, unit, ability, target);
+      const result = BasicCards.useTargetedMana(state, unit, ability, target, Math.random, Number.isInteger(action.x) ? { x: action.x, y: action.y } : null);
       if (result) {
         addLog(MythosAbilities.targetedManaMessage(unit, target, result));
         resolved = true;
@@ -1298,6 +1298,7 @@ function renderAbilities(container, abilities = [], unit = null) {
     const movement = MythosAbilities.isMovement(ability);
     const action = MythosAbilities.isAction(ability) || MythosAbilities.isHeavySlam(ability);
     const mana = MythosAbilities.isMana(ability) || Boolean(MythosAbilities.targetedManaInfo(ability));
+    const charging = unit && MythosAbilities.needsCharge(unit, ability);
     const element = document.createElement((movement || action || mana) && unit ? "button" : "span");
     const implemented = movement || action || mana || MythosCombat.isAbilityImplemented(ability);
     element.className = `ability-kind ability-kind-${MythosAbilities.kind(ability)}`;
@@ -1313,7 +1314,12 @@ function renderAbilities(container, abilities = [], unit = null) {
       element.disabled = !canUseActionAbility(unit, ability);
       element.addEventListener("click", () => useActionAbility(unit, ability));
     }
-    if (mana && unit) {
+    if (charging) {
+      element.type = "button";
+      element.textContent = `Charge ${ability.name}`;
+      element.disabled = !canChargeAbility(unit, ability);
+      element.addEventListener("click", () => chargeAbility(unit, ability));
+    } else if (mana && unit) {
       element.type = "button";
       element.disabled = !canUseManaAbility(unit, ability);
       element.addEventListener("click", () => useManaAbility(unit, ability));
@@ -1322,13 +1328,29 @@ function renderAbilities(container, abilities = [], unit = null) {
   }));
 }
 
+function canChargeAbility(unit, ability) {
+  return Boolean(MythosAbilities.canCharge(state, unit, ability) && !aiTurnActive() && !MythosCombat.isSilenced(unit)
+    && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
+}
+
+function chargeAbility(unit, ability) {
+  if (!canChargeAbility(unit, ability)) return;
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.chargeAbility(unit.id, ability.name);
+    return;
+  }
+  MythosAbilities.charge(state, unit, ability);
+  addLog(`${unit.name} charges ${ability.name} and ends the turn.`);
+  endTurn();
+}
+
 function canUseManaAbility(unit, ability, resolving = false) {
   const rule = MythosAbilities.targetedManaInfo(ability);
   return Boolean(unit?.alive && unit.location && unit.player === state.currentPlayer && !state.gameOver && !state.reaction && (resolving || !aiTurnActive())
     && !MythosCombat.isSilenced(unit)
     && (!state.pendingAttackUnitId || state.pendingAttackUnitId === state.deployedUnitId)
-    && state.mana[unit.player - 1] >= (rule?.cost || MythosAbilities.manaCost(ability) || 2) && !unit.manaAbilitiesUsed?.includes(ability.name)
-    && (rule ? MythosAbilities.targetedManaTargets(state, unit, ability).length : MythosAbilities.canUseSelfMana(state, unit, ability))
+    && state.mana[unit.player - 1] >= (rule ? rule.cost : MythosAbilities.manaCost(ability)) && !unit.manaAbilitiesUsed?.includes(ability.name)
+    && (rule?.tile ? MythosAbilities.manaTiles(state, unit, ability).length : rule ? MythosAbilities.targetedManaTargets(state, unit, ability).length : MythosAbilities.canUseSelfMana(state, unit, ability))
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
 }
 
@@ -1341,9 +1363,10 @@ function useManaAbility(unit, ability) {
     pendingTargetedMana = { unitId: unit.id, name: ability.name };
     state.selectedId = unit.id;
     state.inspectedId = unit.id;
-    state.reachable = new Map(MythosAbilities.targetedManaTargets(state, unit, ability)
-      .map((target) => [keyFor(target.x, target.y), { x: target.x, y: target.y, occupant: target }]));
-    elements.promptText.textContent = `${ability.name}: choose a highlighted Mythos.`;
+    const tiles = MythosAbilities.targetedManaInfo(ability).tile;
+    state.reachable = new Map(tiles ? MythosAbilities.manaTiles(state, unit, ability).map((spot) => [keyFor(spot.x, spot.y), { x: spot.x, y: spot.y }])
+      : MythosAbilities.targetedManaTargets(state, unit, ability).map((target) => [keyFor(target.x, target.y), { x: target.x, y: target.y, occupant: target }]));
+    elements.promptText.textContent = tiles ? `${ability.name}: choose a highlighted space.` : `${ability.name}: choose a highlighted Mythos.`;
     elements.cancel.hidden = false;
     render();
     return;
@@ -1739,14 +1762,26 @@ function onCellClick(x, y) {
     const choice = pendingTargetedMana;
     const unit = state.units.find((item) => item.id === choice.unitId);
     const ability = unit?.abilities.find((item) => item.name === choice.name);
-    const target = getOccupant(x, y);
-    if (!unit || !ability || !canUseManaAbility(unit, ability) || !MythosAbilities.targetedManaTargets(state, unit, ability).includes(target)) {
+    const rule = ability && MythosAbilities.targetedManaInfo(ability);
+    const target = rule?.tile ? null : choice.targetId ? state.units.find((item) => item.id === choice.targetId) : getOccupant(x, y);
+    const valid = rule?.tile ? MythosAbilities.manaTiles(state, unit, ability).some((spot) => spot.x === x && spot.y === y)
+      : choice.targetId ? MythosAbilities.lureSpots(state).some((spot) => spot.x === x && spot.y === y)
+        : MythosAbilities.targetedManaTargets(state, unit, ability).includes(target);
+    if (!unit || !ability || !canUseManaAbility(unit, ability) || !valid) {
       showToast("Choose a highlighted ability target.");
       return;
     }
+    if (rule.lure && !choice.targetId) {
+      pendingTargetedMana = { ...choice, targetId: target.id };
+      state.reachable = new Map(MythosAbilities.lureSpots(state).map((spot) => [keyFor(spot.x, spot.y), { x: spot.x, y: spot.y }]));
+      elements.promptText.textContent = `${ability.name}: choose an empty Darklands space.`;
+      render();
+      return;
+    }
     pendingTargetedMana = null;
-    if (window.onlineSession?.inRoom) window.onlineSession.useManaAbility(unit.id, ability.name, target.id);
-    else beginLocalReactionAction({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id });
+    const spot = rule.tile || rule.lure ? { x, y } : {};
+    if (window.onlineSession?.inRoom) window.onlineSession.useManaAbility(unit.id, ability.name, target?.id, spot.x, spot.y);
+    else beginLocalReactionAction({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target?.id, x: spot.x, y: spot.y });
     return;
   }
   if (pendingMovementAbility) {
@@ -1866,6 +1901,7 @@ function moveUnit(unit, x, y, ability = null) {
     return;
   }
   if (ability) state.mana[unit.player - 1] -= MythosAbilities.manaCost(ability);
+  const from = { x: unit.x, y: unit.y };
   MoveAnimation.hint(unit.id, { ability: ability?.name, path });
   if (!BasicCards.moveAlong(state, unit, path)) {
     addLog(`${unit.name} is defeated by Cursed Trinket.`);
@@ -1874,6 +1910,12 @@ function moveUnit(unit, x, y, ability = null) {
   }
   addLog(`${unit.name} moves across the field.`);
   if (ability && MythosAbilities.afterMovement(state, unit, ability)) addLog(`${unit.name} gains evasion.`);
+  for (const line of BasicCards.reactionStrikes(state, unit, from)) addLog(line);
+  if (!unit.alive) {
+    MythosObjectives.updateControl(state);
+    endTurn();
+    return;
+  }
 
   finishMovement(unit);
 }
@@ -1936,11 +1978,14 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
   const combat = MythosCombat.resolve(attacker, defender, range, Math.random, state);
   if (combat.shieldConsumed) BasicCards.discardEquipment(state, defender);
   if (combat.attackerShieldConsumed) BasicCards.discardEquipment(state, attacker);
+  const attackerHealthBefore = attacker.health;
   const damage = MythosCombat.applyDamage(attacker, defender, combat);
   for (const defeated of [attacker, defender]) {
     if (defeated.health > 0) continue;
     BasicCards.defeatUnit(state, defeated);
   }
+  BasicCards.afterDamage(state, attacker, attackerHealthBefore);
+  BasicCards.afterDamage(state, defender, defenderHealthBefore);
   if (MythosCombat.applyAfterAttack(attacker, defender, combat.damageToDefender > 0)) damage.outcome += ` ${defender.name} is stuck.`;
   const duel = { attackerPosition: { x: approach.x, y: approach.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: attacker.health, attackerMaxHealth: attacker.maxHealth, defenderHealth: defender.health, defenderMaxHealth: defender.maxHealth, range, attackerName: attacker.name, defenderName: defender.name, attackerPlayer: attacker.player, defenderPlayer: defender.player, attackerImage: attacker.image, defenderImage: defender.image, outcome: damage.outcome };
   setDuelDisplay(duel);
