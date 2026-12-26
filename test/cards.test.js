@@ -277,3 +277,29 @@ test("Mythos artwork can be flipped horizontally without changing its size or po
   assert.equal(render({ mythosRotation: Infinity })[1].style.transform, "scale(1)");
   assert.match(errors[1], /Invalid card background mythosRotation for Example/);
 });
+
+test("placeholder orig1 backgrounds borrow a similar biome's art, except Hydrake", () => {
+  class Element {
+    constructor() { this.children = []; this.style = {}; this.attributes = {}; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute(name, value) { this.attributes[name] = value; }
+  }
+  const document = { createElement: () => new Element(), createTextNode: (text) => text };
+  const layouts = {
+    New: { background: "orig1.png" }, Hydrake: { background: "orig1.png" },
+    Reef: { background: "orig5.png", height: 90 }, Dune: { background: "orig6.png" },
+  };
+  const data = { catalog: [
+    { name: "New", biome: "Desert" }, { name: "Hydrake", biome: "Desert" },
+    { name: "Reef", biome: "Ocean" }, { name: "Dune", biome: "Desert" },
+  ] };
+  const card = cardModule(document, undefined, console, data);
+  const background = (name) => {
+    const target = new Element();
+    card.render(target, { name, biome: "Desert", image: "x.png", baseStats: { health: 1, move: 1, defenseDice: 1, dice: [] }, abilities: [] }, [], layouts);
+    return target.children[0].children[0].children[0].src;
+  };
+  assert.equal(background("New"), "assets/backgrounds/orig6.png");
+  assert.equal(background("Hydrake"), "assets/backgrounds/orig1.png");
+});
