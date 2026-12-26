@@ -146,3 +146,30 @@ test("new profile names are limited to 20 characters without discarding older pr
   assert.equal(saved.name, newName);
   assert.deepEqual(saved.teams["1"], savedTeam);
 });
+
+test("new profiles get the starter deck when the catalog has its cards, and four slots switch the active deck", () => {
+  const base = MythosData.catalog.slice(0, 5);
+  const names = ["Dum Roc", "Leawi", "Stagger", "Hyemire", "Tatsu"];
+  const added = base.map((item, index) => ({ ...item, id: `starter-${index}`, name: names[index] }));
+  const basic = require("../basic-cards");
+  const missing = ["inventory", "healing-potion", "rune-summon", "quick-switch", "mana-potion", "hunters-bow"].filter((id) => !basic.byId.has(id));
+  MythosData.catalog.push(...added);
+  try {
+    const { session, storage } = fixture({ name: "Player", avatar: 0 });
+    if (!missing.length) assert.equal(session.getDeck(1).length, 20);
+    else assert.equal(UnifiedCards.starterDeck(), null);
+    const first = UnifiedCards.fill([]);
+    const second = UnifiedCards.fill([]);
+    assert.equal(session.saveDeck(1, first, 0), true);
+    assert.equal(session.saveDeck(1, second, 2), true);
+    assert.equal(session.activeSlot(1), 2);
+    assert.deepEqual(Array.from(session.getDeck(1)), second);
+    assert.equal(session.getSlot(1), null);
+    assert.equal(session.activateSlot(1, 0), true);
+    assert.deepEqual(Array.from(session.getDeck(1)), first);
+    assert.equal(session.activateSlot(1, 1), false);
+    assert.equal(JSON.parse(storage.getItem("mythos.profile.v1")).slots.length, 4);
+  } finally {
+    MythosData.catalog.splice(MythosData.catalog.length - added.length, added.length);
+  }
+});
