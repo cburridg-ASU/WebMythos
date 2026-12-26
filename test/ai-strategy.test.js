@@ -311,3 +311,30 @@ test("mana and aggressive styles choose movement destinations for their objectiv
   assert.ok(require("../combat").hexDistance(mana, center) < require("../combat").hexDistance(aggressive, center));
   assert.ok(require("../combat").hexDistance(aggressive, state.positions.goals[2]) < require("../combat").hexDistance(mana, state.positions.goals[2]));
 });
+
+test("AI charges Spear of Wrath, then spends the charge on its target", () => {
+  const state = cardGame();
+  const ally = place(state, 2, 2, 3);
+  const enemy = place(state, 1, 5, 3);
+  const spear = { name: "Spear of Wrath", cost: "Charge", text: "x" };
+  ally.abilities = [spear];
+  assert.deepEqual(AI.abilityAction(state, 2), { kind: "charge", unitId: ally.id, name: spear.name });
+  require("../abilities").charge(state, ally, spear);
+  state.currentPlayer = 2;
+  assert.deepEqual(AI.abilityAction(state, 2), { kind: "mana", unitId: ally.id, name: spear.name, targetId: enemy.id });
+});
+
+test("AI plays Swarm with its strongest insectoid and counts Horn Charge in enemy reach", () => {
+  const state = cardGame();
+  const ally = place(state, 2, 2, 3);
+  const swarm = { name: "Swarm", cost: "2 Mana", text: "x" };
+  ally.abilities = [swarm];
+  const bugs = state.units.filter((item) => item.player === 2 && item !== ally).slice(0, 2);
+  bugs.forEach((bug, index) => { bug.tags = ["Insectoid"]; bug.health = 2 + index; });
+  state.basicCards[1].hand = bugs.map((bug) => UnifiedCards.unitRef(bug.id));
+  state.mana[1] = 2;
+  const action = AI.abilityAction(state, 2);
+  assert.equal(action.name, "Swarm");
+  assert.ok(bugs.some((bug) => bug.id === action.choiceId));
+  assert.equal(AI.reach({ move: 2, abilities: [{ name: "Horn Charge" }] }), 5);
+});

@@ -212,7 +212,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     const ability = (unit.abilities || []).find((item) => item.name === action.manaAbility);
     if (MythosAbilities.targetedManaInfo(ability)) {
       const target = game.units.find((item) => item.id === action.targetId);
-      const spot = Number.isInteger(action.x) && Number.isInteger(action.y) ? { x: action.x, y: action.y } : null;
+      const spot = Number.isInteger(action.x) && Number.isInteger(action.y) ? { x: action.x, y: action.y, choiceId: action.choiceId } : null;
       const result = BasicCards.useTargetedMana(game, unit, ability, target, random, spot);
       if (!result) return false;
       MythosObjectives.updateControl(game);

@@ -504,8 +504,8 @@
   }
 
   const SHROOM_TOKENS = {
-    guard: { name: "Shroom Guard", image: "assets/monsters/Unused/16Shroom Brute_Idle.png", mythosId: "16", health: 4, dice: ["melee", "melee"], defenseDice: 4, move: 1 },
-    troop: { name: "Shroom Troop", image: "assets/monsters/Unused/15Shroomling_Idle.png", mythosId: "15", health: 2, dice: ["melee", "melee", "melee"], defenseDice: 2, move: 2 },
+    guard: { name: "Shroom Guard", image: "assets/monsters/Unused/16Shroom Brute_Idle.png", mythosId: "16", health: 2, dice: [], defenseDice: 8, move: 1 },
+    troop: { name: "Shroom Troop", image: "assets/monsters/Unused/15Shroomling_Idle.png", mythosId: "15", health: 2, dice: ["melee", "melee", "melee", "melee"], defenseDice: 2, move: 2 },
   };
 
   function placeUnit(game, unit, x, y) {
@@ -529,9 +529,9 @@
     return token;
   }
 
-  function summonFromHand(game, unit, x, y) {
+  function summonFromHand(game, unit, x, y, choiceId = null) {
     const hand = game.basicCards[unit.player - 1].hand;
-    const summoned = abilities.swarmUnit(game, unit);
+    const summoned = abilities.swarmUnit(game, unit, choiceId);
     hand.splice(hand.indexOf(`unit:${summoned.id}`), 1);
     placeUnit(game, summoned, x, y);
     return summoned;
@@ -542,8 +542,11 @@
     if (!unit.alive || !unit.location || unit.health >= healthBefore || !combat.hasAbility(unit, "snotosis")) return null;
     const spot = abilities.openSpots?.(game, (x, y) => mythosMap.neighbors(unit.x, unit.y).some((cell) => cell.x === x && cell.y === y))[0];
     const zone = game.basicCards[unit.player - 1];
-    const copy = game.units.find((item) => item.id !== unit.id && item.player === unit.player && item.mythosId === unit.mythosId && !item.location
-      && (zone.deck.includes(`unit:${item.id}`) || (item.alive === false && zone.discard.includes(mythosData.mythosRef(item.mythosId)))));
+    const inReserve = (item) => item.id !== unit.id && item.player === unit.player && !item.location
+      && (zone.deck.includes(`unit:${item.id}`) || (item.alive === false && zone.discard.includes(mythosData.mythosRef(item.mythosId))));
+    const similar = (item) => (item.tags || []).some((tag) => tag !== "Token" && (unit.tags || []).includes(tag));
+    // A duplicate is preferred; otherwise a similar Mythos (shared tag) is pulled instead.
+    const copy = game.units.find((item) => inReserve(item) && item.mythosId === unit.mythosId) || game.units.find((item) => inReserve(item) && similar(item));
     if (!spot || !copy) return null;
     const deckIndex = zone.deck.indexOf(`unit:${copy.id}`);
     if (deckIndex >= 0) zone.deck.splice(deckIndex, 1);
@@ -554,11 +557,30 @@
     return copy;
   }
 
-  // Nemato Shock: an enemy that ends its move newly adjacent is attacked for free.
-  function reactionStrikes(game, mover, from, random = Math.random) {
+  // Nemato Shock: the owner may attack an enemy that ends its move newly adjacent.
+  function shockers(game, mover, from) {
+    return game.units.filter((item) => item.alive && item.location && item.player !== mover.player && combat.hasAbility(item, "nemato shock", game)
+      && mover.alive && mover.location && combat.hexDistance(item, mover) === 1 && combat.hexDistance(item, from) !== 1);
+  }
+
+  // Estimates whether striking is a good trade; used when nobody can be asked (AI and online games).
+  function shockWorthwhile(game, striker, mover) {
+    if (combat.hasAbility(mover, "thorns", game)) return false;
+    let dealt = 0;
+    let taken = 0;
+    for (let trial = 0; trial < 30; trial++) {
+      const duel = combat.resolve(striker, mover, 1, Math.random, game);
+      dealt += Math.min(duel.damageToDefender, mover.health);
+      taken += Math.min(duel.damageToAttacker, striker.health);
+    }
+    return dealt > taken && taken / 30 < striker.health;
+  }
+
+  function reactionStrikes(game, mover, from, random = Math.random, decide = null) {
     const messages = [];
-    for (const striker of game.units.filter((item) => item.alive && item.location && item.player !== mover.player && combat.hasAbility(item, "nemato shock"))) {
-      if (!mover.alive || !mover.location || combat.hexDistance(striker, mover) !== 1 || combat.hexDistance(striker, from) === 1) continue;
+    for (const striker of shockers(game, mover, from)) {
+      if (!mover.alive || !mover.location) break;
+      if (!(decide ? decide(striker, mover) : shockWorthwhile(game, striker, mover))) continue;
       const duel = combat.resolve(striker, mover, 1, random, game);
       if (duel.shieldConsumed) discardEquipment(game, mover);
       if (duel.attackerShieldConsumed) discardEquipment(game, striker);
@@ -587,6 +609,7 @@
     if (!rule || !unit.alive || !unit.location || combat.isSilenced(unit) || game.gameOver || game.currentPlayer !== unit.player
       || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)
       || game.mana[unit.player - 1] < rule.cost || unit.manaAbilitiesUsed?.includes(ability.name)
+      || (rule.tile === "swarm" && spot?.choiceId != null && !abilities.swarmUnit(game, unit, spot.choiceId))
       || (rule.tile ? !abilities.manaTiles(game, unit, ability).some((tile) => tile.x === spot?.x && tile.y === spot?.y) : !abilities.targetedManaTargets(game, unit, ability).includes(target))
       || (rule.lure && !abilities.lureSpots(game).some((tile) => tile.x === spot?.x && tile.y === spot?.y))) return null;
     abilities.spendCharge(unit, ability);
@@ -594,7 +617,7 @@
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
     if (rule.accuracy && random() >= rule.accuracy) return { hit: false, name: ability.name };
     if (rule.tile) {
-      const summoned = rule.tile === "swarm" ? summonFromHand(game, unit, spot.x, spot.y) : summonShroom(game, unit.player, spot.x, spot.y);
+      const summoned = rule.tile === "swarm" ? summonFromHand(game, unit, spot.x, spot.y, spot.choiceId) : summonShroom(game, unit.player, spot.x, spot.y);
       return { hit: true, name: ability.name, summoned: summoned.name };
     }
     if (rule.lure) {
@@ -875,6 +898,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, reactionStrikes, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
+    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, reactionStrikes, shockers, shockWorthwhile, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
   };
 });
