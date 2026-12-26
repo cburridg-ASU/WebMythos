@@ -58,17 +58,23 @@
 
   const lureSpots = (game) => openSpots(game, (x, y) => game.map.biomes[y][x] === "Darklands");
 
-  function swarmUnit(game, unit) {
+  // Every Insectoid Mythos in hand can be summoned by Swarm.
+  function swarmChoices(game, unit) {
     const hand = game.basicCards?.[unit.player - 1]?.hand || [];
-    return game.units.find((item) => item.player === unit.player && !item.location && item.alive !== false && hand.includes(`unit:${item.id}`)
+    return game.units.filter((item) => item.player === unit.player && !item.location && item.alive !== false && hand.includes(`unit:${item.id}`)
       && (item.tags || []).some((tag) => tag.toLowerCase() === "insectoid"));
   }
+
+  const swarmUnit = (game, unit, choiceId = null) => {
+    const choices = swarmChoices(game, unit);
+    return choices.find((item) => item.id === choiceId) || (choiceId == null ? choices[0] : undefined);
+  };
 
   // Swarm and Mobilized Mycelium pick an empty space instead of a Mythos.
   function manaTiles(game, unit, ability) {
     const rule = targetedManaInfo(ability);
     if (!rule?.tile || !unit?.location || needsCharge(unit, ability)) return [];
-    if (rule.tile === "swarm") return swarmUnit(game, unit) ? openSpots(game, (x, y) => map.neighbors(unit.x, unit.y).some((spot) => spot.x === x && spot.y === y)) : [];
+    if (rule.tile === "swarm") return swarmChoices(game, unit).length ? openSpots(game, (x, y) => map.neighbors(unit.x, unit.y).some((spot) => spot.x === x && spot.y === y)) : [];
     return openSpots(game, (x, y) => game.map.biomes[y][x] === "Woodlands");
   }
 
@@ -319,5 +325,5 @@
     return mana ? `${mana} ${ability.name}` : ability.name;
   }
 
-  return { openSpots, isChargeAbility, isCharged, canCharge, charge, spendCharge, needsCharge, manaTiles, lureSpots, swarmUnit, afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
+  return { openSpots, isChargeAbility, isCharged, canCharge, charge, spendCharge, needsCharge, manaTiles, lureSpots, swarmUnit, swarmChoices, afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
 });

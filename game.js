@@ -872,7 +872,7 @@ function resolveLocalReactionAction(pending) {
   let resolved = false;
   if (unit && action.kind === "mana" && ability && canUseManaAbility(unit, ability, true)) {
     if (MythosAbilities.targetedManaInfo(ability)) {
-      const result = BasicCards.useTargetedMana(state, unit, ability, target, Math.random, Number.isInteger(action.x) ? { x: action.x, y: action.y } : null);
+      const result = BasicCards.useTargetedMana(state, unit, ability, target, Math.random, Number.isInteger(action.x) ? { x: action.x, y: action.y, choiceId: action.choiceId } : null);
       if (result) {
         addLog(MythosAbilities.targetedManaMessage(unit, target, result));
         resolved = true;
@@ -1354,13 +1354,43 @@ function canUseManaAbility(unit, ability, resolving = false) {
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
 }
 
-function useManaAbility(unit, ability) {
+function chooseMythos(title, options) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "choice-dialog";
+    const heading = document.createElement("p");
+    heading.textContent = title;
+    const buttons = options.map((option) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${option.name} (${option.health} HP, ${option.dice.length} dice)`;
+      button.addEventListener("click", () => { dialog.close(); resolve(option.id); });
+      return button;
+    });
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { dialog.close(); resolve(null); });
+    dialog.append(heading, ...buttons, cancel);
+    dialog.addEventListener("close", () => { dialog.remove(); resolve(null); });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+async function useManaAbility(unit, ability) {
   if (!canUseManaAbility(unit, ability)) return;
+  let choiceId = null;
+  if (MythosAbilities.targetedManaInfo(ability)?.tile === "swarm") {
+    const options = MythosAbilities.swarmChoices(state, unit);
+    choiceId = options.length > 1 ? await chooseMythos(`${ability.name}: choose a Mythos from your hand.`, options) : options[0]?.id;
+    if (!choiceId || !canUseManaAbility(unit, ability)) return;
+  }
   if (MythosAbilities.targetedManaInfo(ability)) {
     selectedBasicCard = null;
     pendingMovementAbility = null;
     pendingHeavySlam = null;
-    pendingTargetedMana = { unitId: unit.id, name: ability.name };
+    pendingTargetedMana = { unitId: unit.id, name: ability.name, choiceId };
     state.selectedId = unit.id;
     state.inspectedId = unit.id;
     const tiles = MythosAbilities.targetedManaInfo(ability).tile;
@@ -1779,9 +1809,9 @@ function onCellClick(x, y) {
       return;
     }
     pendingTargetedMana = null;
-    const spot = rule.tile || rule.lure ? { x, y } : {};
-    if (window.onlineSession?.inRoom) window.onlineSession.useManaAbility(unit.id, ability.name, target?.id, spot.x, spot.y);
-    else beginLocalReactionAction({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target?.id, x: spot.x, y: spot.y });
+    const spot = rule.tile || rule.lure ? { x, y, choiceId: choice.choiceId } : {};
+    if (window.onlineSession?.inRoom) window.onlineSession.useManaAbility(unit.id, ability.name, target?.id, spot.x, spot.y, spot.choiceId);
+    else beginLocalReactionAction({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target?.id, x: spot.x, y: spot.y, choiceId: spot.choiceId });
     return;
   }
   if (pendingMovementAbility) {
@@ -1910,7 +1940,7 @@ function moveUnit(unit, x, y, ability = null) {
   }
   addLog(`${unit.name} moves across the field.`);
   if (ability && MythosAbilities.afterMovement(state, unit, ability)) addLog(`${unit.name} gains evasion.`);
-  for (const line of BasicCards.reactionStrikes(state, unit, from)) addLog(line);
+  for (const line of BasicCards.reactionStrikes(state, unit, from, Math.random, askShock)) addLog(line);
   if (!unit.alive) {
     MythosObjectives.updateControl(state);
     endTurn();
@@ -1918,6 +1948,12 @@ function moveUnit(unit, x, y, ability = null) {
   }
 
   finishMovement(unit);
+}
+
+// Nemato Shock is optional; the AI judges the trade itself and humans are asked.
+function askShock(striker, mover) {
+  if (localAI && striker.player === 2) return BasicCards.shockWorthwhile(state, striker, mover);
+  return window.confirm(`${striker.name} can use Nemato Shock on ${mover.name} (${striker.health} HP vs ${mover.health} HP). Attack?`);
 }
 
 function finishMovement(unit) {
@@ -2017,7 +2053,10 @@ function endTurn() {
   if (state.currentPlayer === 2) state.round += 1;
   if (extraTurn) addLog(`Player ${state.currentPlayer} takes an additional turn with Ravage.`);
   else state.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
-  if (state.currentPlayer === 2) aiMemory.usedCards.clear();
+  if (state.currentPlayer === 2) {
+    aiMemory.usedCards.clear();
+    aiMemory.chargeCooldown = Math.max(0, aiMemory.chargeCooldown - 1);
+  }
   MythosAbilities.startTurn(state, state.currentPlayer);
   if (!BasicCards.draw(state.basicCards[state.currentPlayer - 1])) {
     finishGame(state.currentPlayer === 1 ? 2 : 1, `Player ${state.currentPlayer} could not draw a card.`);
@@ -2058,7 +2097,7 @@ function endTurn() {
 // Each match the AI favors defending, rushing the goal, or controlling mana.
 function newAIMemory() {
   const styles = ["defensive", "aggressive", "mana"];
-  return { front: null, stalled: 0, style: styles[Math.floor(Math.random() * styles.length)], usedCards: new Set() };
+  return { front: null, stalled: 0, style: styles[Math.floor(Math.random() * styles.length)], usedCards: new Set(), chargeCooldown: 0 };
 }
 
 // Positive tilt means slow and bulky (defender); negative means fast and hard-hitting (attacker).
@@ -2154,13 +2193,15 @@ function takeAITurn() {
   const bench = state.deployedUnitId ? [] : mine.filter((unit) => !unit.location && hand.includes(UnifiedCards.unitRef(unit.id)));
   const openSpawns = bench.length ? MythosObjectives.deploySpots(state, 2) : [];
   const home = state.positions.goals[1];
-  const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && MythosCombat.hexDistance(unit, home) <= unit.move + 2);
+  const rushers = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location && MythosCombat.hexDistance(unit, home) <= MythosAI.reach(unit) + 2);
   const blocker = mine.find((unit) => unit.location && unit.x === home.x && unit.y === home.y);
   const defensive = aiMemory.style === "defensive";
   const defenders = inPlay.filter((unit) => aiTilt(unit) > 0);
   const wantBase = !blocker && (rushers.length > 0 || defensive || defenders.length > 0);
-  const immediateGoalThreat = !blocker && rushers.some((unit) => MythosCombat.hexDistance(unit, home) <= unit.move);
-  const choice = MythosAI.turnAction(state, 2, aiMemory.usedCards, aiMemory.style);
+  const immediateGoalThreat = !blocker && rushers.some((unit) => MythosCombat.hexDistance(unit, home) <= MythosAI.reach(unit));
+  let choice = MythosAI.turnAction(state, 2, aiMemory.usedCards, aiMemory.style);
+  // Charging costs the whole turn, so leave a turn to advance between charges.
+  if (choice?.kind === "charge" && aiMemory.chargeCooldown > 0) choice = null;
   const chosenCard = choice?.type === "card" ? BasicCards.get(hand[choice.index], state) : null;
   const instantManaWin = chosenCard?.id === "mana-potion" && state.mana[1] - chosenCard.cost + 4 >= MythosObjectives.WIN_MANA;
   const abilityGoalWin = choice?.type === "ability" && choice.kind === "movement" && choice.x === goal.x && choice.y === goal.y;
@@ -2207,6 +2248,15 @@ function takeAITurn() {
   }
   if (choice?.type === "ability") {
     const { type, ...action } = choice;
+    if (action.kind === "charge") {
+      const unit = state.units.find((item) => item.id === action.unitId);
+      const ability = unit?.abilities.find((item) => item.name === action.name);
+      aiMemory.chargeCooldown = 2;
+      if (!unit || !MythosAbilities.charge(state, unit, ability)) return endTurn();
+      addLog(`${unit.name} charges ${ability.name} and ends the turn.`);
+      endTurn();
+      return;
+    }
     beginLocalReactionAction(action);
     return;
   }
