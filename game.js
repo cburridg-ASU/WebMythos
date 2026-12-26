@@ -834,7 +834,10 @@ function scheduleReactionAI() {
       const choice = MythosAI.spellChoice(state, 2, aiMemory.style);
       if (choice === null || !BasicCards.chooseSpell(state, 2, choice)) {
         console.error("AI could not make its spell choice.", state.reaction.choice);
-        showToast("AI could not make its spell choice.");
+        BasicCards.abandonChoice(state);
+        render();
+        scheduleReactionAI();
+        if (!state.reaction && aiTurnActive()) scheduleAI();
         return;
       }
       addLog(state.message);
@@ -853,7 +856,10 @@ function scheduleReactionAI() {
 }
 
 function beginLocalReactionAction(action) {
-  if (!BasicCards.beginReaction(state, state.currentPlayer, action)) return;
+  if (!BasicCards.beginReaction(state, state.currentPlayer, action)) {
+    if (aiTurnActive()) endTurn();
+    return;
+  }
   selectedBasicCard = null;
   pendingMovementAbility = null;
   pendingTargetedMana = null;
@@ -917,6 +923,10 @@ function resolveLocalReactionAction(pending) {
     }
   }
   if (!resolved) addLog("The pending action can no longer resolve.");
+  if (aiTurnActive() && !resolved && (aiMemory.failures += 1) >= 2) {
+    endTurn();
+    return;
+  }
   if (state.pendingAttackUnitId) {
     const active = state.units.find((item) => item.id === state.pendingAttackUnitId && item.alive && item.location);
     state.selectedId = active?.id || null;
@@ -2069,6 +2079,8 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
     : MythosAbilities.movementOptions(state, attacker, BasicCards.movementAllowance(state, attacker)).get(keyFor(approach.x, approach.y))?.path;
   if (!path) {
     showToast("That attack approach is no longer available.");
+    if (aiTurnActive()) endTurn();
+    else render();
     return;
   }
   MoveAnimation.hint(attacker.id, { path });
@@ -2106,6 +2118,7 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
 }
 
 function endTurn() {
+  aiMemory.failures = 0;
   localSpellHand = null;
   pendingMovementAbility = null;
   pendingTargetedMana = null;
@@ -2175,7 +2188,7 @@ function endTurn() {
 // Each match the AI favors defending, rushing the goal, or controlling mana.
 function newAIMemory() {
   const styles = ["defensive", "aggressive", "mana"];
-  return { front: null, stalled: 0, style: styles[Math.floor(Math.random() * styles.length)], usedCards: new Set(), chargeCooldown: 0 };
+  return { front: null, stalled: 0, style: styles[Math.floor(Math.random() * styles.length)], usedCards: new Set(), chargeCooldown: 0, failures: 0 };
 }
 
 // Positive tilt means slow and bulky (defender); negative means fast and hard-hitting (attacker).
@@ -2278,8 +2291,12 @@ function takeAITurn() {
   const wantBase = !blocker && (rushers.length > 0 || defensive || defenders.length > 0);
   const immediateGoalThreat = !blocker && rushers.some((unit) => MythosCombat.hexDistance(unit, home) <= MythosAI.reach(unit));
   let choice = MythosAI.turnAction(state, 2, aiMemory.usedCards, aiMemory.style);
-  // Charging costs the whole turn, so leave a turn to advance between charges.
-  if (choice?.kind === "charge" && aiMemory.chargeCooldown > 0) choice = null;
+  // Charging costs the whole turn, so leave a turn to advance between charges, and only
+  // use it to stall when every available attack would be a losing trade.
+  if (choice?.kind === "charge") {
+    const outlook = MythosAI.attackOutlook(state, inPlay, collectReachable);
+    if (aiMemory.chargeCooldown > 0 || outlook.favorable || !outlook.any) choice = null;
+  }
   const chosenCard = choice?.type === "card" ? BasicCards.get(hand[choice.index], state) : null;
   const instantManaWin = chosenCard?.id === "mana-potion" && state.mana[1] - chosenCard.cost + 4 >= MythosObjectives.WIN_MANA;
   const abilityGoalWin = choice?.type === "ability" && choice.kind === "movement" && choice.x === goal.x && choice.y === goal.y;
@@ -2438,6 +2455,29 @@ function takeAITurn() {
   else endTurn();
   if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
 }
+
+// Safety net: if the AI's turn stops progressing, nudge it, and as a last resort end its turn.
+let aiWatch = { signature: "", ticks: 0 };
+setInterval(() => {
+  if (!aiTurnActive() || state.summonChoice || elements.combatOverlay.open || combatMapTimer || combatDeferred || MoveAnimation.remaining()) { aiWatch.ticks = 0; return; }
+  const waitingOnHuman = state.reaction && (state.reaction.choice ? state.reaction.choice.player !== 2 : state.reaction.priority !== 2);
+  if (waitingOnHuman) { aiWatch.ticks = 0; return; }
+  const signature = JSON.stringify([state.moveCount, state.pendingAttackUnitId, state.mana, state.reaction?.stack.length, state.reaction?.passes, state.reaction?.priority,
+    state.units.map((unit) => `${unit.x},${unit.y},${unit.health}`).join(";"), state.basicCards.map((zone) => zone.hand.length)]);
+  if (signature !== aiWatch.signature) { aiWatch = { signature, ticks: 0 }; return; }
+  aiWatch.ticks += 1;
+  if (aiWatch.ticks === 2) {
+    if (state.reaction) scheduleReactionAI();
+    else scheduleAI();
+  } else if (aiWatch.ticks >= 4) {
+    aiWatch.ticks = 0;
+    if (state.reaction) BasicCards.abandonChoice(state, true);
+    if (!state.reaction) {
+      addLog("The AI could not find a play and ends its turn.");
+      endTurn();
+    } else render();
+  }
+}, 2000);
 
 function finishGame(player, message) {
   state.resultShown = true;

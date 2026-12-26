@@ -748,6 +748,16 @@
     return true;
   }
 
+  // Last resort when a pending choice or reaction cannot be answered, so the turn is never locked.
+  function abandonChoice(game, wholeReaction = false) {
+    if (!game.reaction) return;
+    if (wholeReaction) game.reaction = null;
+    else {
+      game.reaction.choice = null;
+      resumeReaction(game);
+    }
+  }
+
   function castSpell(game, player, handIndex, targetId) {
     if (game.gameOver || ![1, 2].includes(player) || !Number.isInteger(handIndex)) return false;
     const zone = game.basicCards?.[player - 1];
@@ -953,6 +963,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, beginSummons, resolveSummon, checkWipeout, reactionStrikes, shockers, shockWorthwhile, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
+    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, abandonChoice, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, beginSummons, resolveSummon, checkWipeout, reactionStrikes, shockers, shockWorthwhile, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
   };
 });
