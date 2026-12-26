@@ -338,6 +338,28 @@ const MythosAI = (() => {
     return owner !== 2 && (race.threatened || memory.style === "mana");
   }
 
+  // Rates every attack the units could start this turn: any at all, and whether one is not a losing trade.
+  function attackOutlook(game, units, collectOptions) {
+    const outlook = { any: false, favorable: false };
+    for (const unit of units) {
+      for (const option of collectOptions(unit).values()) {
+        if (option.objective) {
+          if (objectives.objectiveAt(game, option.x, option.y).owner === unit.player) continue;
+          outlook.any = outlook.favorable = true;
+          continue;
+        }
+        const enemy = option.occupant;
+        if (!enemy || enemy.player === unit.player) continue;
+        outlook.any = true;
+        const range = attackRange(game, unit, option);
+        const dealt = attackPower(unit, enemy, range, game);
+        const taken = attackPower(enemy, unit, range, game);
+        if (dealt >= enemy.health || (taken < unit.health && dealt >= taken)) outlook.favorable = true;
+      }
+    }
+    return outlook;
+  }
+
   function bestTarget(game, unit, targets, memory) {
     const { center } = manaRace(game);
     const prioritizeCenter = centerPriority(game, memory);
@@ -473,7 +495,7 @@ const MythosAI = (() => {
     return null;
   }
 
-  return { reach, enemyChargeThreat, cardAction, spellChoice, abilityAction, turnAction, attackPower, attackRange, manaRace, centerPriority, bestTarget, bestHomeAttack, bestHomeDeployment, centerAction };
+  return { attackOutlook, reach, enemyChargeThreat, cardAction, spellChoice, abilityAction, turnAction, attackPower, attackRange, manaRace, centerPriority, bestTarget, bestHomeAttack, bestHomeDeployment, centerAction };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosAI;

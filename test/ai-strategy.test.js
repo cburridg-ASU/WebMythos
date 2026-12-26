@@ -338,3 +338,16 @@ test("AI plays Swarm with its strongest insectoid and counts Horn Charge in enem
   assert.ok(bugs.some((bug) => bug.id === action.choiceId));
   assert.equal(AI.reach({ move: 2, abilities: [{ name: "Horn Charge" }] }), 5);
 });
+
+test("attack outlook separates favorable attacks from losing trades", () => {
+  const strong = unit("strong", 1, 3, 3, ["melee", "melee", "melee", "melee"]);
+  const weak = unit("weak", 2, 2, 3, ["melee"]);
+  weak.health = 1;
+  const state = game([strong, weak]);
+  const reach = options({ weak: [{ x: 3, y: 3, occupant: strong, approach: { x: 2, y: 3 } }] });
+  assert.deepEqual(AI.attackOutlook(state, [weak], reach), { any: true, favorable: false });
+  assert.deepEqual(AI.attackOutlook(state, [weak], options({})), { any: false, favorable: false });
+  strong.health = 1;
+  weak.dice = ["melee", "melee", "melee"];
+  assert.equal(AI.attackOutlook(state, [weak], reach).favorable, true);
+});
