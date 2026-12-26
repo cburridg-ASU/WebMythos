@@ -351,11 +351,15 @@
     game.board[unit.y][unit.x] = null;
     unit.alive = false;
     discardEquipment(game, unit);
-    if (unit.tokenType) game.tokenDecks[unit.tokenOwner - 1][unit.tokenType] += 1;
+    if (unit.tokenType) {
+      const deck = game.tokenDecks?.[unit.tokenOwner - 1];
+      if (Number.isInteger(deck?.[unit.tokenType])) deck[unit.tokenType] += 1;
+    }
     else game.basicCards[unit.player - 1].discard.push(mythosData.mythosRef(unit.mythosId));
     unit.x = null;
     unit.y = null;
     unit.location = null;
+    checkWipeout(game);
   }
 
   function summonFishingTokens(game, player) {
@@ -537,24 +541,74 @@
     return summoned;
   }
 
-  // Snotosis: after surviving damage, pull another copy from the deck or discard pile next to this Mythos.
+  // Snotosis: after surviving damage the owner may pull another copy (same name) from the deck or discard pile next to this Mythos.
   function afterDamage(game, unit, healthBefore) {
-    if (!unit.alive || !unit.location || unit.health >= healthBefore || !combat.hasAbility(unit, "snotosis")) return null;
-    const spot = abilities.openSpots?.(game, (x, y) => mythosMap.neighbors(unit.x, unit.y).some((cell) => cell.x === x && cell.y === y))[0];
-    const zone = game.basicCards[unit.player - 1];
-    const inReserve = (item) => item.id !== unit.id && item.player === unit.player && !item.location
-      && (zone.deck.includes(`unit:${item.id}`) || (item.alive === false && zone.discard.includes(mythosData.mythosRef(item.mythosId))));
-    const similar = (item) => (item.tags || []).some((tag) => tag !== "Token" && (unit.tags || []).includes(tag));
-    // A duplicate is preferred; otherwise a similar Mythos (shared tag) is pulled instead.
-    const copy = game.units.find((item) => inReserve(item) && item.mythosId === unit.mythosId) || game.units.find((item) => inReserve(item) && similar(item));
-    if (!spot || !copy) return null;
-    const deckIndex = zone.deck.indexOf(`unit:${copy.id}`);
-    if (deckIndex >= 0) zone.deck.splice(deckIndex, 1);
+    if (!unit.alive || !unit.location || unit.health >= healthBefore || !combat.hasAbility(unit, "snotosis", game)) return;
+    game.pendingSummons = [...(game.pendingSummons || []), { player: unit.player, sourceId: unit.id }];
+  }
+
+  function snotosisOptions(game, entry) {
+    const source = game.units.find((item) => item.id === entry.sourceId);
+    if (!source?.alive || !source.location) return null;
+    const zone = game.basicCards[entry.player - 1];
+    const copies = game.units.filter((item) => item.id !== source.id && item.player === source.player && item.mythosId === source.mythosId && !item.location);
+    const deck = copies.filter((item) => zone.deck.includes(`unit:${item.id}`)).map((item) => item.id);
+    const discard = copies.filter((item) => item.alive === false && zone.discard.includes(mythosData.mythosRef(item.mythosId))).map((item) => item.id);
+    const spots = abilities.openSpots(game, (x, y) => mythosMap.neighbors(source.x, source.y).some((cell) => cell.x === x && cell.y === y));
+    return spots.length && (deck.length || discard.length) ? { deck, discard, spots } : null;
+  }
+
+  function summonCopy(game, entry, from, x, y) {
+    const options = snotosisOptions(game, entry);
+    const zone = game.basicCards[entry.player - 1];
+    const copy = options && game.units.find((item) => item.id === options[from]?.[0]);
+    if (!copy || !options.spots.some((spot) => spot.x === x && spot.y === y)) return false;
+    if (from === "deck") zone.deck.splice(zone.deck.indexOf(`unit:${copy.id}`), 1);
     else zone.discard.splice(zone.discard.indexOf(mythosData.mythosRef(copy.mythosId)), 1);
     copy.health = copy.maxHealth;
     copy.damageTaken = 0;
-    placeUnit(game, copy, spot.x, spot.y);
-    return copy;
+    placeUnit(game, copy, x, y);
+    objectives.updateControl(game);
+    game.message = `${game.message || ""} Snotosis summons ${copy.name} from the ${from}.`.trim();
+    return true;
+  }
+
+  // Queued summons stop the turn from ending until their owner has chosen a source and an open space.
+  function beginSummons(game, endingPlayer, autoPlayers = []) {
+    game.summonChoice = null;
+    while (game.pendingSummons?.length && !game.gameOver) {
+      const entry = game.pendingSummons.shift();
+      const options = snotosisOptions(game, entry);
+      if (!options) continue;
+      const from = options.deck.length && options.discard.length ? null : options.deck.length ? "deck" : "discard";
+      if (autoPlayers.includes(entry.player)) {
+        summonCopy(game, entry, from || "deck", options.spots[0].x, options.spots[0].y);
+        continue;
+      }
+      game.summonChoice = { player: entry.player, sourceId: entry.sourceId, endingPlayer, from, deck: options.deck, discard: options.discard, spots: options.spots };
+      return true;
+    }
+    return false;
+  }
+
+  function resolveSummon(game, player, from, x, y) {
+    const choice = game.summonChoice;
+    if (!choice || choice.player !== player || (choice.from && choice.from !== from) || !["deck", "discard"].includes(from)) return false;
+    if (!summonCopy(game, { player, sourceId: choice.sourceId }, from, x, y)) return false;
+    game.summonChoice = null;
+    return true;
+  }
+
+  // A player whose last Mythos on the board is defeated loses.
+  function checkWipeout(game) {
+    if (game.gameOver) return;
+    for (const player of [1, 2]) {
+      if (game.units.some((item) => item.player === player && item.alive && item.location)) continue;
+      game.gameOver = true;
+      game.winner = 3 - player;
+      game.message = `Player ${game.winner} wins. Player ${player} has no Mythos left on the board.`;
+      return;
+    }
   }
 
   // Nemato Shock: the owner may attack an enemy that ends its move newly adjacent.
@@ -879,6 +933,7 @@
 
   function viewForPlayer(game, player) {
     const { tokenDecks, ...visibleGame } = game;
+    if (game.summonChoice && game.summonChoice.player !== player) visibleGame.summonChoice = { player: game.summonChoice.player };
     const reaction = game.reaction ? { ...game.reaction,
       choice: game.reaction.choice && (game.reaction.choice.player === player ? game.reaction.choice
         : { player: game.reaction.choice.player, kind: game.reaction.choice.kind, stage: game.reaction.choice.stage }) } : null;
@@ -898,6 +953,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, reactionStrikes, shockers, shockWorthwhile, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
+    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, beginSummons, resolveSummon, checkWipeout, reactionStrikes, shockers, shockWorthwhile, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
   };
 });
