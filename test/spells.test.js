@@ -70,6 +70,10 @@ test("Polymorph fizzles if its target leaves the battlefield before resolution",
   const target = game.units[6];
   Object.assign(target, { x: 2, y: 3, location: "2,3" });
   game.board[3][2] = target.id;
+  Object.assign(game.units[7], { x: 4, y: 3, location: "4,3" });
+  game.board[3][4] = game.units[7].id;
+  Object.assign(game.units[0], { x: 1, y: 3, location: "1,3" });
+  game.board[3][1] = game.units[0].id;
   game.basicCards[0].hand = ["polymorph"];
   assert.equal(BasicCards.play(game, 1, 0, target.id), true);
   BasicCards.defeatUnit(game, target);

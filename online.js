@@ -303,6 +303,11 @@ const onlineSession = {
     this.pending = true;
     connection.send(JSON.stringify({ type: "spell-pass" }));
   },
+  summon(from, x, y) {
+    if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "summon", from, x, y }));
+  },
   chooseSpell(choice) {
     if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
     this.pending = true;

@@ -147,6 +147,8 @@ function otherUnitCanAct(game, deployed) {
 }
 
 function advanceTurn(game, player) {
+  if (game.gameOver) return;
+  if (BasicCards.beginSummons(game, player)) return;
   const fishing = BasicCards.summonFishingTokens(game, player);
   if (fishing.summoned.length) {
     MythosObjectives.updateControl(game);
@@ -191,7 +193,7 @@ function advanceTurn(game, player) {
 }
 
 function performAction(game, player, action, random = () => crypto.randomInt(2 ** 24) / 2 ** 24) {
-  if (game.gameOver || game.reaction || player !== game.currentPlayer) return false;
+  if (game.gameOver || game.reaction || game.summonChoice || player !== game.currentPlayer) return false;
   if (action.endTurn === true) {
     if (game.pendingAttackUnitId && action.unitId !== game.pendingAttackUnitId) return false;
     game.message = `Player ${player} ends their turn.`;
@@ -352,7 +354,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
 }
 
 function submitAction(game, player, action) {
-  if (game.gameOver || game.reaction || player !== game.currentPlayer) return false;
+  if (game.gameOver || game.reaction || game.summonChoice || player !== game.currentPlayer) return false;
   const unit = game.units.find((item) => item.id === action.unitId && item.player === player && item.alive && item.location);
   const target = Number.isInteger(action.x) && Number.isInteger(action.y) && game.board[action.y]?.[action.x]
     ? occupant(game, action.x, action.y) : null;
@@ -529,6 +531,13 @@ sockets.on("connection", (socket, request) => {
     }
     if (message.type === "spell-choice") {
       if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.chooseSpell(room.game, player, message.choice, () => crypto.randomInt(2 ** 24) / 2 ** 24)) return send(socket, { type: "error", message: "That spell choice is not valid." });
+      return broadcastGame(room);
+    }
+    if (message.type === "summon") {
+      const choice = room.game?.summonChoice;
+      if (!choice || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.resolveSummon(room.game, player, message.from, message.x, message.y)) return send(socket, { type: "error", message: "That summon is not valid." });
+      MythosObjectives.updateControl(room.game);
+      advanceTurn(room.game, choice.endingPlayer);
       return broadcastGame(room);
     }
     if (message.type === "action") {

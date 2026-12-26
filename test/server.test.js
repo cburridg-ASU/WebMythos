@@ -851,6 +851,9 @@ test("defeating a defender on the goal does not move the attacker onto it", () =
   defender.x = 6; defender.y = 3; defender.location = "6,3"; defender.dice = []; defender.health = 1;
   game.board[3][5] = attacker.id;
   game.board[3][6] = defender.id;
+  const spare = game.units[7];
+  Object.assign(spare, { x: 8, y: 3, location: "8,3" });
+  game.board[3][8] = spare.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 6, y: 3 }, rolls([0, 5, 5])), true);
   assert.equal(game.board[3][5], attacker.id);
   assert.equal(game.board[3][6], null);
@@ -951,7 +954,7 @@ test("Wardens Shield is discarded to its owner when it blocks damage", () => {
   assert.match(game.lastDuel.outcome, /shield blocks/i);
 });
 
-test("defeating the final defender discards it without ending the match", () => {
+test("defeating a player's last Mythos on the board ends the match", () => {
   const game = createGame("v2-1234abcd");
   const attacker = game.units[0];
   const defender = game.units[6];
@@ -961,8 +964,8 @@ test("defeating the final defender discards it without ending the match", () => 
   game.board[3][3] = attacker.id;
   game.board[3][4] = defender.id;
   assert.equal(performAction(game, 1, { unitId: attacker.id, x: 4, y: 3 }, rolls([0, 0, 5])), true);
-  assert.equal(game.gameOver, false);
-  assert.equal(game.winner, null);
+  assert.equal(game.gameOver, true);
+  assert.equal(game.winner, 1);
   assert.ok(game.basicCards[1].discard.includes(UnifiedCards.mythosRef(defender.mythosId)));
   assert.equal(attacker.alive, true);
   assert.equal(defender.alive, false);
@@ -1214,4 +1217,29 @@ test("Mobilized Mycelium summons a shroom token in an open Woodlands space", () 
   assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Mobilized Mycelium", x: spot.x, y: spot.y }, () => 0), true);
   assert.ok(game.units.some((item) => item.tokenType === "shroom" && item.x === spot.x && item.y === spot.y));
   assert.equal(game.mana[0], 0);
+});
+
+test("Snotosis queues a summon that its owner resolves from a chosen source and space, using the same name only", () => {
+  const BasicCards = require("../basic-cards");
+  const game = createGame("v2-1234abcd");
+  const host = game.units[0];
+  const copy = game.units.find((unit) => unit !== host && unit.player === 1);
+  const other = game.units.find((unit) => unit !== host && unit !== copy && unit.player === 1);
+  Object.assign(host, { x: 3, y: 3, location: "3,3", abilities: [{ name: "Snotosis", cost: "Passive", text: "x" }] });
+  Object.assign(copy, { mythosId: host.mythosId, name: host.name });
+  other.tags = [...(host.tags || [])];
+  game.board[3][3] = host.id;
+  const zone = game.basicCards[0];
+  zone.deck = [UnifiedCards.unitRef(copy.id), UnifiedCards.unitRef(other.id)];
+  zone.discard = [];
+  BasicCards.afterDamage(game, host, host.health + 1);
+  assert.equal(BasicCards.beginSummons(game, 1), true);
+  assert.deepEqual(game.summonChoice.deck, [copy.id]);
+  assert.equal(game.summonChoice.from, "deck");
+  const spot = game.summonChoice.spots[0];
+  assert.equal(performAction(game, 1, { endTurn: true }), false);
+  assert.equal(BasicCards.resolveSummon(game, 1, "deck", spot.x, spot.y), true);
+  assert.equal(copy.location, `${spot.x},${spot.y}`);
+  assert.equal(other.location, null);
+  assert.equal(BasicCards.beginSummons(game, 1), false);
 });

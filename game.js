@@ -319,6 +319,7 @@ function basicHandPlayer() {
 
 function basicCardReason(card, player) {
   if (state.gameOver) return "The match has ended.";
+  if (state.summonChoice) return "Finish the summon first.";
   if (!card.unit && card.type === "Spell") {
     if (!BasicCards.isImplemented(card)) return `${card.name}'s effect is not implemented yet.`;
     if (window.onlineSession?.inRoom && !window.onlineSession.canRespond(player)) return "Wait for the connection or the previous action.";
@@ -776,8 +777,7 @@ function renderSpellWindow() {
         && !zone.hand.includes(UnifiedCards.unitRef(unit.id)) && (!zone.deck || zone.deck.includes(UnifiedCards.unitRef(unit.id))));
       for (const unit of units) addChoice(unit.name, unit.id);
     } else if (choice.kind === "rune-summon" && choice.stage === "space") {
-      document.querySelector("#spell-window-status").textContent = "Choose an open deployment objective.";
-      for (const spot of MythosObjectives.deploySpots(state, player)) addChoice(`Hex ${spot.x + 1}, ${spot.y + 1}`, `${spot.x},${spot.y}`);
+      document.querySelector("#spell-window-status").textContent = "Select a highlighted deployment objective on the board.";
     }
   }
   const pass = document.querySelector("#spell-pass");
@@ -1081,9 +1081,69 @@ function selectUnit(unit) {
   elements.board.querySelector(".cell.is-move, .cell.is-duel")?.focus({ preventScroll: true });
 }
 
+// Summons let their owner pick the space on the board: Rune Summon, and Snotosis once its source is known.
+let summonSource = null;
+let summonSourcePrompt = false;
+function pendingSpotChoice() {
+  if (state.gameOver) return null;
+  const summon = state.summonChoice;
+  if (summon?.spots && (!window.onlineSession?.inRoom || window.onlineSession.player === summon.player)) {
+    return { kind: "snotosis", spots: summon.from || summonSource ? summon.spots : [], needsSource: !summon.from && !summonSource, label: "Snotosis" };
+  }
+  const rune = state.reaction?.choice;
+  if (rune?.kind === "rune-summon" && rune.stage === "space" && rune.player === basicHandPlayer() && !(localAI && rune.player === 2)
+    && (!window.onlineSession?.inRoom || window.onlineSession.canRespond(rune.player))) {
+    return { kind: "rune", spots: MythosObjectives.deploySpots(state, rune.player), label: "Rune Summon" };
+  }
+  return null;
+}
+
+async function promptSummonSource(summon) {
+  summonSourcePrompt = true;
+  const from = await chooseOption("Snotosis: summon a copy from where?", [
+    { value: "deck", label: `Deck (${summon.deck.length})` }, { value: "discard", label: `Discard pile (${summon.discard.length})` }]);
+  summonSourcePrompt = false;
+  summonSource = from;
+  render();
+}
+
+function chooseSummonSpot(choice, x, y) {
+  if (!choice.spots.some((spot) => spot.x === x && spot.y === y)) {
+    showToast(choice.needsSource ? "Choose where to summon from first." : "Choose a highlighted space.");
+    return;
+  }
+  if (choice.kind === "rune") {
+    chooseSpellOption(`${x},${y}`);
+    return;
+  }
+  const from = state.summonChoice.from || summonSource;
+  summonSource = null;
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.summon(from, x, y);
+    return;
+  }
+  if (!BasicCards.resolveSummon(state, state.summonChoice.player, from, x, y)) {
+    showToast("That summon is not valid.");
+    return;
+  }
+  addLog(state.message);
+  endTurn();
+}
+
 function render() {
+  if (state.gameOver && state.winner && !state.resultShown && !window.onlineSession?.inRoom) {
+    finishGame(state.winner, state.message.replace(/^Player \d wins\.\s*/, ""));
+    return;
+  }
   cancelBasicDrag();
   MythosObjectives.updateControl(state);
+  const spotChoice = pendingSpotChoice();
+  if (spotChoice) {
+    state.reachable = new Map(spotChoice.spots.map((spot) => [keyFor(spot.x, spot.y), { x: spot.x, y: spot.y, occupant: null }]));
+    elements.promptText.textContent = spotChoice.needsSource ? `${spotChoice.label}: choose where to summon from.` : `${spotChoice.label}: choose a highlighted space.`;
+    elements.cancel.hidden = true;
+    if (spotChoice.needsSource && !summonSourcePrompt) setTimeout(() => promptSummonSource(state.summonChoice), 0);
+  }
   renderBoard();
   renderRoster();
   updateTurnStatus();
@@ -1091,7 +1151,7 @@ function render() {
   renderSpellWindow();
   const selected = getSelected();
   const inspected = getInspected();
-  const canFinishTurn = !state.gameOver && !state.reaction && !aiTurnActive() && (!window.onlineSession?.inRoom || window.onlineSession.canControl(state.currentPlayer));
+  const canFinishTurn = !state.gameOver && !state.reaction && !state.summonChoice && !aiTurnActive() && (!window.onlineSession?.inRoom || window.onlineSession.canControl(state.currentPlayer));
   elements.finishTurn.hidden = !canFinishTurn;
   const selectedBiome = inspected?.location ? state.map.biomes[inspected.y][inspected.x] : null;
   elements.biomeBackdrops.forEach((backdrop) => backdrop.classList.toggle("is-visible", backdrop.dataset.biome === selectedBiome));
@@ -1354,7 +1414,7 @@ function canUseManaAbility(unit, ability, resolving = false) {
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
 }
 
-function chooseMythos(title, options) {
+function chooseOption(title, options) {
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "choice-dialog";
@@ -1363,8 +1423,8 @@ function chooseMythos(title, options) {
     const buttons = options.map((option) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = `${option.name} (${option.health} HP, ${option.dice.length} dice)`;
-      button.addEventListener("click", () => { dialog.close(); resolve(option.id); });
+      button.textContent = option.label;
+      button.addEventListener("click", () => { dialog.close(); resolve(option.value); });
       return button;
     });
     const cancel = document.createElement("button");
@@ -1383,7 +1443,8 @@ async function useManaAbility(unit, ability) {
   let choiceId = null;
   if (MythosAbilities.targetedManaInfo(ability)?.tile === "swarm") {
     const options = MythosAbilities.swarmChoices(state, unit);
-    choiceId = options.length > 1 ? await chooseMythos(`${ability.name}: choose a Mythos from your hand.`, options) : options[0]?.id;
+    choiceId = options.length > 1 ? await chooseOption(`${ability.name}: choose a Mythos from your hand.`,
+      options.map((option) => ({ value: option.id, label: `${option.name} (${option.health} HP, ${option.dice.length} dice)` }))) : options[0]?.id;
     if (!choiceId || !canUseManaAbility(unit, ability)) return;
   }
   if (MythosAbilities.targetedManaInfo(ability)) {
@@ -1751,6 +1812,15 @@ elements.attackChoice.addEventListener("close", () => { pendingAttack = null; })
 
 function onCellClick(x, y) {
   if (state.gameOver) return;
+  const spotChoice = pendingSpotChoice();
+  if (spotChoice) {
+    chooseSummonSpot(spotChoice, x, y);
+    return;
+  }
+  if (state.summonChoice) {
+    showToast("Waiting for the summon choice.");
+    return;
+  }
   if (state.reaction) {
     if (currentBasicCard() && !state.reaction.choice) playSelectedBasicCard(getOccupant(x, y), x, y);
     else showToast("Resolve the current response window first.");
@@ -2040,6 +2110,14 @@ function endTurn() {
   pendingMovementAbility = null;
   pendingTargetedMana = null;
   pendingHeavySlam = null;
+  if (state.gameOver) {
+    render();
+    return;
+  }
+  if (BasicCards.beginSummons(state, state.currentPlayer, localAI ? [2] : [])) {
+    render();
+    return;
+  }
   const fishing = BasicCards.summonFishingTokens(state, state.currentPlayer);
   for (const name of fishing.summoned) addLog(`${name} summons Guish with Old Fishing Rod.`);
   for (const failure of fishing.failed) addLog(`Old Fishing Rod: ${failure}.`);
@@ -2174,7 +2252,7 @@ function aiStrategicAction(action) {
 }
 
 function takeAITurn() {
-  if (!aiTurnActive() || state.reaction) return;
+  if (!aiTurnActive() || state.reaction || state.summonChoice) return;
   const mine = state.units.filter((unit) => unit.player === 2 && unit.alive);
   const inPlay = mine.filter((unit) => unit.location && unit.id !== state.deployedUnitId);
   const goal = state.positions.goals[2];
@@ -2362,6 +2440,7 @@ function takeAITurn() {
 }
 
 function finishGame(player, message) {
+  state.resultShown = true;
   state.gameOver = true;
   state.selectedId = null;
   state.inspectedId = null;
