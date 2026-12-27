@@ -28,6 +28,9 @@ const state = {
   inspectedId: null,
   pendingAttackUnitId: null,
   deployedUnitId: null,
+  hasMoved: false,
+  winner: null,
+  resultShown: false,
   recentDeployments: [],
   reachable: new Map(),
   round: 1,
@@ -283,6 +286,9 @@ function setupGame() {
   state.round = 1;
   state.moveCount = 0;
   state.gameOver = false;
+  state.winner = null;
+  state.resultShown = false;
+  state.hasMoved = false;
   state.lastMove = null;
   state.objectives = MythosObjectives.createObjectives(state.positions);
   state.mana = MythosObjectives.startMana();
@@ -339,7 +345,6 @@ function basicCardReason(card, player) {
     if (!MythosObjectives.deploySpots(state, player).length) return "No deployment objective is available.";
     return "";
   }
-  if (state.pendingAttackUnitId && state.pendingAttackUnitId !== state.deployedUnitId) return "Play cards before moving.";
   if (!BasicCards.isImplemented(card)) return `${card.name}'s effect is not implemented yet.`;
   if (state.mana[player - 1] < BasicCards.cardCost(state, player, card)) return `Not enough mana to play ${card.name}.`;
   if (card.target === "discard" && !state.basicCards[player - 1].discard.some((ref, index) =>
@@ -968,6 +973,14 @@ function collectReachable(unit) {
     }
   }
 
+  // A Mythos may strike an objective in range instead of moving onto it.
+  for (const objective of MythosObjectives.attackableObjectives(state, unit)) {
+    const key = keyFor(objective.x, objective.y);
+    const existing = reachable.get(key);
+    reachable.set(key, existing ? { ...existing, objectiveAttack: true }
+      : { x: objective.x, y: objective.y, occupant: null, objective: true, approach: null, ranged: MythosCombat.hexDistance(unit, objective) === 2 });
+  }
+
   return reachable;
 }
 
@@ -995,9 +1008,14 @@ function isDeploymentChoice() {
   return isOwnAttackPhase() && state.pendingAttackUnitId === state.deployedUnitId;
 }
 
+// After a Mythos has moved, the others can still be selected to spend mana abilities, but they cannot move or attack.
 function canSelectTurnUnit(unit) {
   return !isOwnAttackPhase() || unit.id === state.pendingAttackUnitId
-    || Boolean(isDeploymentChoice() && unit.player === state.currentPlayer && unit.location);
+    || Boolean(unit.player === state.currentPlayer && unit.location);
+}
+
+function lockedFromMoving(unit) {
+  return isOwnAttackPhase() && !isDeploymentChoice() && unit.id !== state.pendingAttackUnitId;
 }
 
 function otherUnitCanAct(unit) {
@@ -1010,9 +1028,11 @@ function otherUnitCanAct(unit) {
 function attackPrompt() {
   const pending = state.units.find((unit) => unit.id === state.pendingAttackUnitId);
   if (pending && canUseAnyAction(pending)) return "Choose an action ability, attack if able, or end your turn.";
-  if (!isDeploymentChoice()) return "Choose a highlighted opponent to attack, or end your turn.";
+  if (!isDeploymentChoice()) return pending && collectAttackTargets(pending).size
+    ? "Choose a highlighted opponent to attack, spend mana or cards, or end your turn."
+    : "Spend mana or cards, or end your turn.";
   const deployed = state.units.find((unit) => unit.id === state.deployedUnitId);
-  if (!deployed || !collectAttackTargets(deployed).size) return "Select another Mythos on the field to move or attack, or end your turn.";
+  if (!deployed || !collectAttackTargets(deployed).size) return otherUnitCanAct(deployed) ? "Select another Mythos on the field to move or attack, or end your turn." : "Spend mana or cards, or end your turn.";
   return otherUnitCanAct(deployed)
     ? "Attack with the deployed Mythos, select another on the field to move, or end your turn."
     : "Attack with the deployed Mythos, or end your turn.";
@@ -1078,8 +1098,8 @@ function selectUnit(unit) {
   state.selectedId = unit.id;
   state.inspectedId = unit.id;
   const attackOnly = isOwnAttackPhase() && unit.id === state.pendingAttackUnitId;
-  state.reachable = attackOnly ? collectAttackTargets(unit) : collectReachable(unit);
-  elements.promptText.textContent = attackOnly ? attackPrompt() : unit.stuck
+  state.reachable = attackOnly ? collectAttackTargets(unit) : lockedFromMoving(unit) ? new Map() : collectReachable(unit);
+  elements.promptText.textContent = attackOnly ? attackPrompt() : lockedFromMoving(unit) ? `${unit.name} can spend mana, but another Mythos has already moved this turn.` : unit.stuck
     ? `${unit.name} is stuck and can attack without moving.`
     : unit.location
     ? `${unit.name} can move to a connected space or strike a rival.`
@@ -1418,7 +1438,6 @@ function canUseManaAbility(unit, ability, resolving = false) {
   const rule = MythosAbilities.targetedManaInfo(ability);
   return Boolean(unit?.alive && unit.location && unit.player === state.currentPlayer && !state.gameOver && !state.reaction && (resolving || !aiTurnActive())
     && !MythosCombat.isSilenced(unit)
-    && (!state.pendingAttackUnitId || state.pendingAttackUnitId === state.deployedUnitId)
     && state.mana[unit.player - 1] >= (rule ? rule.cost : MythosAbilities.manaCost(ability)) && !unit.manaAbilitiesUsed?.includes(ability.name)
     && (rule?.tile ? MythosAbilities.manaTiles(state, unit, ability).length : rule ? MythosAbilities.targetedManaTargets(state, unit, ability).length : MythosAbilities.canUseSelfMana(state, unit, ability))
     && (!window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player)));
@@ -1797,7 +1816,7 @@ function dieLabel(type) {
 let pendingAttack = null;
 function attackTarget(unit, target, attackMode) {
   if (target.objective) {
-    if (window.onlineSession?.inRoom) window.onlineSession.performAction(unit.id, target.x, target.y);
+    if (window.onlineSession?.inRoom) window.onlineSession.performAction(unit.id, target.x, target.y, "objective");
     else resolveObjectiveAttack(unit, target);
     return;
   }
@@ -1819,6 +1838,15 @@ document.querySelector("#attack-ranged").addEventListener("click", () => chooseA
 document.querySelector("#attack-approach").addEventListener("click", () => chooseAttack("approach"));
 document.querySelector("#cancel-attack").addEventListener("click", () => elements.attackChoice.close());
 elements.attackChoice.addEventListener("close", () => { pendingAttack = null; });
+
+function moveSelected(selected, x, y) {
+  if (window.onlineSession?.inRoom) {
+    window.onlineSession.performAction(selected.id, x, y);
+    return;
+  }
+  if (!selected.location && MythosObjectives.canDeployAt(state, selected.player, x, y)) deployUnit(selected, x, y);
+  else if (selected.location) moveUnit(selected, x, y);
+}
 
 function onCellClick(x, y) {
   if (state.gameOver) return;
@@ -1935,6 +1963,13 @@ function onCellClick(x, y) {
       attackTarget(selected, target, "ranged");
       return;
     }
+    if (target.objectiveAttack) {
+      chooseOption("Center objective", [{ value: "attack", label: "Attack it from here" }, { value: "move", label: "Move onto it" }]).then((choice) => {
+        if (choice === "attack") attackTarget(selected, { x, y, objective: true }, "ranged");
+        else if (choice === "move") moveSelected(selected, x, y);
+      });
+      return;
+    }
     if (target.occupant && target.occupant.player !== selected.player) {
       if (target.ranged && target.approach) {
         pendingAttack = { unit: selected, target };
@@ -1945,20 +1980,8 @@ function onCellClick(x, y) {
       return;
     }
 
-    if (window.onlineSession?.inRoom) {
-      window.onlineSession.performAction(selected.id, x, y);
-      return;
-    }
-
-    if (!selected.location && MythosObjectives.canDeployAt(state, selected.player, x, y)) {
-      deployUnit(selected, x, y);
-      return;
-    }
-
-    if (selected.location) {
-      moveUnit(selected, x, y);
-      return;
-    }
+    moveSelected(selected, x, y);
+    return;
   }
 
   if (isOwnAttackPhase()) {
@@ -2004,6 +2027,7 @@ function deployUnit(unit, x, y) {
 
 function moveUnit(unit, x, y, ability = null) {
   if (!unit.location || unit.stuck || unit.id === state.deployedUnitId || state.recentDeployments.includes(unit.id)) return;
+  if (state.pendingAttackUnitId && state.pendingAttackUnitId !== state.deployedUnitId) return;
   const path = ability ? MythosAbilities.movementPath(state, unit, ability, x, y)
     : MythosAbilities.movementOptions(state, unit, BasicCards.movementAllowance(state, unit)).get(keyFor(x, y))?.path;
   if (!path) {
@@ -2011,6 +2035,7 @@ function moveUnit(unit, x, y, ability = null) {
     return;
   }
   if (ability) state.mana[unit.player - 1] -= MythosAbilities.manaCost(ability);
+  state.hasMoved = true;
   const from = { x: unit.x, y: unit.y };
   MoveAnimation.hint(unit.id, { ability: ability?.name, path });
   if (!BasicCards.moveAlong(state, unit, path)) {
@@ -2044,21 +2069,17 @@ function finishMovement(unit) {
 
   const targets = state.deployedUnitId !== unit.id && MythosCombat.monstrosityLocked(unit)
     ? new Map() : collectAttackTargets(unit);
-  const otherCanAct = state.deployedUnitId === unit.id && otherUnitCanAct(unit);
-  if (targets.size || canUseAnyAction(unit) || otherCanAct) {
-    state.pendingAttackUnitId = unit.id;
-    state.selectedId = unit.id;
-    state.inspectedId = unit.id;
-    state.reachable = targets;
-    elements.promptText.textContent = attackPrompt();
-    elements.cancel.hidden = true;
-    elements.selectionState.textContent = `PLAYER ${unit.player}`;
-    render();
-    renderLegend(unit);
-    elements.board.querySelector(".cell.is-duel")?.focus({ preventScroll: true });
-    return;
-  }
-  endTurn();
+  // Moving or deploying never ends the turn: mana, cards and attacks can still follow.
+  state.pendingAttackUnitId = unit.id;
+  state.selectedId = unit.id;
+  state.inspectedId = unit.id;
+  state.reachable = targets;
+  elements.promptText.textContent = attackPrompt();
+  elements.cancel.hidden = true;
+  elements.selectionState.textContent = `PLAYER ${unit.player}`;
+  render();
+  renderLegend(unit);
+  elements.board.querySelector(".cell.is-duel")?.focus({ preventScroll: true });
 }
 
 function resolveObjectiveAttack(unit, target, resolving = false) {
@@ -2175,6 +2196,7 @@ function endTurn() {
   state.inspectedId = null;
   state.pendingAttackUnitId = null;
   state.deployedUnitId = null;
+  state.hasMoved = false;
   state.recentDeployments = [];
   state.reachable = new Map();
   elements.round.textContent = String(state.round).padStart(2, "0");
@@ -2356,6 +2378,12 @@ function takeAITurn() {
     return;
   }
 
+  // Deploying must come before moving, so a Mythos in hand always goes out first.
+  if (!state.pendingAttackUnitId && bench.length && openSpawns.length) {
+    aiDeploy(aiPickBench(bench, defensive && !blocker), openSpawns);
+    return;
+  }
+
   // Finish a pending attack after moving.
   if (state.pendingAttackUnitId) {
     const unit = state.units.find((item) => item.id === state.pendingAttackUnitId);
@@ -2402,8 +2430,8 @@ function takeAITurn() {
   }
 
   // Once the base is held, bring out more Mythos to go on the offensive.
-  const baseSet = blocker && inPlay.length === 1;
-  const reinforce = bench.length && (!inPlay.length || baseSet || aiShouldReinforce());
+  aiShouldReinforce();
+  const reinforce = bench.length > 0;
   if (reinforce && openSpawns.length) {
     aiDeploy(aiPickBench(bench, defensive && !blocker), openSpawns);
     return;
@@ -2426,6 +2454,13 @@ function takeAITurn() {
     return;
   }
 
+  // With a single Mythos left on the board and nothing to deploy, losing it loses the game.
+  const onBoard = mine.filter((unit) => unit.location).length;
+  const fragile = onBoard <= 1 && !(bench.length && openSpawns.length);
+  const rivalsOnBoard = state.units.filter((unit) => unit.player === 1 && unit.alive && unit.location);
+  const exposure = (spot) => rivalsOnBoard.filter((rival) => MythosCombat.hexDistance(rival, spot) <= MythosAI.reach(rival) + 1).length;
+  const nearest = (spot) => rivalsOnBoard.length ? Math.min(...rivalsOnBoard.map((rival) => MythosCombat.hexDistance(rival, spot))) : 99;
+  let retreat = null;
   let winning = null;
   let attack = null;
   let blockDeploy = null;
@@ -2435,10 +2470,16 @@ function takeAITurn() {
     for (const option of reachable.values()) {
       if (option.occupant || option.objective) {
         const picked = bestAITarget(unit, new Map([[0, option]]));
+        if (picked && fragile && !option.objective && aiAttackScore(unit, picked) <= 0) continue;
         if (picked && (!attack || aiAttackScore(unit, picked) > aiAttackScore(attack.unit, attack.target))) attack = { unit, target: picked };
         continue;
       }
       if (option.x === goal.x && option.y === goal.y) winning = { unit, option };
+      if (fragile) {
+        const safety = nearest(option) - exposure(option) * 10;
+        if (!retreat || safety > retreat.safety) retreat = { unit, option, safety };
+        if (exposure(option) > 0) continue;
+      }
       if (clearing.length && !clearing.includes(unit)) continue;
       if (isSpawnTile(option.x, option.y, 1)) blockDeploy ??= { unit, option };
       const destination = wantBase && aiTilt(unit) > 0 ? home : goal;
@@ -2452,6 +2493,7 @@ function takeAITurn() {
   else if (attack) aiStrike(attack.unit, attack.target);
   else if (blockDeploy && state.units.some((unit) => unit.player === 1 && unit.alive && unit.location)) moveUnit(blockDeploy.unit, blockDeploy.option.x, blockDeploy.option.y);
   else if (advance) moveUnit(advance.unit, advance.option.x, advance.option.y);
+  else if (fragile && retreat && exposure(retreat.unit) > 0 && exposure(retreat.option) < exposure(retreat.unit)) moveUnit(retreat.unit, retreat.option.x, retreat.option.y);
   else endTurn();
   if (aiTurnActive() && state.pendingAttackUnitId) scheduleAI();
 }

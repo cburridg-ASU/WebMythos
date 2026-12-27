@@ -59,7 +59,7 @@ const MythosAI = (() => {
       });
       return target && index >= 0 ? { action: { index, targetId: target.id }, score: 100 } : null;
     }
-    if (game.currentPlayer !== player || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)) return null;
+    if (game.currentPlayer !== player) return null;
     let best = null;
     for (let index = 0; index < zone.hand.length; index++) {
       const card = cards.get(zone.hand[index], game);
@@ -211,7 +211,7 @@ const MythosAI = (() => {
           }
           continue;
         }
-        if ((!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name) && rule?.tile && game.mana[player - 1] >= rule.cost) {
+        if (!unit.manaAbilitiesUsed?.includes(ability.name) && rule?.tile && game.mana[player - 1] >= rule.cost) {
           const tiles = abilities.manaTiles(game, unit, ability);
           const own = game.positions.goals[player];
           const threatened = enemies.some((enemy) => combat.hexDistance(enemy, enemyHome) <= reach(enemy) + 1);
@@ -223,7 +223,7 @@ const MythosAI = (() => {
           } else if (spot) consider({ kind: "mana", unitId: unit.id, name: ability.name, x: spot.x, y: spot.y }, 9 + (threatened ? 3 : 0), threatened ? "defense" : "summon", rule.cost);
           continue;
         }
-        if ((!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name) && rule?.lure) {
+        if (!unit.manaAbilitiesUsed?.includes(ability.name) && rule?.lure) {
           for (const target of abilities.targetedManaTargets(game, unit, ability)) {
             const spot = [...abilities.lureSpots(game)].sort((a, b) => combat.hexDistance(b, enemyHome) - combat.hexDistance(a, enemyHome))[0];
             const gain = spot ? combat.hexDistance(spot, enemyHome) - combat.hexDistance(target, enemyHome) : 0;
@@ -231,12 +231,12 @@ const MythosAI = (() => {
           }
           continue;
         }
-        if (key === "light speed" && (!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name) && abilities.canUseSelfMana(game, unit, ability)) {
+        if (key === "light speed" && !unit.manaAbilitiesUsed?.includes(ability.name) && abilities.canUseSelfMana(game, unit, ability)) {
           const priciest = Math.max(0, ...manaCards(game, player).filter((card) => game.mana[player - 1] < card.cost).map((card) => card.cost));
           if (priciest >= 2) consider({ kind: "mana", unitId: unit.id, name: ability.name }, 9 + priciest, "resource");
           continue;
         }
-        if ((!game.pendingAttackUnitId || deploymentChoice) && !unit.manaAbilitiesUsed?.includes(ability.name)) {
+        if (!unit.manaAbilitiesUsed?.includes(ability.name)) {
           if (rule && game.mana[player - 1] >= rule.cost) {
             const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player
               && (!rule.biomeBlast || biomeBalance(game, item, player) > 0));

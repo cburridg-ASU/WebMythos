@@ -451,6 +451,7 @@ function applyGame(game) {
   }
   state.pendingAttackUnitId = game.pendingAttackUnitId || null;
   state.deployedUnitId = game.deployedUnitId || null;
+  state.hasMoved = Boolean(game.hasMoved);
   state.selectedId = null;
   state.inspectedId = null;
   state.reachable = new Map();

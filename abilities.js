@@ -38,7 +38,7 @@
   function canCharge(game, unit, ability) {
     return isChargeAbility(ability) && !isCharged(unit, ability) && Boolean(unit.alive && unit.location) && unit.equipment?.cardId !== "token:silenced"
       && !game.gameOver && !game.reaction && game.currentPlayer === unit.player
-      && (!game.pendingAttackUnitId || game.pendingAttackUnitId === unit.id);
+      && !game.hasMoved;
   }
 
   function charge(game, unit, ability) {
@@ -161,7 +161,6 @@
   function useMana(game, unit, ability, hooks = {}) {
     const cost = manaCost(ability);
     if (!isMana(ability) || unit.equipment?.cardId === "token:silenced" || !unit.alive || !unit.location || game.gameOver || game.currentPlayer !== unit.player
-      || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)
       || game.mana[unit.player - 1] < cost || unit.manaAbilitiesUsed?.includes(ability.name)
       || !canUseSelfMana(game, unit, ability)) return false;
     const targets = manaTargets(game, unit, ability);
