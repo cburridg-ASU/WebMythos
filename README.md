@@ -80,6 +80,7 @@ Mythos stats, tags and ability names come straight from the [Mythos Realms Googl
 ## Rules in this prototype
 
 - Two players take alternating turns. Each turn, you may deploy one Mythos (deploying must come before moving), move one Mythos, spend mana or play cards at any point, and then attack. Moving or deploying never ends the turn, even with nothing in range; press **End turn** when you are done. Attacking always ends the turn, and a Mythos may attack without moving (including a ranged attack on an objective it could also move onto; you are asked which).
+- Skylands Mythos fly: they move past occupied hexes (landing only on empty ones, or attacking an enemy from an adjacent empty hex) and ignore the Ocean movement stop, but take double damage from ranged dice.
 - A newly deployed Mythos cannot move that turn. Charging an ability ends the turn and stays available until a Mythos has moved or attacked, so you can deploy and play cards first.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
 - Random and saved decks use each Mythos's roster stats. Random decks require enough live Mythos to meet the minimum within copy limits. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.

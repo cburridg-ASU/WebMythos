@@ -1268,3 +1268,26 @@ test("moving keeps the turn open and turns charging off, while an attack ends th
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 3, y: 3 }, () => 0), true);
   assert.equal(game.currentPlayer, 2);
 });
+
+test("Skylands Mythos fly over blockers and the ocean, and take double ranged damage", () => {
+  const MythosAbilities = require("../abilities");
+  const game = createGame("v2-1234abcd");
+  const flyer = game.units[0];
+  const blocker = game.units[6];
+  game.map.biomes.forEach((row) => row.fill("Woodlands"));
+  Object.assign(flyer, { x: 1, y: 3, location: "1,3", move: 2, biome: "Skylands" });
+  Object.assign(blocker, { x: 2, y: 3, location: "2,3" });
+  game.board[3][1] = flyer.id;
+  game.board[3][2] = blocker.id;
+  game.board[3][4] = null;
+  const options = MythosAbilities.movementOptions(game, flyer, 2);
+  assert.ok(options.has("3,3") && !options.get("3,3").occupant);
+  assert.equal(options.get("2,3").occupant, blocker);
+  flyer.biome = "Woodlands";
+  assert.equal(MythosAbilities.movementOptions(game, flyer, 2).has("3,3"), false);
+
+  const rolls = () => 0.0;
+  const attacker = { ...game.units[1], dice: ["ranged"], x: 0, y: 0 };
+  const hit = (biome) => MythosCombat.resolve(attacker, { ...blocker, biome, defenseDice: 0, dice: [] }, 2, rolls, game).damageToDefender;
+  assert.equal(hit("Skylands"), hit("Woodlands") * 2);
+});
