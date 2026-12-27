@@ -136,8 +136,10 @@ const MythosMap = (() => {
   const isFlier = (unit) => /\bsky/i.test(`${unit?.biome || ""} ${(unit?.tags || []).join(" ")}`);
 
   function canContinueMovement(unit, map, spot, steps) {
-    if (/ocean/i.test(unit.biome || "") || isFlier(unit)) return true;
+    if (/ocean/i.test(unit.biome || "")) return true;
     if (steps === 0) return true;
+    // Fliers cross ocean hexes freely, but one that started in the ocean is still slowed.
+    if (isFlier(unit)) return map.biomes[unit.y][unit.x] !== "Ocean";
     return map.biomes[unit.y][unit.x] !== "Ocean" && map.biomes[spot.y][spot.x] !== "Ocean";
   }
 
