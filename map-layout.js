@@ -132,13 +132,16 @@ const MythosMap = (() => {
     return { seed, name, biomes, baseVariants };
   }
 
+  // Skylands Mythos fly; the sheet may spell it "Skylands" or "Sky Lands", or tag them Sky.
+  const isFlier = (unit) => /\bsky/i.test(`${unit?.biome || ""} ${(unit?.tags || []).join(" ")}`);
+
   function canContinueMovement(unit, map, spot, steps) {
-    if (/ocean|skylands/i.test(unit.biome || "")) return true;
+    if (/ocean/i.test(unit.biome || "") || isFlier(unit)) return true;
     if (steps === 0) return true;
     return map.biomes[unit.y][unit.x] !== "Ocean" && map.biomes[spot.y][spot.x] !== "Ocean";
   }
 
-  return { SIZE, SEED_PATTERN, isPlayable, positions, neighbors, generate, canContinueMovement };
+  return { isFlier, SIZE, SEED_PATTERN, isPlayable, positions, neighbors, generate, canContinueMovement };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosMap;

@@ -176,7 +176,7 @@ const MythosCombat = (() => {
         die.reason = "ignored";
       }
     }
-    let damageToDefender = damage(attacker, defenseIgnored ? [] : defender, baseAttackDice(defenderUnit, game), magicCanBeBlocked(defenderUnit, game), /skylands/i.test(defenderUnit.biome || ""));
+    let damageToDefender = damage(attacker, defenseIgnored ? [] : defender, baseAttackDice(defenderUnit, game), magicCanBeBlocked(defenderUnit, game), /\bsky/i.test(`${defenderUnit.biome || ""} ${(defenderUnit.tags || []).join(" ")}`));
     let reflectedMagic = reflectsMagic(defenderUnit, game)
       ? attacker.filter((die) => die.type === "magic" && !die.canceled).reduce((total, die) => total + Number(die.face), 0) : 0;
     damageToDefender -= reflectedMagic;

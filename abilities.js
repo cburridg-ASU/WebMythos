@@ -286,7 +286,7 @@
         const steps = current.steps + 1;
         if (steps > allowance || !map.isPlayable(game.map.seed, spot.x, spot.y)) continue;
         const other = game.units.find((candidate) => candidate.alive && candidate.location && candidate.x === spot.x && candidate.y === spot.y);
-        const flying = /skylands/i.test(unit.biome || "");
+        const flying = map.isFlier(unit);
         // Skylands Mythos fly over occupied hexes, but may only land on empty ones.
         if (other && flying && current.through) {
           if (!best.has(key)) { const passing = { ...spot, steps, danger: current.danger, path: current.path, through: true }; best.set(key, passing); queue.push(passing); }
