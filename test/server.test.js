@@ -175,8 +175,8 @@ test("Monstrosity may attack without moving, but cannot move and attack", () => 
   const approaching = create();
   assert.equal(performAction(approaching.game, 1, { unitId: approaching.unit.id, x: 3, y: 3 }), false);
   assert.equal(performAction(approaching.game, 1, { unitId: approaching.unit.id, x: 2, y: 3 }), true);
-  assert.equal(approaching.game.pendingAttackUnitId, null);
-  assert.equal(approaching.game.currentPlayer, 2);
+  assert.equal(approaching.game.pendingAttackUnitId, approaching.unit.id);
+  assert.equal(approaching.game.currentPlayer, 1);
   const adjacent = create();
   adjacent.game.board[3][3] = null;
   adjacent.enemy.x = 2;
@@ -328,9 +328,6 @@ test("Gaurdians Blessing rejects invalid timing, targets and insufficient mana",
   game.mana[0] = 1;
   assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Gaurdians Blessing" }), false);
   game.mana[0] = 2;
-  game.pendingAttackUnitId = caster.id;
-  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Gaurdians Blessing" }), false);
-  game.pendingAttackUnitId = null;
   ally.location = null;
   assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Gaurdians Blessing" }), false);
   assert.equal(game.mana[0], 2);
@@ -636,20 +633,22 @@ test("server validates turns and spawn positions", () => {
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 2, y: 1 }), false);
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
   assert.equal(game.board[1][0], unit.id);
+  assert.equal(game.currentPlayer, 1);
+  assert.equal(game.pendingAttackUnitId, unit.id);
+  assert.equal(performAction(game, 1, { unitId: unit.id, endTurn: true }), true);
   assert.equal(game.currentPlayer, 2);
-  assert.equal(game.pendingAttackUnitId, null);
   assert.equal(performAction(game, 1, { unitId: unit.id, endTurn: true }), false);
 });
 
-test("deployment ends automatically when another friendly Mythos has no legal action", () => {
+test("deployment keeps the turn open even when no other Mythos can act", () => {
   const game = createGame("v2-1234abcd");
   const deployed = game.units[0];
   const stuck = game.units[1];
   Object.assign(stuck, { x: 2, y: 2, location: "2,2", move: 0, dice: ["melee"] });
   game.board[2][2] = stuck.id;
   assert.equal(performAction(game, 1, { unitId: deployed.id, x: 0, y: 1 }), true);
-  assert.equal(game.currentPlayer, 2);
-  assert.equal(game.pendingAttackUnitId, null);
+  assert.equal(game.currentPlayer, 1);
+  assert.equal(game.pendingAttackUnitId, deployed.id);
 });
 
 test("deployment keeps the turn when an existing immobile Mythos can attack at range", () => {
@@ -755,7 +754,9 @@ test("saved decks produce playable units with the catalog's locked stats", () =>
   const stats = MythosData.catalog[0].baseStats;
   unit.defenseDice = stats.defenseDice;
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 0, y: 1 }), true);
+  assert.equal(performAction(game, 1, { unitId: unit.id, endTurn: true }), true);
   assert.equal(performAction(game, 2, { unitId: game.units[6].id, x: 6, y: 5 }), true);
+  assert.equal(performAction(game, 2, { unitId: game.units[6].id, endTurn: true }), true);
   assert.equal(performAction(game, 1, { unitId: unit.id, x: 1, y: 1 }), true);
   assert.equal(unit.location, "1,1");
   assert.equal(unit.health, stats.health);
@@ -1032,8 +1033,10 @@ test("objectives: home tiles are always deployable, center needs control, mana a
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 3, y: 3 }), false);
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 6, y: 1 }), false);
   assert.equal(performAction(game, 1, { unitId: game.units[0].id, x: 0, y: 1 }), true);
+  assert.equal(performAction(game, 1, { unitId: game.units[0].id, endTurn: true }), true);
   assert.deepEqual(game.mana, [0, 1]);
   assert.equal(performAction(game, 2, { unitId: game.units[6].id, x: 6, y: 1 }), true);
+  assert.equal(performAction(game, 2, { unitId: game.units[6].id, endTurn: true }), true);
   assert.deepEqual(game.mana, [1, 1]);
   assert.equal(MythosObjectives.objectiveAt(game, 3, 3).owner, 0);
 });
@@ -1242,4 +1245,26 @@ test("Snotosis queues a summon that its owner resolves from a chosen source and 
   assert.equal(copy.location, `${spot.x},${spot.y}`);
   assert.equal(other.location, null);
   assert.equal(BasicCards.beginSummons(game, 1), false);
+});
+
+test("moving keeps the turn open and turns charging off, while an attack ends the turn", () => {
+  const MythosAbilities = require("../abilities");
+  const game = createGame("v2-1234abcd");
+  const unit = game.units[0];
+  const enemy = game.units[6];
+  Object.assign(unit, { x: 1, y: 3, location: "1,3", move: 2, dice: ["melee"] });
+  Object.assign(enemy, { x: 3, y: 3, location: "3,3", health: 30 });
+  game.board[3][1] = unit.id;
+  game.board[3][3] = enemy.id;
+  const spear = { name: "Spear of Wrath", cost: "Charge", text: "Deal 1 true damage" };
+  unit.abilities = [spear];
+  game.hasMoved = false;
+  assert.equal(MythosAbilities.canCharge(game, unit, spear), true);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 2, y: 3 }), true);
+  assert.equal(game.currentPlayer, 1);
+  assert.equal(game.hasMoved, true);
+  assert.equal(MythosAbilities.canCharge(game, unit, spear), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 2, y: 2 }), false);
+  assert.equal(performAction(game, 1, { unitId: unit.id, x: 3, y: 3 }, () => 0), true);
+  assert.equal(game.currentPlayer, 2);
 });

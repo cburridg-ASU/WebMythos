@@ -114,6 +114,7 @@ test("online players can respond to and counter spells without revealing their h
       const unit = current.units.find((item) => current.basicCards[player - 1].hand.includes(UnifiedCards.unitRef(item.id)));
       const spot = current.objectives.find((item) => item.home === player);
       await update(side, { type: "action", unitId: unit.id, x: spot.x, y: spot.y });
+      await update(side, { type: "action", unitId: unit.id, endTurn: true });
     }
     for (let turn = 0; turn < 30; turn++) {
       const casterReady = hostView.game.basicCards[0].hand.some((id) => ["inventory", "rune-summon"].includes(id));
@@ -222,12 +223,16 @@ test("two clients share a room and only the active player can move", async () =>
     guest.send({ type: "action", unitId: unit.id, x: 0, y: 1 });
     assert.match((await guest.next("error")).message, /not allowed/i);
     host.send({ type: "action", unitId: unit.id, x: 0, y: 1 });
-    const [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
+    let [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
     assertSamePublicGame(hostMove.game, guestMove.game);
     assert.deepEqual(hostMove.game.cardEvents, guestMove.game.cardEvents);
     assert.deepEqual(guestMove.game.cardEvents.map((event) => [event.phase, event.unit.id, event.targets[0].unitId]), [
       ["play", unit.id, unit.id], ["effect", unit.id, unit.id],
     ]);
+    assert.equal(hostMove.game.currentPlayer, 1);
+    assert.equal(hostMove.game.pendingAttackUnitId, unit.id);
+    host.send({ type: "action", unitId: unit.id, endTurn: true });
+    [hostMove, guestMove] = await Promise.all([host.next("game"), guest.next("game")]);
     assert.equal(guestMove.game.basicCards[1].hand.length, 4);
     assert.equal(hostMove.game.currentPlayer, 2);
     assert.equal(hostMove.game.deployedUnitId, null);
@@ -277,7 +282,7 @@ test("two clients share a room and only the active player can move", async () =>
         [hostUpdate, guestUpdate] = await Promise.all([host.next("game"), guest.next("game")]);
         assertSamePublicGame(hostUpdate.game, guestUpdate.game);
       }
-      if (hostUpdate.game.pendingAttackUnitId && !keepAttackPhase) {
+      if (hostUpdate.game.pendingAttackUnitId && !keepAttackPhase && !hostUpdate.game.gameOver) {
         side.send({ type: "action", unitId, endTurn: true });
         const [hostEnded, guestEnded] = await Promise.all([host.next("game"), guest.next("game")]);
         assertSamePublicGame(hostEnded.game, guestEnded.game);
@@ -414,7 +419,9 @@ test("two clients share a room and only the active player can move", async () =>
     assert.equal(hostDeploy.game.board[0][2], hostUnit.id);
     assert.ok(!hostDeploy.game.basicCards[0].hand.includes(UnifiedCards.unitRef(hostUnit.id)));
     assert.equal(guestDeploy.game.units.find((unit) => unit.id === hostUnit.id).mythosId, hostUnit.mythosId);
-    let guestState = guestDeploy.game;
+    customHost.send({ type: "action", unitId: hostUnit.id, endTurn: true });
+    const [, guestAfterDeploy] = await Promise.all([customHost.next("game"), customGuest.next("game")]);
+    let guestState = guestAfterDeploy.game;
     while (!guestState.basicCards[1].hand.includes("cursed-trinket") || !guestState.basicCards[1].hand.includes("mana-potion")) {
       customGuest.send({ type: "action", endTurn: true });
       await Promise.all([customHost.next("game"), customGuest.next("game")]);

@@ -93,7 +93,7 @@ function roomCode() {
 function createGame(seed, decks = null) {
   const random = () => crypto.randomInt(2 ** 24) / 2 ** 24;
   const created = UnifiedCards.createZones(decks || [UnifiedCards.fill([], random), UnifiedCards.fill([], random)], random);
-  const game = { id: crypto.randomUUID(), seed, map: MythosMap.generate(seed), board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units: created.units, tokenDecks: created.tokenDecks, basicCards: created.zones, basicCardCatalog: BasicCards.snapshot(), currentPlayer: 1, pendingAttackUnitId: null, deployedUnitId: null, recentDeployments: [], objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), movementBoosts: [0, 0], round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  const game = { id: crypto.randomUUID(), seed, map: MythosMap.generate(seed), board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units: created.units, tokenDecks: created.tokenDecks, basicCards: created.zones, basicCardCatalog: BasicCards.snapshot(), currentPlayer: 1, pendingAttackUnitId: null, deployedUnitId: null, hasMoved: false, recentDeployments: [], objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), movementBoosts: [0, 0], round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
   BasicCards.draw(game.basicCards[0]);
   MythosObjectives.startTurn(game, 1);
   return game;
@@ -163,6 +163,7 @@ function advanceTurn(game, player) {
   game.movementBoosts[player - 1] = 0;
   game.pendingAttackUnitId = null;
   game.deployedUnitId = null;
+  game.hasMoved = false;
   game.recentDeployments = [];
   if (player === 2) game.round += 1;
   if (extraTurn) game.message += ` Player ${player} takes an additional turn with Ravage.`;
@@ -255,6 +256,15 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     if (action.attackMode || attackOnly || !unit.location || unit.id === game.deployedUnitId || game.recentDeployments?.includes(unit.id)
       || !MythosAbilities.validMovement(game, unit, movementAbility, action.x, action.y)) return false;
   }
+  if (action.attackMode === "objective") {
+    const objective = !target && unit.location && MythosObjectives.objectiveAt(game, action.x, action.y);
+    if (!objective || !MythosObjectives.attackableObjectives(game, unit).includes(objective)) return false;
+    const result = MythosObjectives.attack(game, MythosCombat, unit, objective, random);
+    game.message = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
+    game.lastDuel = { id: crypto.randomUUID(), ...MythosObjectives.duelResult(unit, objective, result, game.message) };
+    advanceTurn(game, player);
+    return true;
+  }
   const stationaryOnly = unit.stuck || MythosCombat.monstrosityLocked(unit);
   if ((attackOnly || unit.stuck) && !target && !MythosObjectives.objectiveAt(game, action.x, action.y)) return false;
   if ((attackOnly || stationaryOnly) && !target && MythosObjectives.objectiveAt(game, action.x, action.y)) {
@@ -287,6 +297,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     hand.splice(hand.indexOf(UnifiedCards.unitRef(unit.id)), 1);
   }
   if (wasDeployed) {
+    game.hasMoved = true;
     if (!BasicCards.moveAlong(game, unit, destination.path)) {
       game.message = `${unit.name} is defeated by Cursed Trinket.`;
       MythosObjectives.updateControl(game);
@@ -337,17 +348,17 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     game.winner = player;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
   } else {
-    const canAct = !target && canUseAction(game, unit);
-    const canAttack = !target && !(wasDeployed && MythosCombat.monstrosityLocked(unit)) && attackableFrom(game, unit);
-    const anotherCanAct = !target && !wasDeployed && otherUnitCanAct(game, unit);
-    if (canAttack || canAct || anotherCanAct) {
+    // Moving or deploying never ends the turn: mana, cards and attacks can still follow.
+    if (target) advanceTurn(game, player);
+    else {
+      const canAct = canUseAction(game, unit);
+      const canAttack = !(wasDeployed && MythosCombat.monstrosityLocked(unit)) && attackableFrom(game, unit);
+      const anotherCanAct = !wasDeployed && otherUnitCanAct(game, unit);
       game.pendingAttackUnitId = unit.id;
       game.message = canAct ? `${unit.name} can use an action, attack if able, or end the turn.`
-        : !canAttack ? "Select another Mythos on the field to move or attack, or end the turn."
-        : anotherCanAct ? `${unit.name} can attack, or another Mythos already on the field can move.`
-          : `${unit.name} can attack or end the turn.`;
-    } else {
-      advanceTurn(game, player);
+        : canAttack ? (anotherCanAct ? `${unit.name} can attack, or another Mythos already on the field can move.` : `${unit.name} can attack or end the turn.`)
+        : anotherCanAct ? "Select another Mythos on the field to move or attack, or end the turn."
+          : "Spend mana or cards, or end the turn.";
     }
   }
   return true;
@@ -365,7 +376,7 @@ function submitAction(game, player, action) {
   if (!interruptible) return performAction(game, player, action);
   if (!performAction(structuredClone(game), player, action, () => 0.99)) return false;
   const declared = target && target.player !== player ? { ...action, declaredTargetId: target.id }
-    : attacksObjective && (game.pendingAttackUnitId === unit.id || unit.stuck) ? { ...action, declaredObjective: true } : action;
+    : attacksObjective && (game.pendingAttackUnitId === unit.id || unit.stuck || action.attackMode === "objective") ? { ...action, declaredObjective: true } : action;
   if (!BasicCards.beginReaction(game, player, declared)) return false;
   game.message = `${unit.name} prepares ${action.manaAbility || action.actionAbility || action.ability || "an attack"}.`;
   return true;

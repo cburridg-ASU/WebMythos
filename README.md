@@ -79,10 +79,8 @@ Mythos stats, tags and ability names come straight from the [Mythos Realms Googl
 
 ## Rules in this prototype
 
-- Two players take alternating turns. Each turn, you may deploy one Mythos, then either attack with it or move and attack with a different Mythos already on the field. You may instead move and attack without deploying, or end your turn after deploying.
-- Legends move between adjacent hexes up to their movement value. They cannot pass through other legends.
-- A newly deployed Mythos cannot move that turn. After moving or deploying, if an opponent is adjacent or within ranged-die range, that Mythos may attack or end the turn. Attacking ends the turn.
-- If a deployment leaves no attack or action available for another Mythos, the turn ends automatically.
+- Two players take alternating turns. Each turn, you may deploy one Mythos (deploying must come before moving), move one Mythos, spend mana or play cards at any point, and then attack. Moving or deploying never ends the turn, even with nothing in range; press **End turn** when you are done. Attacking always ends the turn, and a Mythos may attack without moving (including a ranged attack on an objective it could also move onto; you are asked which).
+- A newly deployed Mythos cannot move that turn. Charging an ability ends the turn and stays available until a Mythos has moved or attacked, so you can deploy and play cards first.
 - Target an opposing Mythos to attack from the last adjacent hex along the path. A Mythos with ranged dice can instead attack from two hexes away without moving; other units do not block ranged attacks.
 - Random and saved decks use each Mythos's roster stats. Random decks require enough live Mythos to meet the minimum within copy limits. The attacker rolls only attack dice; the defender rolls only defense dice and does not counterattack. Melee and magic work only adjacent; ranged works at one or two hexes.
 - Melee faces are two misses, three 1-damage hits and one 2-damage hit. Ranged faces are two misses, two half hits, one 1-damage hit and one 2-damage hit. Magic faces are three misses and three 1-damage hits. Defense faces are three misses and three blocks.

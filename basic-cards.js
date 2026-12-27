@@ -407,7 +407,6 @@
     const candidate = get(game.basicCards?.[player - 1]?.hand?.[handIndex], game);
     if (candidate?.type === "Spell") return castSpell(game, player, handIndex, targetId);
     if (game.reaction || game.currentPlayer !== player) return false;
-    if (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId) return false;
     const zone = game.basicCards?.[player - 1];
     if (!zone || handIndex < 0 || handIndex >= zone.hand.length) return false;
     const card = get(zone.hand[handIndex], game);
@@ -661,7 +660,6 @@
   function useTargetedMana(game, unit, ability, target, random = Math.random, spot = null) {
     const rule = abilities.targetedManaInfo(ability);
     if (!rule || !unit.alive || !unit.location || combat.isSilenced(unit) || game.gameOver || game.currentPlayer !== unit.player
-      || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)
       || game.mana[unit.player - 1] < rule.cost || unit.manaAbilitiesUsed?.includes(ability.name)
       || (rule.tile === "swarm" && spot?.choiceId != null && !abilities.swarmUnit(game, unit, spot.choiceId))
       || (rule.tile ? !abilities.manaTiles(game, unit, ability).some((tile) => tile.x === spot?.x && tile.y === spot?.y) : !abilities.targetedManaTargets(game, unit, ability).includes(target))
