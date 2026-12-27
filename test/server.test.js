@@ -1291,3 +1291,18 @@ test("Skylands Mythos fly over blockers and the ocean, and take double ranged da
   const hit = (biome) => MythosCombat.resolve(attacker, { ...blocker, biome, defenseDice: 0, dice: [] }, 2, rolls, game).damageToDefender;
   assert.equal(hit("Skylands"), hit("Woodlands") * 2);
 });
+
+test("Skylands Mythos cross the ocean but are slowed when they start in it", () => {
+  const MythosAbilities = require("../abilities");
+  const game = createGame("v2-1234abcd");
+  const flyer = game.units[0];
+  game.map.biomes.forEach((row) => row.fill("Woodlands"));
+  game.map.biomes[3][2] = "Ocean";
+  Object.assign(flyer, { x: 1, y: 3, location: "1,3", move: 3, biome: "Skylands" });
+  game.board[3][1] = flyer.id;
+  assert.ok(MythosAbilities.movementOptions(game, flyer, 3).has("4,3"));
+  flyer.x = 2; flyer.y = 3;
+  assert.equal(MythosAbilities.movementOptions(game, flyer, 3).has("4,3"), false);
+  flyer.biome = "Skylands Ocean";
+  assert.ok(MythosAbilities.movementOptions(game, flyer, 3).has("4,3"));
+});
