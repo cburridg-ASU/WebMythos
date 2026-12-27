@@ -2620,10 +2620,18 @@ function updateTurnStatus() {
 
 // Shows the compact scoreboard once the full match bar has scrolled out of view.
 if ("IntersectionObserver" in window) {
+  const miniScore = document.querySelector("#mini-score");
+  const placeMiniScore = () => {
+    const column = document.querySelector(".board-column").getBoundingClientRect();
+    miniScore.style.setProperty("--mini-left", `${Math.max(8, column.left)}px`);
+    miniScore.style.setProperty("--mini-right", `${Math.max(8, window.innerWidth - column.right)}px`);
+  };
   new IntersectionObserver(([entry]) => {
     const above = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-    document.querySelector("#mini-score").classList.toggle("is-visible", above);
+    if (above) placeMiniScore();
+    miniScore.classList.toggle("is-visible", above);
   }).observe(document.querySelector(".matchbar"));
+  window.addEventListener("resize", placeMiniScore);
 }
 
 function clearDuelDisplay() {

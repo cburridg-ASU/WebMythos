@@ -958,9 +958,9 @@ body.commander-theme .team-panel .catalog-detail .team-card-preview { grid-area:
 .end-turn-button:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
 
 /* Compact scoreboard that follows the page while the match bar is off screen */
-.mini-score { position: sticky; z-index: 7; top: 0; display: flex; height: 0; justify-content: space-between; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.mini-score { position: fixed; z-index: 30; top: calc(6px + env(safe-area-inset-top, 0px)); right: var(--mini-right, 8px); left: var(--mini-left, 8px); display: flex; justify-content: space-between; opacity: 0; pointer-events: none; transition: opacity .15s; }
 .mini-score.is-visible { opacity: 1; }
-.mini-chip { display: flex; align-items: center; gap: 6px; height: 28px; margin: 4px 0 0; padding: 0 10px; border-radius: 14px; background: #1d2a2fee; color: #fff3cc; font: 800 12px "Alegreya Sans", sans-serif; box-shadow: 0 2px 6px #0007; }
+.mini-chip { display: flex; align-items: center; gap: 6px; height: 28px; margin: 0; padding: 0 10px; border-radius: 14px; background: #1d2a2fee; color: #fff3cc; font: 800 12px "Alegreya Sans", sans-serif; box-shadow: 0 2px 6px #0007; }
 .mini-chip.player-one { border-left: 4px solid #e0524f; }
 .mini-chip.player-two { border-right: 4px solid #4aa3e0; }
 .mini-chip.is-current { outline: 2px solid var(--sun); }
