@@ -286,7 +286,16 @@
         const steps = current.steps + 1;
         if (steps > allowance || !map.isPlayable(game.map.seed, spot.x, spot.y)) continue;
         const other = game.units.find((candidate) => candidate.alive && candidate.location && candidate.x === spot.x && candidate.y === spot.y);
-        if (other?.player === unit.player) continue;
+        const flying = /skylands/i.test(unit.biome || "");
+        // Skylands Mythos fly over occupied hexes, but may only land on empty ones.
+        if (other && flying && current.through) {
+          if (!best.has(key)) { const passing = { ...spot, steps, danger: current.danger, path: current.path, through: true }; best.set(key, passing); queue.push(passing); }
+          continue;
+        }
+        if (other?.player === unit.player) {
+          if (flying && !best.has(key)) { const passing = { ...spot, steps, danger: current.danger, path: current.path, through: true }; best.set(key, passing); queue.push(passing); }
+          continue;
+        }
         const danger = current.danger + (!other && unit.equipment?.cardId === "cursed-trinket" && game.map.biomes[spot.y][spot.x] === "Darklands" ? 1 : 0);
         const path = other ? current.path : [...current.path, spot];
         const previous = options.get(key);
@@ -296,6 +305,10 @@
         if (!other) {
           best.set(key, option);
           queue.push(option);
+        } else if (flying && !best.has(key)) {
+          const passing = { ...spot, steps, danger, path: current.path, through: true };
+          best.set(key, passing);
+          queue.push(passing);
         }
       }
     }

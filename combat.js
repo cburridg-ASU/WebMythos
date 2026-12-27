@@ -146,8 +146,9 @@ const MythosCombat = (() => {
     });
   }
 
-  function damage(attack, defense, targetDice, blockMagic) {
-    const multiplier = (die) => (die.type === "ranged" && targetDice.includes("melee")) || (die.type === "melee" && targetDice.includes("magic")) ? 2 : 1;
+  function damage(attack, defense, targetDice, blockMagic, skybound = false) {
+    // Skylands Mythos take double damage from ranged dice.
+    const multiplier = (die) => ((die.type === "ranged" && targetDice.includes("melee")) || (die.type === "melee" && targetDice.includes("magic")) ? 2 : 1) * (skybound && die.type === "ranged" ? 2 : 1);
     const value = (die) => (die.face === "half" ? 0.5 : Number(die.face)) * multiplier(die);
     const blockable = attack.filter((die) => !die.canceled && (die.type !== "magic" || blockMagic))
       .sort((a, b) => value(b) - value(a));
@@ -161,7 +162,7 @@ const MythosCombat = (() => {
     const hits = attack.filter((die) => !die.canceled);
     const rangedHalves = hits.filter((die) => die.type === "ranged" && die.face === "half").length;
     return hits.filter((die) => die.face !== "half").reduce((total, die) => total + value(die), 0)
-      + Math.floor(rangedHalves / 2) * (targetDice.includes("melee") ? 2 : 1);
+      + Math.floor(rangedHalves / 2) * (targetDice.includes("melee") ? 2 : 1) * (skybound ? 2 : 1);
   }
 
   function resolve(attackerUnit, defenderUnit, range, random = Math.random, game = null) {
@@ -175,7 +176,7 @@ const MythosCombat = (() => {
         die.reason = "ignored";
       }
     }
-    let damageToDefender = damage(attacker, defenseIgnored ? [] : defender, baseAttackDice(defenderUnit, game), magicCanBeBlocked(defenderUnit, game));
+    let damageToDefender = damage(attacker, defenseIgnored ? [] : defender, baseAttackDice(defenderUnit, game), magicCanBeBlocked(defenderUnit, game), /skylands/i.test(defenderUnit.biome || ""));
     let reflectedMagic = reflectsMagic(defenderUnit, game)
       ? attacker.filter((die) => die.type === "magic" && !die.canceled).reduce((total, die) => total + Number(die.face), 0) : 0;
     damageToDefender -= reflectedMagic;

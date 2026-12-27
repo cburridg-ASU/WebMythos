@@ -133,7 +133,7 @@ const MythosMap = (() => {
   }
 
   function canContinueMovement(unit, map, spot, steps) {
-    if ((unit.biome || "").toLowerCase().includes("ocean")) return true;
+    if (/ocean|skylands/i.test(unit.biome || "")) return true;
     if (steps === 0) return true;
     return map.biomes[unit.y][unit.x] !== "Ocean" && map.biomes[spot.y][spot.x] !== "Ocean";
   }
