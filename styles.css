@@ -948,3 +948,35 @@ body.commander-theme .team-panel .catalog-detail .team-card-preview { grid-area:
 .choice-dialog { max-width: 380px; padding: 16px; border: 2px solid #8f6e3a; border-radius: 4px; background: #f6e8c5; color: #283d34; font: 700 15px "Alegreya Sans", sans-serif; }
 .choice-dialog::backdrop { background: #102b2bd9; }
 .choice-dialog button { display: block; width: 100%; margin-top: 7px; padding: 9px; border: 1px solid #8f6e3a; border-radius: 3px; background: #fff2d2; color: inherit; font: inherit; cursor: pointer; }
+
+
+/* End turn button docked on the bottom border of the map frame */
+.board-frame { margin-bottom: 20px; padding-bottom: 12px; }
+.end-turn-button { position: absolute; z-index: 6; right: 7%; bottom: -22px; min-width: 128px; height: 44px; padding: 0 22px; border: 0; background: linear-gradient(#f4d27a, #c58a2f); color: #3a2410; font: 800 14px "Cinzel", "Alegreya Sans", serif; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%); filter: drop-shadow(0 3px 2px #0008); }
+.end-turn-button[hidden] { display: none; }
+.end-turn-button:hover, .end-turn-button:focus-visible { background: linear-gradient(#ffe39a, #d99a3a); }
+.end-turn-button:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+
+/* Compact scoreboard that follows the page while the match bar is off screen */
+.mini-score { position: sticky; z-index: 7; top: 0; display: flex; height: 0; justify-content: space-between; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.mini-score.is-visible { opacity: 1; }
+.mini-chip { display: flex; align-items: center; gap: 6px; height: 28px; margin: 4px 0 0; padding: 0 10px; border-radius: 14px; background: #1d2a2fee; color: #fff3cc; font: 800 12px "Alegreya Sans", sans-serif; box-shadow: 0 2px 6px #0007; }
+.mini-chip.player-one { border-left: 4px solid #e0524f; }
+.mini-chip.player-two { border-right: 4px solid #4aa3e0; }
+.mini-chip.is-current { outline: 2px solid var(--sun); }
+.mini-mana { font: 700 16px "Cinzel", serif; }
+.mini-mana::after { content: " mana"; font: 800 10px "Alegreya Sans", sans-serif; opacity: .8; }
+
+/* Hexagonal markers and heart health */
+.player-marker, .player-marker img { clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); border-radius: 0; }
+.player-chip.is-current .player-marker { outline: 0; border-color: #f2d18a; background-color: #f2d18a; }
+.hex-marker { border: 0; border-radius: 0; width: 24px; height: 24px; clip-path: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); box-shadow: none; }
+.cell.is-objective .hex-marker { width: 19px; height: 19px; }
+.piece-hp { width: 26px; height: 24px; border: 0; border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 30'%3E%3Cpath d='M16 28 3.5 15.5C-1 11 .5 4 6.5 2.5 10.5 1.5 14 3.5 16 7c2-3.500 5.500-5.500 9.500-4.500 6 1.500 7.500 8.500 3 13z' fill='%23d6303f' stroke='%23fff0c8' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat; padding-bottom: 2px; text-shadow: 0 1px 1px #000a; }
+@media (max-width: 700px) {
+  .piece-hp { width: 20px; height: 19px; font-size: 9px; }
+  .hex-marker { width: 20px; height: 20px; }
+  .end-turn-button { right: 4%; min-width: 104px; height: 38px; bottom: -19px; font-size: 12px; padding: 0 16px; }
+  .board-frame { margin-bottom: 16px; }
+  .mini-chip { height: 24px; padding: 0 8px; font-size: 11px; }
+}

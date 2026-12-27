@@ -2612,7 +2612,18 @@ function updateTurnStatus() {
       status = window.onlineSession.reconnecting ? "Reconnecting" : !window.onlineSession.playing ? "In lobby" : !window.onlineSession.connected.every(Boolean) ? "Paused" : state.currentPlayer !== player ? "Waiting" : player === window.onlineSession.player ? "Your turn" : "Their turn";
     }
     document.querySelector(id).textContent = status;
+    const side = player === 1 ? "one" : "two";
+    document.querySelector(`#mini-${side}-mana`).textContent = state.mana[player - 1];
+    document.querySelector(`#mini-${side}`).classList.toggle("is-current", state.currentPlayer === player && !state.gameOver);
   }
+}
+
+// Shows the compact scoreboard once the full match bar has scrolled out of view.
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entry]) => {
+    const above = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+    document.querySelector("#mini-score").classList.toggle("is-visible", above);
+  }).observe(document.querySelector(".matchbar"));
 }
 
 function clearDuelDisplay() {
