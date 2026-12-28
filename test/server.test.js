@@ -932,6 +932,7 @@ test("Aurcottas boosts movement on the server and expires after the turn", () =>
     game.board[3][1] = unit.id;
     game.map.biomes[3][1] = biome;
     game.basicCards[0].hand = ["aurcottas"];
+    game.basicCards[1].hand = [];
     game.mana[0] = 2;
     assert.equal(BasicCards.play(game, 1, 0, null), true);
     assert.equal(performAction(game, 1, { unitId: unit.id, x: 1 + distance, y: 3 }), true);

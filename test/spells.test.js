@@ -65,6 +65,44 @@ test("Counter Spell discards a countered Polymorph without transforming its targ
   assert.deepEqual(game.mana, [19, 19]);
 });
 
+test("Counter Sigil stops items, equips and summoners, and uncountered ones resolve after both pass", () => {
+  const game = makeGame();
+  const ally = game.units[0];
+  Object.assign(ally, { x: 2, y: 3, location: "2,3", alive: true });
+  game.board[3][2] = ally.id;
+  for (const [cardId, targetId] of [["mana-potion", null], ["hunters-bow", ally.id], ["wind-ward-evoker", ally.id]]) {
+    game.mana = [20, 20];
+    game.basicCards[0].hand = [cardId];
+    game.basicCards[1].hand = ["counter-spell"];
+    game.basicCards[0].discard = [];
+    assert.equal(BasicCards.play(game, 1, 0, targetId), true, cardId);
+    assert.equal(BasicCards.play(game, 2, 0, game.reaction.stack[0].id), true);
+    resolve(game);
+    assert.equal(game.reaction, null, cardId);
+    assert.ok(!ally.equipment);
+    assert.deepEqual(game.basicCards[0].discard, [cardId]);
+  }
+  game.mana = [20, 20];
+  game.summonerUsed = [false, false];
+  game.basicCards[0].hand = ["wind-ward-evoker"];
+  game.basicCards[1].hand = ["counter-spell"];
+  BasicCards.play(game, 1, 0, ally.id);
+  resolve(game);
+  assert.equal(game.reaction.choice.kind, "wind-ward");
+
+  game.reaction = null;
+  game.basicCards[0].hand = ["mana-potion"];
+  BasicCards.play(game, 1, 0, null);
+  const before = game.mana[0];
+  resolve(game);
+  assert.equal(game.mana[0], before + 4);
+
+  game.mana = [20, 0];
+  game.basicCards[0].hand = ["mana-potion"];
+  BasicCards.play(game, 1, 0, null);
+  assert.equal(game.reaction, null, "an unaffordable counter opens no window");
+});
+
 test("Polymorph fizzles if its target leaves the battlefield before resolution", () => {
   const game = makeGame();
   const target = game.units[6];

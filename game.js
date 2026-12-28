@@ -333,7 +333,7 @@ function basicCardReason(card, player) {
     if (window.onlineSession?.inRoom && !window.onlineSession.canRespond(player)) return "Wait for the connection or the previous action.";
     if (state.reaction?.choice || (state.reaction && state.reaction.priority !== player)) return "Wait for priority.";
     if (state.mana[player - 1] < BasicCards.cardCost(state, player, card)) return `Not enough mana to play ${card.name}.`;
-    if (card.id === "counter-spell" && !state.reaction?.stack.some((entry) => entry.player !== player)) return "There is no opposing spell to counter.";
+    if (card.id === "counter-spell" && !state.reaction?.stack.some((entry) => entry.player !== player)) return "There is no opposing card to counter.";
     if (card.id === "rune-summon" && !MythosObjectives.deploySpots(state, player).length) return "No deployment objective is available.";
     if (card.id === "quick-switch" && !state.basicCards[player - 1].hand.some(UnifiedCards.isUnit)) return "You need a Mythos in your hand.";
     if (card.target && card.target !== "spell" && !state.units.some((unit) => BasicCards.validTarget(card, player, unit))) return "No valid Mythos is on the battlefield.";
@@ -476,7 +476,7 @@ function playSelectedBasicCard(target, x, y, discardTarget) {
     return;
   }
   if (card.target === "spell" && !discardTarget) {
-    setBasicStatus("Choose an opposing spell in the response window.");
+    setBasicStatus("Choose an opposing card in the response window.");
     return;
   }
   if (!card.target || card.target === "region" || card.target === "discard" || card.target === "spell") target = null;
@@ -876,8 +876,10 @@ function passSpellPriority() {
   if (result.resolved) addLog(state.message);
   if (result.action) resolveLocalReactionAction(result.action);
   else {
-    if (state.gameOver) finishGame(state.winner, `Player ${3 - state.winner} could not draw a card.`);
-    else render();
+    // A resolved card can change the board or win on mana.
+    if (result.resolved) {
+      if (!settleCardChoice([1, 2].find((player) => state.mana[player - 1] >= MythosObjectives.WIN_MANA) || state.currentPlayer)) return;
+    } else render();
     scheduleReactionAI();
     if (!state.reaction && aiTurnActive()) scheduleAI();
   }

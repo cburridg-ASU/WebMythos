@@ -18,7 +18,7 @@ Turn order: draw, play cards with mana and deploy at most one Mythos, then move 
 
 Each Mythos can use the same mana ability at most once per turn.
 
-Spells may be played at decision points on either player's turn. Attacks and activated abilities pause for responses before resolving. After a spell or pending action, the other player has priority; either player may respond with spells. Two consecutive passes resolve the top spell, then priority opens again before the next spell or pending action. Illegal targets cause the affected spell or action to fizzle. A spell's mana is paid when cast, even if it is countered; countered spells and Counter Spell go to their owners' discard piles.
+Spells may be played at decision points on either player's turn. Attacks and activated abilities pause for responses before resolving. After a spell or pending action, the other player has priority; either player may respond with spells. Two consecutive passes resolve the top card, then priority opens again before the next card or pending action. Illegal targets cause the affected card or action to fizzle. A card's mana is paid when played, even if it is countered; countered cards and Counter Sigil go to their owners' discard piles. Items, Equips and Summoners wait for a response only when the opponent holds an affordable Counter Sigil; otherwise they resolve immediately.
 
 A Mythos can hold one charge at a time; it remains until used.
 
@@ -102,7 +102,7 @@ These examples record decisions made so far.
 - Unsupported basic cards cannot be played. Changed effect descriptions require review before that implementation becomes available again.
 - Report unsupported or ambiguous effects rather than silently spending resources on incomplete behavior.
 
-Implemented so far: Healing Potion, Mana Potion, Hunting Bow, Aurcottas, Shernade, Black Smith Tools, Wardens Shield, Cursed Trinket, Old Fishing Rod, Counter Spell, Sort Inventory, Polymorph, Quick Switch, Rune Summon, Dark Leader Mardoon, Alchemist Trainee, Wind Ward Evoker, Frost Gaurd Evoker, Kazim Journeyman, Destructo Disk, Dragon Slayer, Dragon Strike, Frost Magic, Stone Cold, Territorial, Improvised Weapon, Sun Bathe, Dum Down, Enraged, Herbal Restoration, King of Beasts, Thorns, Ravage, Web Shot, Monstrosity, Desert King, Arid Gleam, Aura Break, Dive, Sand Crawler, Horn Charge, Feral Lunge, Whirling Edge, Heavy Slam, Gaurdians Blessing, Fire Ball, Frost Slash, Hydro Force, and Doom Decay. Guish currently has placeholder stats and no abilities.
+Implemented so far: Healing Potion, Mana Potion, Hunting Bow, Aurcottas, Shernade, Black Smith Tools, Wardens Shield, Cursed Trinket, Old Fishing Rod, Counter Sigil, Sort Inventory, Polymorph, Quick Switch, Rune Summon, Dark Leader Mardoon, Alchemist Trainee, Wind Ward Evoker, Frost Gaurd Evoker, Kazim Journeyman, Destructo Disk, Dragon Slayer, Dragon Strike, Frost Magic, Stone Cold, Territorial, Improvised Weapon, Sun Bathe, Dum Down, Enraged, Herbal Restoration, King of Beasts, Thorns, Ravage, Web Shot, Monstrosity, Desert King, Arid Gleam, Aura Break, Dive, Sand Crawler, Horn Charge, Feral Lunge, Whirling Edge, Heavy Slam, Gaurdians Blessing, Fire Ball, Frost Slash, Hydro Force, and Doom Decay. Guish currently has placeholder stats and no abilities.
 
 Enraged adds one melee die per damage actually taken, including damage later healed; the count resets when a defeated card is recovered. Herbal Restoration draws at the start of its owner's turn on Woodlands, after the normal draw. A failed draw loses the game. Each King of Beasts reduces every other Mythos's melee dice by two; multiple Kings stack. Melee changes apply before Frost Magic converts remaining melee dice to magic.
 
@@ -116,7 +116,7 @@ An ability's status roll or application is independent of whether defense blocks
 
 Quick Switch targets one of the caster's own Mythos and returns it to hand fully reset; a replaced token returns to its token deck instead. Rune Summon searches the caster's deck privately and deploys a chosen Mythos to an open normal deployment objective. Neither spell consumes normal deployment. A Mythos switched or summoned into play, or restored from Polymorph, cannot move on that turn, but may attack from its hex.
 
-Sort Inventory draws two cards, then its caster privately chooses one hand card to place on the bottom of their deck. As with other draws, an unsuccessful draw loses the game. Counter Spell targets an opposing spell currently on the stack. Polymorph can target summoned tokens; on defeat the token returns to its token deck. Fluffle has one melee attack die, one defense die, one movement and 2 HP.
+Sort Inventory draws two cards, then its caster privately chooses one hand card to place on the bottom of their deck. As with other draws, an unsuccessful draw loses the game. Counter Sigil targets any opposing basic card (Item, Equip, Spell or Summoner) currently on the stack. Polymorph can target summoned tokens; on defeat the token returns to its token deck. Fluffle has one melee attack die, one defense die, one movement and 2 HP.
 
 Cursed Trinket movement chooses the shortest and least dangerous path, taking 2 damage per Darklands hex entered, even between Darklands hexes. Equally short, equally safe paths can be chosen automatically. Direct movement abilities count their destination; Horn Charge counts every hex crossed. Equips replace one another, so Cursed Trinket and Wardens Shield cannot coexist on one Mythos.
 
@@ -134,7 +134,7 @@ Summoner cards (Basics tab type `Summoner`) cost no mana. Each player can play o
 - **Dark Leader Mardoon:** search your deck for a Demon Mythos, deploy it to an open deployment objective and shuffle. This does not use the normal deployment.
 - **Alchemist Trainee:** search your deck for a basic card, add it to your hand and shuffle. An Alchemist card can be played immediately for free.
 - **Wind Ward Evoker:** move any Mythos, friendly or enemy, one hex to an empty space. Stuck Mythos cannot be moved.
-- **Frost Gaurd Evoker:** play when an enemy Mythos is about to move itself (a move, movement ability or melee approach). The action is cancelled and that Mythos cannot move for the rest of the turn; on a Glacial hex it stays stuck through its owner's next turn. It cannot be countered by Counter Spell.
+- **Frost Gaurd Evoker:** play when an enemy Mythos is about to move itself (a move, movement ability or melee approach). The action is cancelled and that Mythos cannot move for the rest of the turn; on a Glacial hex it stays stuck through its owner's next turn. It can be countered by Counter Sigil, which lets the movement continue.
 - **Kazim Journeyman:** your next spell this turn costs 1 mana. If you have a Mythos on a Desert hex when casting it, the spell is shuffled into your deck instead of discarded.
 
 ## 7. Timing, choices and multiplayer

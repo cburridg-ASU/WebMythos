@@ -1,7 +1,7 @@
 const cards = [
   ["Aurcottas", "Item"],
   ["Black Smith Tools", "Item"],
-  ["Counter Spell", "Spell"],
+  ["Counter Sigil", "Spell"],
   ["Cursed Trinket", "Equip"],
   ["Healing Potion", "Item"],
   ["Hunting Bow", "Equip"],
@@ -20,15 +20,15 @@ const cards = [
   ["Kazim Journeyman", "Summoner"],
 ];
 
-const tags = { "Counter Spell": "Cultist", "Dark Leader Mardoon": "Legendary Cultist", "Healing Potion": "Alchemist Potion", "Mana Potion": "Alchemist Potion" };
+const tags = { "Counter Sigil": "Cultist", "Dark Leader Mardoon": "Legendary Cultist", "Healing Potion": "Alchemist Potion", "Mana Potion": "Alchemist Potion" };
 
 const spellText = {
   "Dark Leader Mardoon": "Summon a Demon Mythos from your deck",
-  "Alchemist Trainee": "\"Search your deck for a basic card, if it's an alchemist card you may play it\"",
+  "Alchemist Trainee": "\"Search your deck for a basic card, if it's an alchemist card you may play it for 0 mana\"",
   "Wind Ward Evoker": "Move a Mythos 1 space",
   "Frost Gaurd Evoker": "\"Counter enemy mythos movement, if that mythos is in a glacial biome, they are now stuck\"",
   "Kazim Journeyman": "\"The next spell you play this turn cost 1 mana, if you have a mythos in a desert biome, send the spell card played to the deck instead of the discard pile\"",
-  "Counter Spell": "Counter incoming spell card",
+  "Counter Sigil": "Counter incoming basic card",
   "Sort Inventory": "Draw 2 cards then put 1 card on the bottom of your deck",
   "Polymorph": "Curse a Mythos - the cursed Mythos becomes a fluffle with 1 speed 1 attack dice 1 defense dice and 2 HP return this card to your deck instead of the discard if it is used on a mythos in a glacial biome",
   "Quick Switch": "Switch an in play Mythos with a Mythos from your hand",

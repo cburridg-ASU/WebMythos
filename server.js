@@ -406,6 +406,10 @@ function passSpellWindow(game, player) {
   if (result.action && (targetChanged || !performAction(game, result.action.player, action))) {
     game.message = "The pending action can no longer resolve.";
   }
+  if (result.resolved) {
+    MythosObjectives.updateControl(game);
+    for (const owner of [1, 2]) checkManaWin(game, owner);
+  }
   return true;
 }
 
