@@ -2,6 +2,7 @@
   const panel = document.querySelector("#team-panel");
   const form = document.querySelector("#team-form");
   const playerSelect = document.querySelector("#team-player");
+  const slotSelect = document.querySelector("#team-slot");
   const overview = document.querySelector("#team-overview");
   const catalog = document.querySelector("#deck-catalog");
   const preview = document.querySelector("#deck-preview");
@@ -15,10 +16,12 @@
   let player = 1;
   const drafts = { 1: null, 2: null };
   const dirty = { 1: false, 2: false };
+  const slotOf = { 1: 0, 2: 0 };
   let kind = "mythos";
   let selectedRef = null;
   let selectedSlot = -1;
   let draggedRef = null;
+  let suppressClick = false;
 
   function refs() {
     return kind === "mythos"
@@ -111,6 +114,8 @@
         draggedRef = null;
         overview.classList.remove("is-card-drop");
       });
+      label.addEventListener("pointerdown", (event) => startTouchDrag(event, ref, card));
+      label.addEventListener("contextmenu", (event) => { if (event.pointerType === "touch") event.preventDefault(); });
       input.addEventListener("change", () => {
         selectedRef = ref;
         selectedSlot = -1;
@@ -225,6 +230,8 @@
     for (const side of [1, 2]) if (!drafts[side]) drafts[side] = window.onlineSession.getDeckDraft(side) || [];
     player = 1;
     playerSelect.value = "1";
+    for (const side of [1, 2]) slotOf[side] = window.onlineSession.activeSlot(side);
+    syncSlotSelect();
     selectedSlot = -1;
     status.textContent = !UnifiedCards.validDraft(drafts[1]) || !UnifiedCards.validDraft(drafts[2])
       ? "A saved deck contains invalid or unavailable cards. Review and remove them."
@@ -247,8 +254,33 @@
     showCatalog(event.target.value);
     browseOptions.querySelector("input:checked")?.focus({ preventScroll: true });
   });
+  function syncSlotSelect() {
+    slotSelect.value = String(slotOf[player]);
+    [...slotSelect.options].forEach((option, index) => {
+      const saved = window.onlineSession.getSlot(index) || (index === window.onlineSession.activeSlot(player) ? window.onlineSession.getDeck(player) : null);
+      option.textContent = `Deck ${index + 1}${saved ? "" : " (empty)"}${index === window.onlineSession.activeSlot(player) ? " · active" : ""}`;
+    });
+  }
+  slotSelect.addEventListener("change", () => {
+    const slot = Number(slotSelect.value);
+    if (dirty[player] && !window.confirm("Discard unsaved changes to this deck?")) { slotSelect.value = String(slotOf[player]); return; }
+    slotOf[player] = slot;
+    const online = window.onlineSession;
+    if (online.getSlot(slot) && online.activateSlot(player, slot)) {
+      drafts[player] = online.getSlot(slot);
+      status.textContent = `Deck ${slot + 1} is now Player ${player}'s active deck.`;
+    } else {
+      drafts[player] = slot === online.activeSlot(player) ? online.getDeckDraft(player) || [] : [];
+      status.textContent = `Deck ${slot + 1} is empty. Build it and save to make it active for Player ${player}.`;
+    }
+    dirty[player] = false;
+    selectedSlot = -1;
+    syncSlotSelect();
+    render();
+  });
   playerSelect.addEventListener("change", () => {
     player = Number(playerSelect.value);
+    syncSlotSelect();
     selectedSlot = -1;
     draggedRef = null;
     overview.classList.remove("is-card-drop");
@@ -260,6 +292,68 @@
   document.querySelector("#add-deck-card").addEventListener("click", () => {
     addCard(selectedRef);
   });
+  // Touch screens have no HTML5 drag and drop, so a long press on a card starts a pointer-driven drag instead.
+  function startTouchDrag(event, ref, card) {
+    if (event.pointerType === "mouse" || !event.isPrimary) return;
+    event.currentTarget.draggable = false;
+    const startX = event.clientX, startY = event.clientY;
+    let x = startX, y = startY, ghost = null, timer = null;
+    const finish = (drop) => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      document.removeEventListener("touchmove", block);
+      overview.classList.remove("is-card-drop");
+      ghost?.remove();
+      if (ghost) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 400);
+      }
+      if (!ghost || !drop) return;
+      const over = document.elementFromPoint(x, y);
+      if (!over || !overview.contains(over) && over !== overview) return;
+      const slot = over.closest(".team-slot");
+      const index = slot ? Array.prototype.indexOf.call(overview.children, slot) : drafts[player].length;
+      addCard(ref, index < 0 ? drafts[player].length : index);
+    };
+    const block = (touch) => { if (ghost) touch.preventDefault(); };
+    const move = (moveEvent) => {
+      x = moveEvent.clientX;
+      y = moveEvent.clientY;
+      if (!ghost) {
+        if (Math.hypot(x - startX, y - startY) > 10) finish(false);
+        return;
+      }
+      ghost.style.transform = `translate(${x - 40}px, ${y - 40}px)`;
+      const over = document.elementFromPoint(x, y);
+      overview.classList.toggle("is-card-drop", Boolean(over && (over === overview || overview.contains(over))));
+    };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    timer = setTimeout(() => {
+      ghost = document.createElement("div");
+      ghost.className = "team-drag-ghost";
+      const image = document.createElement("img");
+      image.src = card.data.image;
+      image.alt = "";
+      ghost.append(image);
+      ghost.style.transform = `translate(${x - 40}px, ${y - 40}px)`;
+      document.body.append(ghost);
+      navigator.vibrate?.(15);
+    }, 350);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    document.addEventListener("touchmove", block, { passive: false });
+  }
+
+  catalog.addEventListener("click", (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
   overview.addEventListener("dragover", (event) => {
     if (!draggedRef) return;
     event.preventDefault();
@@ -310,7 +404,8 @@
       status.textContent = "Choose exactly 20 cards, including at least 6 Mythos, within the copy limits.";
       return;
     }
-    if (window.onlineSession.saveDeck(player, deck)) {
+    if (window.onlineSession.saveDeck(player, deck, slotOf[player])) {
+      syncSlotSelect();
       dirty[player] = false;
       startStatus.textContent = "";
       status.textContent = `Player ${player} deck saved for the next match.`;

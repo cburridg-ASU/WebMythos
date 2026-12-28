@@ -93,7 +93,7 @@ function roomCode() {
 function createGame(seed, decks = null) {
   const random = () => crypto.randomInt(2 ** 24) / 2 ** 24;
   const created = UnifiedCards.createZones(decks || [UnifiedCards.fill([], random), UnifiedCards.fill([], random)], random);
-  const game = { id: crypto.randomUUID(), seed, map: MythosMap.generate(seed), board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units: created.units, tokenDecks: created.tokenDecks, basicCards: created.zones, basicCardCatalog: BasicCards.snapshot(), currentPlayer: 1, pendingAttackUnitId: null, deployedUnitId: null, recentDeployments: [], objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), movementBoosts: [0, 0], round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
+  const game = { id: crypto.randomUUID(), seed, map: MythosMap.generate(seed), board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units: created.units, tokenDecks: created.tokenDecks, basicCards: created.zones, basicCardCatalog: BasicCards.snapshot(), currentPlayer: 1, pendingAttackUnitId: null, deployedUnitId: null, hasMoved: false, recentDeployments: [], objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), movementBoosts: [0, 0], round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
   BasicCards.draw(game.basicCards[0]);
   game.summonerUsed = [false, false];
   game.spellDiscount = [false, false];
@@ -156,20 +156,26 @@ function otherUnitCanAct(game, deployed) {
 }
 
 function advanceTurn(game, player) {
+  if (game.gameOver) return;
+  if (BasicCards.beginSummons(game, player)) return;
   const fishing = BasicCards.summonFishingTokens(game, player);
   if (fishing.summoned.length) {
     MythosObjectives.updateControl(game);
     game.message += ` ${fishing.summoned.join(", ")} summons Guish with Old Fishing Rod.`;
   }
   if (fishing.failed.length) game.message += ` Old Fishing Rod: ${fishing.failed.join("; ")}.`;
-  BasicCards.endTurnEffects(game, player);
   MythosAbilities.endTurn(game, player);
+  const foraged = BasicCards.drawEndTurnAbilities(game, player);
+  if (foraged.length) game.message += ` ${foraged.join(", ")} draws with Forage.`;
+  const extraTurn = BasicCards.endTurnEffects(game, player);
   game.movementBoosts[player - 1] = 0;
   game.pendingAttackUnitId = null;
   game.deployedUnitId = null;
+  game.hasMoved = false;
   game.recentDeployments = [];
   if (player === 2) game.round += 1;
-  game.currentPlayer = player === 1 ? 2 : 1;
+  if (extraTurn) game.message += ` Player ${player} takes an additional turn with Ravage.`;
+  else game.currentPlayer = player === 1 ? 2 : 1;
   MythosAbilities.startTurn(game, game.currentPlayer);
   if (!BasicCards.draw(game.basicCards[game.currentPlayer - 1])) {
     game.gameOver = true;
@@ -196,7 +202,7 @@ function advanceTurn(game, player) {
 }
 
 function performAction(game, player, action, random = () => crypto.randomInt(2 ** 24) / 2 ** 24) {
-  if (game.gameOver || game.reaction || player !== game.currentPlayer) return false;
+  if (game.gameOver || game.reaction || game.summonChoice || player !== game.currentPlayer) return false;
   if (action.endTurn === true) {
     if (game.pendingAttackUnitId && action.unitId !== game.pendingAttackUnitId) return false;
     game.message = `Player ${player} ends their turn.`;
@@ -206,18 +212,27 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
   const unit = game.units.find((candidate) => candidate.id === action.unitId && candidate.player === player && candidate.alive);
   if (!unit) return false;
   const deploymentChoice = game.pendingAttackUnitId && game.pendingAttackUnitId === game.deployedUnitId;
+  if (action.chargeAbility != null) {
+    const ability = (unit.abilities || []).find((item) => item.name === action.chargeAbility);
+    if (!MythosAbilities.charge(game, unit, ability)) return false;
+    game.message = `${unit.name} charges ${ability.name} and ends the turn.`;
+    advanceTurn(game, player);
+    return true;
+  }
   if (action.manaAbility != null) {
     const ability = (unit.abilities || []).find((item) => item.name === action.manaAbility);
     if (MythosAbilities.targetedManaInfo(ability)) {
       const target = game.units.find((item) => item.id === action.targetId);
-      const result = BasicCards.useTargetedMana(game, unit, ability, target, random);
+      const spot = Number.isInteger(action.x) && Number.isInteger(action.y) ? { x: action.x, y: action.y, choiceId: action.choiceId } : null;
+      const result = BasicCards.useTargetedMana(game, unit, ability, target, random, spot);
       if (!result) return false;
       MythosObjectives.updateControl(game);
       game.message = MythosAbilities.targetedManaMessage(unit, target, result);
       return true;
     }
-    if (!MythosAbilities.useMana(game, unit, ability)) return false;
-    game.message = `${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`;
+    if (!MythosAbilities.useMana(game, unit, ability, { damage: (victim) => { if (BasicCards.damageUnit(game, victim, 1)) MythosCombat.afterDefeat(unit, victim); } })) return false;
+    MythosObjectives.updateControl(game);
+    game.message = MythosAbilities.manaMessage(unit, ability);
     return true;
   }
   if (game.pendingAttackUnitId && game.pendingAttackUnitId !== unit.id && !(deploymentChoice && unit.location)) return false;
@@ -249,7 +264,16 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     if (action.attackMode || attackOnly || !unit.location || unit.id === game.deployedUnitId || game.recentDeployments?.includes(unit.id)
       || !MythosAbilities.validMovement(game, unit, movementAbility, action.x, action.y)) return false;
   }
-  const stationaryOnly = unit.stuck || MythosCombat.hasAbility(unit, "monstrosity");
+  if (action.attackMode === "objective") {
+    const objective = !target && unit.location && MythosObjectives.objectiveAt(game, action.x, action.y);
+    if (!objective || !MythosObjectives.attackableObjectives(game, unit).includes(objective)) return false;
+    const result = MythosObjectives.attack(game, MythosCombat, unit, objective, random);
+    game.message = result.hit ? `${unit.name} damages an objective and gains a permanent point there.` : `${unit.name} fails to damage the objective.`;
+    game.lastDuel = { id: crypto.randomUUID(), ...MythosObjectives.duelResult(unit, objective, result, game.message) };
+    advanceTurn(game, player);
+    return true;
+  }
+  const stationaryOnly = unit.stuck || MythosCombat.monstrosityLocked(unit);
   if ((attackOnly || unit.stuck) && !target && !MythosObjectives.objectiveAt(game, action.x, action.y)) return false;
   if ((attackOnly || stationaryOnly) && !target && MythosObjectives.objectiveAt(game, action.x, action.y)) {
     const objective = MythosObjectives.objectiveAt(game, action.x, action.y);
@@ -272,15 +296,25 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     : ranged || attackOnly || unit.stuck || (stationaryOnly && target) ? { x: unit.x, y: unit.y, path: [] } : canReach(game, unit, action.x, action.y);
   if (!destination) return false;
   if (unit.location && game.recentDeployments?.includes(unit.id) && (destination.x !== unit.x || destination.y !== unit.y)) return false;
+  if (movementAbility) game.mana[player - 1] -= MythosAbilities.manaCost(movementAbility);
   const wasDeployed = Boolean(unit.location);
+  const from = { x: unit.x, y: unit.y };
   if (!wasDeployed) {
     game.deployedUnitId = unit.id;
     const hand = game.basicCards[player - 1].hand;
     hand.splice(hand.indexOf(UnifiedCards.unitRef(unit.id)), 1);
   }
   if (wasDeployed) {
+    game.hasMoved = true;
     if (!BasicCards.moveAlong(game, unit, destination.path)) {
       game.message = `${unit.name} is defeated by Cursed Trinket.`;
+      MythosObjectives.updateControl(game);
+      advanceTurn(game, player);
+      return true;
+    }
+    if (movementAbility) MythosAbilities.afterMovement(game, unit, movementAbility);
+    for (const line of BasicCards.reactionStrikes(game, unit, from, random)) game.message = line;
+    if (!unit.alive) {
       MythosObjectives.updateControl(game);
       advanceTurn(game, player);
       return true;
@@ -300,12 +334,15 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     const combat = MythosCombat.resolve(unit, target, range, random, game);
     if (combat.shieldConsumed) BasicCards.discardEquipment(game, target);
     if (combat.attackerShieldConsumed) BasicCards.discardEquipment(game, unit);
+    const attackerHealthBefore = unit.health;
     const damage = MythosCombat.applyDamage(unit, target, combat);
     for (const defeated of [unit, target]) {
       if (defeated.health > 0) continue;
       BasicCards.defeatUnit(game, defeated);
     }
-    if (MythosCombat.applyAfterAttack(unit, target, random)) damage.outcome += ` ${target.name} is stuck.`;
+    BasicCards.afterDamage(game, unit, attackerHealthBefore);
+    BasicCards.afterDamage(game, target, defenderHealthBefore);
+    if (MythosCombat.applyAfterAttack(unit, target, combat.damageToDefender > 0)) damage.outcome += ` ${target.name} is stuck.`;
     game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
     game.message = damage.outcome;
   } else {
@@ -319,30 +356,30 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     game.winner = player;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
   } else {
-    const canAct = !target && canUseAction(game, unit);
-    const canAttack = !target && !(wasDeployed && MythosCombat.hasAbility(unit, "monstrosity")) && attackableFrom(game, unit);
-    const anotherCanAct = !target && !wasDeployed && otherUnitCanAct(game, unit);
-    if (canAttack || canAct || anotherCanAct) {
+    // Moving or deploying never ends the turn: mana, cards and attacks can still follow.
+    if (target) advanceTurn(game, player);
+    else {
+      const canAct = canUseAction(game, unit);
+      const canAttack = !(wasDeployed && MythosCombat.monstrosityLocked(unit)) && attackableFrom(game, unit);
+      const anotherCanAct = !wasDeployed && otherUnitCanAct(game, unit);
       game.pendingAttackUnitId = unit.id;
       game.message = canAct ? `${unit.name} can use an action, attack if able, or end the turn.`
-        : !canAttack ? "Select another Mythos on the field to move or attack, or end the turn."
-        : anotherCanAct ? `${unit.name} can attack, or another Mythos already on the field can move.`
-          : `${unit.name} can attack or end the turn.`;
-    } else {
-      advanceTurn(game, player);
+        : canAttack ? (anotherCanAct ? `${unit.name} can attack, or another Mythos already on the field can move.` : `${unit.name} can attack or end the turn.`)
+        : anotherCanAct ? "Select another Mythos on the field to move or attack, or end the turn."
+          : "Spend mana or cards, or end the turn.";
     }
   }
   return true;
 }
 
 function submitAction(game, player, action) {
-  if (game.gameOver || game.reaction || player !== game.currentPlayer) return false;
+  if (game.gameOver || game.reaction || game.summonChoice || player !== game.currentPlayer) return false;
   const unit = game.units.find((item) => item.id === action.unitId && item.player === player && item.alive && item.location);
   const target = Number.isInteger(action.x) && Number.isInteger(action.y) && game.board[action.y]?.[action.x]
     ? occupant(game, action.x, action.y) : null;
   const attacksObjective = unit && MythosObjectives.attackableObjectives(game, unit)
     .some((objective) => objective.x === action.x && objective.y === action.y);
-  const interruptible = unit && (action.manaAbility != null || action.actionAbility != null || action.ability != null
+  const interruptible = unit && action.chargeAbility == null && (action.manaAbility != null || action.actionAbility != null || action.ability != null
     || (target && target.player !== player) || attacksObjective);
   const counterable = Boolean(unit) && BasicCards.canCounterMovement(game, 3 - player);
   if (!interruptible && !counterable) return performAction(game, player, action);
@@ -353,7 +390,7 @@ function submitAction(game, player, action) {
   if (!interruptible && !(counterable && moves)) return performAction(game, player, action);
   const declared = { ...action, moves };
   if (target && target.player !== player) declared.declaredTargetId = target.id;
-  else if (attacksObjective && (game.pendingAttackUnitId === unit.id || unit.stuck)) declared.declaredObjective = true;
+  else if (attacksObjective && (game.pendingAttackUnitId === unit.id || unit.stuck || action.attackMode === "objective")) declared.declaredObjective = true;
   else if (!interruptible) declared.declaredMove = true;
   if (!BasicCards.beginReaction(game, player, declared)) return false;
   game.message = `${unit.name} prepares ${action.manaAbility || action.actionAbility || action.ability || (interruptible ? "an attack" : "to move")}.`;
@@ -517,6 +554,13 @@ sockets.on("connection", (socket, request) => {
     if (message.type === "spell-choice") {
       if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.chooseSpell(room.game, player, message.choice, () => crypto.randomInt(2 ** 24) / 2 ** 24)) return send(socket, { type: "error", message: "That spell choice is not valid." });
       checkManaWin(room.game, player);
+      return broadcastGame(room);
+    }
+    if (message.type === "summon") {
+      const choice = room.game?.summonChoice;
+      if (!choice || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.resolveSummon(room.game, player, message.from, message.x, message.y)) return send(socket, { type: "error", message: "That summon is not valid." });
+      MythosObjectives.updateControl(room.game);
+      advanceTurn(room.game, choice.endingPlayer);
       return broadcastGame(room);
     }
     if (message.type === "action") {

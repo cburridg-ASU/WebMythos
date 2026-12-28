@@ -72,6 +72,21 @@
     return result;
   }
 
+  const starterMythos = [["Dum Roc", 2], ["Leawi", 2], ["Stagger", 2], ["Hyemire", 1], ["Tatsu", 1]];
+  const starterBasics = [["inventory", 2], ["healing-potion", 2], ["rune-summon", 2], ["quick-switch", 2], ["mana-potion", 2], ["hunters-bow", 2]];
+
+  // The default deck for players with no saved data; null if the live catalogs lack any of its cards.
+  function starterDeck() {
+    const deck = [];
+    for (const [name, count] of starterMythos) {
+      const mythos = mythosData.catalog.find((item) => item.name.toLowerCase() === name.toLowerCase());
+      if (!mythos) return null;
+      deck.push(...Array(count).fill(mythosRef(mythos.id)));
+    }
+    for (const [id, count] of starterBasics) deck.push(...Array(count).fill(basicRef(id)));
+    return validDeck(deck) ? deck : null;
+  }
+
   function migrate(team, basics, random = Math.random) {
     if (basicCards.source === "unavailable") throw new Error("Cannot migrate a deck while the basic card catalog is unavailable.");
     const result = [];
@@ -129,5 +144,5 @@
     return { ...basicCards.viewForPlayer(game, player), units: visibleUnits };
   }
 
-  return { deckSize, minimumMythos, mythosRef, basicRef, unitRef, unitId, isUnit, get, copyLimit, validDraft, validDeck, canBuild, fill, migrate, createZones, viewForPlayer };
+  return { deckSize, minimumMythos, mythosRef, basicRef, unitRef, unitId, isUnit, get, copyLimit, validDraft, validDeck, canBuild, fill, starterDeck, migrate, createZones, viewForPlayer };
 });

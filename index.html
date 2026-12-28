@@ -189,9 +189,16 @@
           </div>
 
           <div class="board-frame">
+            <div class="mini-score" id="mini-score" aria-hidden="true">
+              <span class="mini-chip player-one" id="mini-one"><b>P1</b><span class="mini-mana" id="mini-one-mana">0</span></span>
+              <span class="mini-chip player-two" id="mini-two"><span class="mini-mana" id="mini-two-mana">1</span><b>P2</b></span>
+            </div>
             <div class="board" id="board" role="grid" aria-label="Hex battlefield with spawn points and opposing goals"></div>
             <div class="board-ability-bar" id="board-ability-bar" hidden>
-              <strong id="board-ability-title"></strong>
+              <div class="board-ability-head">
+                <strong id="board-ability-title"></strong>
+                <button type="button" id="board-ability-toggle" aria-expanded="true" aria-label="Collapse abilities" title="Collapse abilities">−</button>
+              </div>
               <div id="board-abilities"></div>
               <small id="board-ability-help"></small>
             </div>
@@ -218,6 +225,7 @@
               </div>
             </dialog>
             <div class="board-caption"><span>PLAYER ONE</span><span>THE BATTLEFIELD</span><span>PLAYER TWO</span></div>
+            <button id="finish-turn" type="button" class="end-turn-button" hidden>End turn</button>
           </div>
           <section class="spell-window" id="spell-window" aria-label="Response window" aria-live="polite" hidden>
             <div class="spell-window-heading"><strong id="spell-window-title"></strong><button type="button" id="spell-window-toggle" aria-expanded="true">Minimize</button></div>
@@ -256,7 +264,6 @@
             <span class="prompt-symbol" aria-hidden="true">↗</span>
             <span id="prompt-text">Deploy a Mythos from your hand or select one on the board.</span>
             <button id="cancel-selection" type="button" class="text-button" hidden>Cancel</button>
-            <button id="finish-turn" type="button" class="text-button" hidden>End turn</button>
           </div>
           <div class="battle-hud">
             <div class="hud-selection"><span id="hud-label">PLAYER 1</span><strong id="hud-unit">Choose a Mythos</strong></div>
@@ -402,6 +409,8 @@
           <div id="team-editing-controls">
             <label for="team-player">Editing</label>
             <select id="team-player"><option value="1">Player 1 / Your online deck</option><option value="2">Player 2 (local)</option></select>
+            <label for="team-slot">Deck slot</label>
+            <select id="team-slot"><option value="0">Deck 1</option><option value="1">Deck 2</option><option value="2">Deck 3</option><option value="3">Deck 4</option></select>
           </div>
           <form id="team-form">
             <div class="team-roster-pane">

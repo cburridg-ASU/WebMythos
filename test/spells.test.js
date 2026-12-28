@@ -70,6 +70,10 @@ test("Polymorph fizzles if its target leaves the battlefield before resolution",
   const target = game.units[6];
   Object.assign(target, { x: 2, y: 3, location: "2,3" });
   game.board[3][2] = target.id;
+  Object.assign(game.units[7], { x: 4, y: 3, location: "4,3" });
+  game.board[3][4] = game.units[7].id;
+  Object.assign(game.units[0], { x: 1, y: 3, location: "1,3" });
+  game.board[3][1] = game.units[0].id;
   game.basicCards[0].hand = ["polymorph"];
   assert.equal(BasicCards.play(game, 1, 0, target.id), true);
   BasicCards.defeatUnit(game, target);
@@ -194,7 +198,7 @@ test("an ability waits for responses and fizzles if Polymorph removes it", () =>
   const attacker = game.units[0];
   const defender = game.units[6];
   Object.assign(attacker, { x: 1, y: 3, location: "1,3", abilities: [
-    { name: "Hydro Force", cost: "2 Mana", text: "accuracy 50%, range of 3, deal 1 ranged damage and the target is now silenced" },
+    { name: "Hydro Force", cost: "3 mana", text: "range of 2 target enemy Mythos takes 2 true damage and is now silenced" },
   ] });
   Object.assign(defender, { x: 2, y: 3, location: "2,3", health: 4 });
   game.board[3][1] = attacker.id;

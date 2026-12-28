@@ -5,7 +5,7 @@ test("the saved roster is usable at startup without waiting for the sheet", () =
   const header = ["Mythos Name", "HP", "ATK Dice", "DEF Dice", "Speed", "Live Status"];
   const mythosRows = [header, ["Fiasco", "3", "3", "3", "2", "live"]];
   globalThis.localStorage = {
-    getItem: () => JSON.stringify({ mythosRows, abilityRows: [["Ability Name", "Cost"]], colors: [] }),
+    getItem: () => JSON.stringify({ mythosRows, colors: [] }),
     setItem() {},
   };
   delete require.cache[require.resolve("../mythos-data")];

@@ -218,15 +218,12 @@ test("mana potion spends its cost before gaining mana and changed effects are un
   assert.equal(game.mana[0], 5);
 });
 
-test("basic cards can be played after deployment but not after moving", () => {
+test("basic cards can be played after deployment and after moving", () => {
   const game = {
     currentPlayer: 1, mana: [2, 0], deployedUnitId: "deployed", pendingAttackUnitId: "deployed",
     basicCards: [{ hand: ["mana-potion"], discard: [] }, { hand: [], discard: [] }], units: [],
   };
   game.pendingAttackUnitId = "moved";
-  assert.equal(cards.play(game, 1, 0, null), false);
-  assert.equal(game.mana[0], 2);
-  game.pendingAttackUnitId = "deployed";
   assert.equal(cards.play(game, 1, 0, null), true);
 });
 

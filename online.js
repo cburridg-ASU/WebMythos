@@ -57,9 +57,9 @@ function renderMenuProfile() {
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
-    if (saved && typeof saved.name === "string" && saved.name.trim().length <= 24 && Number.isInteger(saved.avatar) && saved.avatar >= 0 && saved.avatar < CHARACTER_FILES.length) return { name: saved.name.trim(), avatar: saved.avatar, teams: saved.teams || {}, basicDecks: saved.basicDecks || {}, decks: saved.decks || {} };
+    if (saved && typeof saved.name === "string" && saved.name.trim().length <= 24 && Number.isInteger(saved.avatar) && saved.avatar >= 0 && saved.avatar < CHARACTER_FILES.length) return { name: saved.name.trim(), avatar: saved.avatar, teams: saved.teams || {}, basicDecks: saved.basicDecks || {}, decks: saved.decks || {}, slots: Array.isArray(saved.slots) ? saved.slots : [], active: saved.active || {} };
   } catch {}
-  return { name: "", avatar: 0, teams: {}, basicDecks: {}, decks: {} };
+  return { name: "", avatar: 0, teams: {}, basicDecks: {}, decks: {}, slots: [], active: {} };
 }
 
 function renderAvatars() {
@@ -185,7 +185,22 @@ const onlineSession = {
       showToast(`Player ${player}'s saved deck is invalid. Review it in the deck builder.`);
       return null;
     }
+    if (deck == null && !profile.teams?.[player] && !profile.basicDecks?.[player]) deck = UnifiedCards.starterDeck();
     return deck ? deck.slice() : null;
+  },
+  deckSlotCount: 4,
+  getSlot(slot) {
+    const deck = profile.slots?.[slot];
+    return Array.isArray(deck) ? deck.slice() : null;
+  },
+  activeSlot(player) {
+    const slot = profile.active?.[player];
+    return Number.isInteger(slot) && slot >= 0 && slot < 4 ? slot : 0;
+  },
+  activateSlot(player, slot) {
+    const deck = this.getSlot(slot);
+    if (!deck || !UnifiedCards.validDeck(deck)) return false;
+    return this.saveDeck(player, deck, slot);
   },
   getDeckDraft(player) {
     const valid = this.getDeck(player);
@@ -193,9 +208,11 @@ const onlineSession = {
     const deck = profile.decks?.[player];
     return Array.isArray(deck) ? deck.slice() : null;
   },
-  saveDeck(player, deck) {
+  saveDeck(player, deck, slot = this.activeSlot(player)) {
     if (!UnifiedCards.validDeck(deck)) return false;
-    const updated = { ...profile, decks: { ...profile.decks, [player]: deck.slice() } };
+    const slots = Array.from({ length: 4 }, (_, index) => profile.slots?.[index] || null);
+    slots[slot] = deck.slice();
+    const updated = { ...profile, decks: { ...profile.decks, [player]: deck.slice() }, slots, active: { ...profile.active, [player]: slot } };
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
     } catch {
@@ -277,10 +294,15 @@ const onlineSession = {
     this.pending = true;
     connection.send(JSON.stringify({ type: "action", unitId, actionAbility, targetId, x, y }));
   },
-  useManaAbility(unitId, manaAbility, targetId) {
+  chargeAbility(unitId, chargeAbility) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
     this.pending = true;
-    connection.send(JSON.stringify({ type: "action", unitId, manaAbility, targetId }));
+    connection.send(JSON.stringify({ type: "action", unitId, chargeAbility }));
+  },
+  useManaAbility(unitId, manaAbility, targetId, x, y, choiceId) {
+    if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "action", unitId, manaAbility, targetId, x, y, choiceId }));
   },
   finishTurn(unitId) {
     if (!this.canControl(state.currentPlayer) || !connection || connection.readyState !== WebSocket.OPEN) return showToast("Wait for your turn or reconnect.");
@@ -297,6 +319,11 @@ const onlineSession = {
     if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
     this.pending = true;
     connection.send(JSON.stringify({ type: "spell-pass" }));
+  },
+  summon(from, x, y) {
+    if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "summon", from, x, y }));
   },
   chooseSpell(choice) {
     if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
@@ -426,6 +453,7 @@ function applyGame(game) {
   }
   state.pendingAttackUnitId = game.pendingAttackUnitId || null;
   state.deployedUnitId = game.deployedUnitId || null;
+  state.hasMoved = Boolean(game.hasMoved);
   state.selectedId = null;
   state.inspectedId = null;
   state.reachable = new Map();

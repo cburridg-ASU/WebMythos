@@ -230,6 +230,17 @@
     return { drawn, failed: false };
   }
 
+  // Forage draws a card at the end of its owner's turn; an empty deck simply draws nothing.
+  function drawEndTurnAbilities(game, player) {
+    const drawn = [];
+    for (const unit of game.units) {
+      if (unit.player !== player || !unit.alive || !unit.location || game.map.biomes[unit.y][unit.x] !== "Woodlands"
+        || !combat.hasAbility(unit, "forage") || !draw(game.basicCards[player - 1])) continue;
+      drawn.push(unit.name);
+    }
+    return drawn;
+  }
+
   function createZones(decks, random = Math.random) {
     if (!Array.isArray(decks) || decks.length !== 2 || !decks.every(validDeck)) throw new Error("Both basic decks must contain 10 valid cards.");
     return decks.map((deck) => {
@@ -252,10 +263,6 @@
     return mythosMap.neighbors(unit.x, unit.y).filter((spot) => mythosMap.isPlayable(game.map.seed, spot.x, spot.y) && !game.board[spot.y][spot.x]);
   }
 
-  function spellCost(game, player, card) {
-    return card.type === "Spell" && game.spellDiscount?.[player - 1] ? 1 : card.cost;
-  }
-
   // True when this player holds a usable card that can counter an enemy's movement.
   function canCounterMovement(game, player) {
     return !game.summonerUsed?.[player - 1] && Boolean(game.basicCards?.[player - 1]?.hand?.some((ref) => {
@@ -264,15 +271,19 @@
     }));
   }
 
-  // Clears the per-turn state when `player` finishes their turn.
+  // Clears the per-turn state when `player` finishes their turn. Returns true if Ravage grants them another turn.
   function endTurnEffects(game, player) {
+    let extraTurn = false;
     for (const unit of game.units) {
       if (unit.player !== player) continue;
+      extraTurn ||= Boolean(unit.extraTurn);
+      unit.extraTurn = false;
       if (unit.stuckHold) unit.stuckHold = false;
       else unit.stuck = false;
     }
     game.summonerUsed = [false, false];
     game.spellDiscount = [false, false];
+    return extraTurn;
   }
 
   function movementAllowance(game, unit) {
@@ -303,6 +314,34 @@
     }].slice(-30);
   }
 
+  // Evocate fetches two spells from the deck; Triple Strike hits the weakest adjacent enemy for 3 true damage.
+  function deploymentAbilities(game, unit, random = Math.random) {
+    const messages = [];
+    if (combat.hasAbility(unit, "evocate")) {
+      const zone = game.basicCards[unit.player - 1];
+      const found = [];
+      for (let index = zone.deck.length - 1; index >= 0 && found.length < 2; index--) {
+        if (get(zone.deck[index], game)?.type === "Spell") found.push(index);
+      }
+      for (const index of found) zone.hand.push(zone.deck.splice(index, 1)[0]);
+      if (found.length) {
+        zone.deck = shuffle(zone.deck, random);
+        messages.push(`${unit.name} evocates ${found.length} spell${found.length > 1 ? "s" : ""} into hand.`);
+      }
+    }
+    if (combat.hasAbility(unit, "triple strike") && unit.location) {
+      const target = game.units.filter((item) => item.alive && item.location && item.player !== unit.player && combat.hexDistance(unit, item) === 1)
+        .sort((a, b) => a.health - b.health)[0];
+      if (target) {
+        if (target.equipment?.cardId === "wardens-shield") discardEquipment(game, target);
+        else if (damageUnit(game, target, 3)) combat.afterDefeat(unit, target);
+        messages.push(`${unit.name}'s Triple Strike hits ${target.name} for 3 true damage.`);
+      }
+    }
+    for (const message of messages) cardEvent(game, "effect", unit.player, `unit:${unit.id}`, [{ x: unit.x, y: unit.y, unitId: unit.id }], message);
+    return messages;
+  }
+
   function recordDeployment(game, unit) {
     const snapshot = {
       id: unit.id, mythosId: unit.mythosId, name: unit.name, image: unit.image,
@@ -312,6 +351,7 @@
     const targets = [{ x: unit.x, y: unit.y, unitId: unit.id }];
     cardEvent(game, "play", unit.player, `unit:${unit.id}`, targets, "", snapshot);
     cardEvent(game, "effect", unit.player, `unit:${unit.id}`, targets, `${unit.name} deploys.`, snapshot);
+    deploymentAbilities(game, unit);
   }
 
   function damageRegion(game, x, y) {
@@ -341,8 +381,12 @@
   }
 
   function damageUnit(game, unit, amount) {
+    const before = unit.health;
     combat.takeDamage(unit, amount);
-    if (unit.health) return false;
+    if (unit.health) {
+      afterDamage(game, unit, before);
+      return false;
+    }
     defeatUnit(game, unit);
     return true;
   }
@@ -351,11 +395,15 @@
     game.board[unit.y][unit.x] = null;
     unit.alive = false;
     discardEquipment(game, unit);
-    if (unit.tokenType) game.tokenDecks[unit.tokenOwner - 1][unit.tokenType] += 1;
+    if (unit.tokenType) {
+      const deck = game.tokenDecks?.[unit.tokenOwner - 1];
+      if (Number.isInteger(deck?.[unit.tokenType])) deck[unit.tokenType] += 1;
+    }
     else game.basicCards[unit.player - 1].discard.push(mythosData.mythosRef(unit.mythosId));
     unit.x = null;
     unit.y = null;
     unit.location = null;
+    checkWipeout(game);
   }
 
   function summonFishingTokens(game, player) {
@@ -414,7 +462,6 @@
       if (!unit) return false;
     } else {
       if (reaction || game.currentPlayer !== player) return false;
-      if (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId) return false;
       if (card.id === "wind-ward-evoker") {
         unit = game.units.find((item) => item.id === targetId && validTarget(card, player, item));
         if (!unit || !moveSpots(game, unit).length) return false;
@@ -478,12 +525,12 @@
     if (candidate?.type === "Spell") return castSpell(game, player, handIndex, targetId);
     if (candidate?.type === "Summoner") return playSummoner(game, player, handIndex, candidate, targetId);
     if (game.reaction || game.currentPlayer !== player) return false;
-    if (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId) return false;
     const zone = game.basicCards?.[player - 1];
     if (!zone || handIndex < 0 || handIndex >= zone.hand.length) return false;
     const card = get(zone.hand[handIndex], game);
-    const cost = free ? 0 : card?.cost;
-    if (!isImplemented(card) || game.mana[player - 1] < cost) return false;
+    if (!isImplemented(card)) return false;
+    const cost = free ? 0 : cardCost(game, player, card);
+    if (game.mana[player - 1] < cost) return false;
     let target = null;
     let region = null;
     let recovered = null;
@@ -500,6 +547,7 @@
       if (!target) return false;
     } else if (targetId != null) return false;
     game.mana[player - 1] -= cost;
+    if (!free) spendLightSpeed(game, player, card);
     zone.hand.splice(handIndex, 1);
     if (card.id === "healing-potion") target.health = Math.min(target.maxHealth, target.health + 2);
     if (card.id === "mana-potion") game.mana[player - 1] += 4;
@@ -573,27 +621,222 @@
     return true;
   }
 
-  function useTargetedMana(game, unit, ability, target, random = Math.random) {
+  function dragonCount(game, player) {
+    return game.units.filter((item) => item.player === player && item.alive && item.location
+      && (item.tags || []).some((tag) => tag.toLowerCase() === "dragon")).length;
+  }
+
+  const SHROOM_TOKENS = {
+    guard: { name: "Shroom Guard", image: "assets/monsters/Unused/16Shroom Brute_Idle.png", mythosId: "16", health: 2, dice: [], defenseDice: 8, move: 1 },
+    troop: { name: "Shroom Troop", image: "assets/monsters/Unused/15Shroomling_Idle.png", mythosId: "15", health: 2, dice: ["melee", "melee", "melee", "melee"], defenseDice: 2, move: 2 },
+  };
+
+  function placeUnit(game, unit, x, y) {
+    Object.assign(unit, { x, y, location: `${x},${y}`, alive: true });
+    game.board[y][x] = unit.id;
+    game.recentDeployments = [...new Set([...(game.recentDeployments || []), unit.id])];
+    combat.onDeployment(game, unit);
+    recordDeployment(game, unit);
+  }
+
+  // Mobilized Mycelium alternates between a Guard and a Troop so a player ends up with both.
+  function summonShroom(game, owner, x, y) {
+    const mine = game.units.filter((item) => item.tokenType === "shroom" && item.player === owner && item.alive && item.location);
+    const guards = mine.filter((item) => item.name === SHROOM_TOKENS.guard.name).length;
+    const stats = guards <= mine.length - guards ? SHROOM_TOKENS.guard : SHROOM_TOKENS.troop;
+    game.nextTokenId = (game.nextTokenId || 0) + 1;
+    const token = { id: `token-${owner}-${game.nextTokenId}`, tokenType: "shroom", tokenOwner: owner, biome: "Woodlands", tags: ["Fungi", "Token"],
+      player: owner, maxHealth: stats.health, abilities: [], alive: false, x: null, y: null, location: null, bobDuration: 3, bobDelay: 0, ...structuredClone(stats) };
+    game.units.push(token);
+    placeUnit(game, token, x, y);
+    return token;
+  }
+
+  function summonFromHand(game, unit, x, y, choiceId = null) {
+    const hand = game.basicCards[unit.player - 1].hand;
+    const summoned = abilities.swarmUnit(game, unit, choiceId);
+    hand.splice(hand.indexOf(`unit:${summoned.id}`), 1);
+    placeUnit(game, summoned, x, y);
+    return summoned;
+  }
+
+  // Snotosis: after surviving damage the owner may pull another copy (same name) from the deck or discard pile next to this Mythos.
+  function afterDamage(game, unit, healthBefore) {
+    if (!unit.alive || !unit.location || unit.health >= healthBefore || !combat.hasAbility(unit, "snotosis", game)) return;
+    game.pendingSummons = [...(game.pendingSummons || []), { player: unit.player, sourceId: unit.id }];
+  }
+
+  function snotosisOptions(game, entry) {
+    const source = game.units.find((item) => item.id === entry.sourceId);
+    if (!source?.alive || !source.location) return null;
+    const zone = game.basicCards[entry.player - 1];
+    const copies = game.units.filter((item) => item.id !== source.id && item.player === source.player && item.mythosId === source.mythosId && !item.location);
+    const deck = copies.filter((item) => zone.deck.includes(`unit:${item.id}`)).map((item) => item.id);
+    const discard = copies.filter((item) => item.alive === false && zone.discard.includes(mythosData.mythosRef(item.mythosId))).map((item) => item.id);
+    const spots = abilities.openSpots(game, (x, y) => mythosMap.neighbors(source.x, source.y).some((cell) => cell.x === x && cell.y === y));
+    return spots.length && (deck.length || discard.length) ? { deck, discard, spots } : null;
+  }
+
+  function summonCopy(game, entry, from, x, y) {
+    const options = snotosisOptions(game, entry);
+    const zone = game.basicCards[entry.player - 1];
+    const copy = options && game.units.find((item) => item.id === options[from]?.[0]);
+    if (!copy || !options.spots.some((spot) => spot.x === x && spot.y === y)) return false;
+    if (from === "deck") zone.deck.splice(zone.deck.indexOf(`unit:${copy.id}`), 1);
+    else zone.discard.splice(zone.discard.indexOf(mythosData.mythosRef(copy.mythosId)), 1);
+    copy.health = copy.maxHealth;
+    copy.damageTaken = 0;
+    placeUnit(game, copy, x, y);
+    objectives.updateControl(game);
+    game.message = `${game.message || ""} Snotosis summons ${copy.name} from the ${from}.`.trim();
+    return true;
+  }
+
+  // Queued summons stop the turn from ending until their owner has chosen a source and an open space.
+  function beginSummons(game, endingPlayer, autoPlayers = []) {
+    game.summonChoice = null;
+    while (game.pendingSummons?.length && !game.gameOver) {
+      const entry = game.pendingSummons.shift();
+      const options = snotosisOptions(game, entry);
+      if (!options) continue;
+      const from = options.deck.length && options.discard.length ? null : options.deck.length ? "deck" : "discard";
+      if (autoPlayers.includes(entry.player)) {
+        summonCopy(game, entry, from || "deck", options.spots[0].x, options.spots[0].y);
+        continue;
+      }
+      game.summonChoice = { player: entry.player, sourceId: entry.sourceId, endingPlayer, from, deck: options.deck, discard: options.discard, spots: options.spots };
+      return true;
+    }
+    return false;
+  }
+
+  function resolveSummon(game, player, from, x, y) {
+    const choice = game.summonChoice;
+    if (!choice || choice.player !== player || (choice.from && choice.from !== from) || !["deck", "discard"].includes(from)) return false;
+    if (!summonCopy(game, { player, sourceId: choice.sourceId }, from, x, y)) return false;
+    game.summonChoice = null;
+    return true;
+  }
+
+  // A player whose last Mythos on the board is defeated loses.
+  function checkWipeout(game) {
+    if (game.gameOver) return;
+    for (const player of [1, 2]) {
+      if (game.units.some((item) => item.player === player && item.alive && item.location)) continue;
+      game.gameOver = true;
+      game.winner = 3 - player;
+      game.message = `Player ${game.winner} wins. Player ${player} has no Mythos left on the board.`;
+      return;
+    }
+  }
+
+  // Nemato Shock: the owner may attack an enemy that ends its move newly adjacent.
+  function shockers(game, mover, from) {
+    return game.units.filter((item) => item.alive && item.location && item.player !== mover.player && combat.hasAbility(item, "nemato shock", game)
+      && mover.alive && mover.location && combat.hexDistance(item, mover) === 1 && combat.hexDistance(item, from) !== 1);
+  }
+
+  // Estimates whether striking is a good trade; used when nobody can be asked (AI and online games).
+  function shockWorthwhile(game, striker, mover) {
+    if (combat.hasAbility(mover, "thorns", game)) return false;
+    let dealt = 0;
+    let taken = 0;
+    for (let trial = 0; trial < 30; trial++) {
+      const duel = combat.resolve(striker, mover, 1, Math.random, game);
+      dealt += Math.min(duel.damageToDefender, mover.health);
+      taken += Math.min(duel.damageToAttacker, striker.health);
+    }
+    return dealt > taken && taken / 30 < striker.health;
+  }
+
+  function reactionStrikes(game, mover, from, random = Math.random, decide = null) {
+    const messages = [];
+    for (const striker of shockers(game, mover, from)) {
+      if (!mover.alive || !mover.location) break;
+      if (!(decide ? decide(striker, mover) : shockWorthwhile(game, striker, mover))) continue;
+      const duel = combat.resolve(striker, mover, 1, random, game);
+      if (duel.shieldConsumed) discardEquipment(game, mover);
+      if (duel.attackerShieldConsumed) discardEquipment(game, striker);
+      const moverBefore = mover.health;
+      const strikerBefore = striker.health;
+      const applied = combat.applyDamage(striker, mover, duel);
+      for (const fighter of [striker, mover]) if (fighter.health === 0 && fighter.alive) defeatUnit(game, fighter);
+      combat.applyAfterAttack(striker, mover, duel.damageToDefender > 0);
+      afterDamage(game, mover, moverBefore);
+      afterDamage(game, striker, strikerBefore);
+      messages.push(`${striker.name}'s Nemato Shock strikes ${mover.name}. ${applied.outcome}`);
+    }
+    return messages;
+  }
+
+  function cardCost(game, player, card) {
+    if (game.lightSpeed?.[player - 1] && card.cost > 0) return 0;
+    return card.type === "Spell" && game.spellDiscount?.[player - 1] ? 1 : card.cost;
+  }
+
+  function spendLightSpeed(game, player, card) {
+    if (card.cost > 0 && game.lightSpeed?.[player - 1]) game.lightSpeed = game.lightSpeed.map((value, index) => (index === player - 1 ? false : value));
+  }
+
+  function useTargetedMana(game, unit, ability, target, random = Math.random, spot = null) {
     const rule = abilities.targetedManaInfo(ability);
     if (!rule || !unit.alive || !unit.location || combat.isSilenced(unit) || game.gameOver || game.currentPlayer !== unit.player
-      || (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId)
       || game.mana[unit.player - 1] < rule.cost || unit.manaAbilitiesUsed?.includes(ability.name)
-      || !abilities.targetedManaTargets(game, unit, ability).includes(target)) return null;
+      || (rule.tile === "swarm" && spot?.choiceId != null && !abilities.swarmUnit(game, unit, spot.choiceId))
+      || (rule.tile ? !abilities.manaTiles(game, unit, ability).some((tile) => tile.x === spot?.x && tile.y === spot?.y) : !abilities.targetedManaTargets(game, unit, ability).includes(target))
+      || (rule.lure && !abilities.lureSpots(game).some((tile) => tile.x === spot?.x && tile.y === spot?.y))) return null;
+    abilities.spendCharge(unit, ability);
     game.mana[unit.player - 1] -= rule.cost;
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
     if (rule.accuracy && random() >= rule.accuracy) return { hit: false, name: ability.name };
-    if (!rule.damage) {
-      target.doomDefensePlayer = unit.player;
-      const cursed = game.map.biomes[target.y][target.x] === "Darklands" && applyStatus(game, target, "decay", unit.player);
-      return { hit: true, name: ability.name, status: cursed ? "Doom Decay" : null,
-        tokenExhausted: game.map.biomes[target.y][target.x] === "Darklands" && !cursed };
+    if (rule.tile) {
+      const summoned = rule.tile === "swarm" ? summonFromHand(game, unit, spot.x, spot.y, spot.choiceId) : summonShroom(game, unit.player, spot.x, spot.y);
+      return { hit: true, name: ability.name, summoned: summoned.name };
     }
-    const blockable = rule.type !== "magic" || combat.magicCanBeBlocked(target, game);
+    if (rule.lure) {
+      const survived = moveAlong(game, target, [{ x: spot.x, y: spot.y }]);
+      return { hit: true, name: ability.name, lured: survived, defeated: !survived };
+    }
+    if (rule.attack) {
+      const duel = combat.resolve(unit, target, 1, random, game);
+      if (duel.shieldConsumed) discardEquipment(game, target);
+      if (duel.attackerShieldConsumed) discardEquipment(game, unit);
+      const before = [unit.health, target.health];
+      const applied = combat.applyDamage(unit, target, duel);
+      for (const fighter of [unit, target]) if (fighter.health === 0 && fighter.alive) defeatUnit(game, fighter);
+      afterDamage(game, unit, before[0]);
+      afterDamage(game, target, before[1]);
+      const stuck = combat.applyAfterAttack(unit, target, duel.damageToDefender > 0);
+      return { hit: true, name: ability.name, attackOutcome: `${applied.outcome}${stuck ? ` ${target.name} is stuck.` : ""}` };
+    }
+    if (rule.biomeBlast) {
+      const biome = game.map.biomes[target.y][target.x];
+      const damage = rule.damage + (biome === "Mountains" ? 1 : 0);
+      for (const victim of game.units.filter((item) => item.alive && item.location && game.map.biomes[item.y][item.x] === biome)) {
+        if (victim.equipment?.cardId === "wardens-shield") discardEquipment(game, victim);
+        else if (damageUnit(game, victim, damage)) combat.afterDefeat(unit, victim);
+      }
+      return { hit: true, name: ability.name, biome, damage };
+    }
+    if (rule.borrow) {
+      target.borrowedDice = combat.baseAttackDice(unit, game);
+      return { hit: true, name: ability.name };
+    }
+    if (rule.heal) {
+      target.health = Math.min(target.maxHealth, target.health + rule.heal);
+      return { hit: true, name: ability.name };
+    }
+    if (!rule.damage) {
+      const plagued = applyStatus(game, target, rule.status, unit.player);
+      return { hit: true, name: ability.name, status: plagued ? "plagued" : null, tokenExhausted: !plagued };
+    }
+    const blockable = rule.type === "magic" ? combat.magicCanBeBlocked(target, game) : rule.type !== "true";
     const blocked = blockable && combat.defenseDice(target, game) > 0 && random() < 0.5;
     if (!blocked) {
       const recipient = rule.type === "magic" && combat.reflectsMagic(target, game) ? unit : target;
       if (recipient.equipment?.cardId === "wardens-shield") discardEquipment(game, recipient);
-      else if (damageUnit(game, recipient, rule.damage)) combat.afterDefeat(unit, recipient);
+      else if (damageUnit(game, recipient, rule.damage === "dragons" ? dragonCount(game, unit.player)
+        : rule.damage === "skylands" ? ((target.biome || "").toLowerCase().includes("skylands") ? 3 : 1) : rule.damage)) combat.afterDefeat(unit, recipient);
     }
     const statusAttempted = target.alive && (!rule.chance || random() < rule.chance);
     const status = statusAttempted && applyStatus(game, target, rule.status, unit.player);
@@ -624,11 +867,21 @@
     return true;
   }
 
+  // Last resort when a pending choice or reaction cannot be answered, so the turn is never locked.
+  function abandonChoice(game, wholeReaction = false) {
+    if (!game.reaction) return;
+    if (wholeReaction) game.reaction = null;
+    else {
+      game.reaction.choice = null;
+      resumeReaction(game);
+    }
+  }
+
   function castSpell(game, player, handIndex, targetId) {
     if (game.gameOver || ![1, 2].includes(player) || !Number.isInteger(handIndex)) return false;
     const zone = game.basicCards?.[player - 1];
     const card = get(zone?.hand?.[handIndex], game);
-    if (!card || card.type !== "Spell" || !isImplemented(card) || game.mana[player - 1] < spellCost(game, player, card)) return false;
+    if (!card || card.type !== "Spell" || !isImplemented(card) || game.mana[player - 1] < cardCost(game, player, card)) return false;
     const reaction = game.reaction;
     if (reaction && (reaction.choice || reaction.priority !== player)) return false;
     if (card.id === "counter-spell") {
@@ -640,7 +893,8 @@
     } else if (targetId != null) return false;
     if (card.id === "rune-summon" && !objectives.deploySpots(game, player).length) return false;
     const active = reaction || (game.reaction = { stack: [], priority: player, passes: 0, pendingAction: null, choice: null, nextId: 1 });
-    game.mana[player - 1] -= spellCost(game, player, card);
+    game.mana[player - 1] -= cardCost(game, player, card);
+    spendLightSpeed(game, player, card);
     zone.hand.splice(handIndex, 1);
     const entry = { id: `spell-${active.nextId++}`, player, cardId: card.id, targetId: targetId || null };
     if (game.spellDiscount?.[player - 1]) {
@@ -788,6 +1042,7 @@
       if (game.pendingAttackUnitId === target.id) game.pendingAttackUnitId = replacement.id;
       if (game.deployedUnitId === target.id) game.deployedUnitId = replacement.id;
       combat.onDeployment(game, replacement);
+      deploymentAbilities(game, replacement);
       objectives.updateControl(game);
       game.message = `Player ${player} switches ${target.name} for ${replacement.name}.`;
       cardEvent(game, "effect", player, "quick-switch", [{ x, y, unitId: replacement.id }], game.message);
@@ -810,6 +1065,7 @@
       game.board[y][x] = unit.id;
       game.recentDeployments = [...(game.recentDeployments || []), unit.id];
       combat.onDeployment(game, unit);
+      deploymentAbilities(game, unit);
       objectives.updateControl(game);
       const cardId = pending.cardId || "rune-summon";
       game.message = `Player ${player} deploys ${unit.name} with ${get(cardId, game)?.name || "Rune Summon"}.`;
@@ -859,6 +1115,7 @@
 
   function viewForPlayer(game, player) {
     const { tokenDecks, ...visibleGame } = game;
+    if (game.summonChoice && game.summonChoice.player !== player) visibleGame.summonChoice = { player: game.summonChoice.player };
     const reaction = game.reaction ? { ...game.reaction,
       choice: game.reaction.choice && (game.reaction.choice.player === player ? game.reaction.choice
         : { player: game.reaction.choice.player, kind: game.reaction.choice.kind, stage: game.reaction.choice.stage }) } : null;
@@ -878,6 +1135,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, copyLimit, moveSpots, spellCost, canCounterMovement, endTurnEffects, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
+    validDraft, validDeck, randomDeck, copyLimit, moveSpots, canCounterMovement, endTurnEffects, shuffle, draw, drawTurnAbilities, drawEndTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, abandonChoice, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, afterDamage, beginSummons, resolveSummon, checkWipeout, reactionStrikes, shockers, shockWorthwhile, cardCost, useHeavySlam, attachmentName, recordDeployment, deploymentAbilities, viewForPlayer,
   };
 });

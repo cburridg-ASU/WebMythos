@@ -73,6 +73,23 @@ const MythosCard = (() => {
     }))];
   }
 
+  // Mythos still on the placeholder orig1 background borrow a random background from a Mythos of a similar biome.
+  // The pick is cached so a card looks the same everywhere in a session. Hydrake really uses orig1.
+  const borrowedBackgrounds = new Map();
+  function borrowBackground(mythos, layouts) {
+    if (borrowedBackgrounds.has(mythos.name)) return borrowedBackgrounds.get(mythos.name);
+    const catalog = typeof MythosData !== "undefined" ? MythosData.catalog : [];
+    const donors = catalog.filter((item) => item.name !== mythos.name && layouts[item.name]?.background
+      && layouts[item.name].background !== "orig1.png" && /^orig\d+\.png$/.test(layouts[item.name].background));
+    const wanted = frames(mythos.biome ?? catalog.find((item) => item.name === mythos.name)?.biome);
+    const similar = donors.filter((item) => frames(item.biome).some((biome) => wanted.includes(biome)));
+    const pool = similar.length ? similar : donors;
+    const donor = pool[Math.floor(Math.random() * pool.length)];
+    const borrowed = donor ? (({ background, x, y, width, height }) => ({ background, x, y, width, height }))(layouts[donor.name]) : null;
+    borrowedBackgrounds.set(mythos.name, borrowed);
+    return borrowed;
+  }
+
   function render(target, mythos, selected, layouts = globalThis.MythosCardLayouts) {
     let settings = layouts[mythos.name];
     if (settings === undefined && mythos.id && typeof MythosData !== "undefined") {
@@ -86,7 +103,8 @@ const MythosCard = (() => {
     for (const field of Object.keys(settings || {})) {
       if (!Object.hasOwn(validLayoutFields, field)) console.error(`Unknown card background setting ${field} for ${mythos.name}.`);
     }
-    const layout = { ...defaultLayout, ...settings };
+    let layout = { ...defaultLayout, ...settings };
+    if (layout.background === "orig1.png" && mythos.name !== "Hydrake") layout = { ...layout, ...borrowBackground(mythos, layouts) };
     for (const [field, check] of Object.entries(validLayoutFields)) {
       if (!check(layout[field])) {
         console.error(`Invalid card background ${field} for ${mythos.name}; using the default.`);
@@ -162,7 +180,8 @@ const MythosCard = (() => {
     for (const ability of selected.map((name) => (mythos.abilities || []).find((item) => item.name === name)).filter(Boolean)) {
       const line = document.createElement("p");
       const heading = document.createElement("strong");
-      heading.textContent = ability.name;
+      heading.textContent = MythosAbilities.label(ability);
+      heading.className = `ability-kind ability-kind-${MythosAbilities.kind(ability)}`;
       const status = MythosCombat.isAbilityImplemented(ability) || MythosAbilities.isMovement(ability) || MythosAbilities.isAction(ability) || MythosAbilities.isHeavySlam(ability) || MythosAbilities.isMana(ability) || MythosAbilities.targetedManaInfo(ability) ? "" : " (not active yet)";
       const text = MythosAbilities.isAction(ability) ? "Deal 1 true damage to all adjacent Mythos." : MythosAbilities.displayText(ability);
       line.append(heading, document.createTextNode(`${status}${text ? ` - ${text}` : ""}`));
@@ -205,7 +224,7 @@ const MythosCard = (() => {
     render(target, {
       id: unit.mythosId, name: unit.name, image: unit.image, biome, tags, abilities,
       baseStats: { health: unit.health, move: unit.move, defenseDice: unit.defenseDice,
-        dice: MythosCombat.hasAbility(unit, "monstrosity") ? Array(12).fill("melee") : unit.dice },
+        dice: unit.dice },
     }, abilities.map((ability) => ability.name));
   }
 

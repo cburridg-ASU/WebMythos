@@ -5,26 +5,23 @@ const MapLayout = require("../map-layout");
 
 const sand = { name: "Sand Crawler", cost: "Movement", text: "Move to any un occupied desert biome space" };
 const dive = { name: "Dive", cost: "Movement", text: "Must be in an ocean biome, you may move to any other ocean biome" };
-const horn = { name: "Horn Charge", cost: "Movement", text: "Move up to 5 spaces in a straight line." };
-const feral = { name: "Feral Lunge", cost: "Movement", text: "Range of 2, move adjacent to an enemy Mythos" };
+const horn = { name: "Horn Charge", cost: "Movement", text: "this Mythos moves up to 3 spaces in a straight line" };
+const feral = { name: "Feral Lunge", cost: "1 mana", text: "range of 2 target an enemy mythos, then move adjacent to target Mythos" };
 const whirling = { name: "Whirling Edge", cost: "Action", text: "Deal d6 attack damage to all adjacent mythos" };
+const whirlingMana = { name: "Whirling Edge", cost: "3 mana", text: "deal 1 true damage to all adjacent Mythos and objectives" };
 
-test("Whirling Edge requires reviewed text and the action category", () => {
+test("abilities are recognized by name and sheet type, not effect text", () => {
   assert.equal(Abilities.isAction(whirling), true);
-  assert.equal(Abilities.isAction({ ...whirling, text: `${whirling.text} extra` }), false);
   assert.equal(Abilities.isAction({ ...whirling, cost: "Passive" }), false);
-});
-
-test("live targeted mana abilities require reviewed text and cost", () => {
+  assert.equal(Abilities.isMana(whirlingMana), true);
+  assert.equal(Abilities.isMana({ ...whirlingMana, cost: "2 mana" }), false);
+  assert.equal(Abilities.isMana({ name: "Gaurdians Blessing", cost: "2 mana", text: "anything" }), true);
   const abilities = [
-    { name: "Fire Ball", cost: "3 Mana", text: "accuracy 50%, range of 2, deal 1 magic damage and the target is now burned" },
-    { name: "Frost Slash", cost: "2 Mana", text: "Deal 1 melee damage to an enemy mythos, 35% chance the target is now freezing" },
-    { name: "Hydro Force", cost: "2 Mana", text: "accuracy 50%, range of 3, deal 1 ranged damage and the target is now silenced" },
-    { name: "Doom Decay", cost: "3 Mana", text: "Set a Mythos defense dice count to 1 for this turn, if that target is in a darklands biome, they are now cursed" },
+    { name: "Fire Ball", cost: "3 mana" }, { name: "Frost Slash", cost: "2 mana" }, { name: "Hydro Force", cost: "3 mana" },
+    { name: "Doom Decay", cost: "1 mana" }, { name: "Dragon Strike", cost: "3 mana" }, { name: "Improvised Weapon", cost: "1 mana" }, { name: "Berry Gift", cost: "1 mana" },
   ];
   for (const ability of abilities) {
-    assert.ok(Abilities.targetedManaInfo(ability), ability.name);
-    assert.equal(Abilities.targetedManaInfo({ ...ability, text: `${ability.text} changed` }), null);
+    assert.ok(Abilities.targetedManaInfo({ ...ability, text: "edited on the sheet" }), ability.name);
     assert.equal(Abilities.targetedManaInfo({ ...ability, cost: "Passive" }), null);
   }
 });
@@ -36,12 +33,18 @@ function field() {
   return { map, unit, units: [unit] };
 }
 
-test("movement abilities require the reviewed sheet text and movement category", () => {
+test("movement abilities require their sheet type, and Feral Lunge costs 1 mana", () => {
   for (const ability of [sand, dive, horn, feral]) {
     assert.equal(Abilities.isMovement(ability), true);
-    assert.equal(Abilities.isMovement({ ...ability, text: `${ability.text} extra` }), false);
     assert.equal(Abilities.isMovement({ ...ability, cost: "Passive" }), false);
   }
+  const game = field();
+  game.unit.player = 1;
+  game.units.push({ player: 2, alive: true, location: "3,3", x: 3, y: 3 });
+  game.mana = [0, 0];
+  assert.equal(Abilities.validMovement(game, game.unit, feral, 3, 4), false);
+  game.mana = [1, 0];
+  assert.equal(Abilities.validMovement(game, game.unit, feral, 3, 4), true);
   assert.equal(Abilities.isMovement(undefined), false);
 });
 
@@ -76,11 +79,12 @@ test("Sand Crawler and Dive require their biome conditions and unoccupied destin
 
 test("Horn Charge follows straight hexes, avoids blockers and respects Ocean movement", () => {
   const game = field();
-  assert.equal(Abilities.validMovement(game, game.unit, horn, 5, 3), true);
+  assert.equal(Abilities.validMovement(game, game.unit, horn, 4, 3), true);
+  assert.equal(Abilities.validMovement(game, game.unit, horn, 5, 3), false);
   assert.equal(Abilities.validMovement(game, game.unit, horn, 2, 5), true);
   assert.equal(Abilities.validMovement(game, game.unit, horn, 4, 5), false);
   game.units.push({ alive: true, location: "3,3", x: 3, y: 3 });
-  assert.equal(Abilities.validMovement(game, game.unit, horn, 5, 3), false);
+  assert.equal(Abilities.validMovement(game, game.unit, horn, 4, 3), false);
   game.units.pop();
   game.map.biomes[3][2] = "Ocean";
   assert.equal(Abilities.validMovement(game, game.unit, horn, 2, 3), true);
