@@ -21,6 +21,11 @@
     ["shernade", "Shernade_Item.png", "Shernade"],
     ["wardens-shield", "Wardens Shield_Equip.png", "Wardens Shield"],
     ["old-fishing-rod", "Old Fishing Rod.png", "Old Fishing Rod"],
+    ["dark-leader-mardoon", "Dark Leader Mardoon.png", "Dark Leader Mardoon"],
+    ["alchemist-trainee", "Alchemist Trainee.png", "Alchemist Trainee"],
+    ["wind-ward-evoker", "Wind Ward Evoker.png", "Wind Ward Evoker"],
+    ["frost-guard-evoker", "Frost Gaurd Evoker.png", "Frost Gaurd Evoker", "Frost Guard Evoker"],
+    ["kazim-journeyman", "Kazim Journeyman.png", "Kazim Journeyman"],
   ];
   const catalog = [];
   const byId = new Map();
@@ -46,6 +51,11 @@
     "polymorph": { text: "Curse a Mythos - the cursed Mythos becomes a fluffle with 1 speed 1 attack dice 1 defense dice and 2 HP, return this card to your deck instead of the discard if it is used on a mythos in a glacial biome", type: "Spell", target: "any" },
     "quick-switch": { text: "Switch an in play Mythos with a Mythos from your hand", type: "Spell", target: "ally" },
     "rune-summon": { text: "Search your deck for a Mythos and deploy it to the battlefield", type: "Spell", target: null },
+    "dark-leader-mardoon": { text: "Summon a Demon Mythos from your deck", type: "Summoner", target: null },
+    "alchemist-trainee": { text: "Search your deck for a basic card, if it's an alchemist card you may play it", type: "Summoner", target: null },
+    "wind-ward-evoker": { text: "Move a Mythos 1 space", type: "Summoner", target: "any" },
+    "frost-guard-evoker": { text: "Counter enemy mythos movement, if that mythos is in a glacial biome, they are now stuck", type: "Summoner", target: null },
+    "kazim-journeyman": { text: "The next spell you play this turn cost 1 mana, if you have a mythos in a desert biome, send the spell card played to the deck instead of the discard pile", type: "Summoner", target: null },
   };
 
   function isImplemented(card) {
@@ -68,8 +78,9 @@
       const cell = (index) => String(row[index] ?? "").trim();
       const name = cell(columns.name);
       if (!name || normalize(cell(columns.status)) !== "live") continue;
-      const type = { item: "Item", spell: "Spell", equip: "Equip" }[normalize(cell(columns.type))];
-      const costText = cell(columns.cost);
+      const type = { item: "Item", spell: "Spell", equip: "Equip", summoner: "Summoner" }[normalize(cell(columns.type))];
+      // Summoner cards are free and leave the cost cell blank.
+      const costText = type === "Summoner" ? cell(columns.cost) || "0" : cell(columns.cost);
       const cost = Number(costText);
       const customImage = cell(columns.image);
       const file = artwork.find((entry) => entry.slice(2).some((alias) => normalize(alias) === normalize(name)))
@@ -84,7 +95,7 @@
       result.push({
         id, name, type, cost, image, text: cell(columns.text),
         tags: cell(columns.tags).split(/[\s,]+/).filter(Boolean),
-        target: id === "healing-potion" ? "wounded" : id === "shernade" ? "region" : id === "blacksmith-tools" ? "discard" : id === "cursed-trinket" ? "enemy" : id === "counter-spell" ? "spell" : id === "polymorph" ? "any" : id === "quick-switch" || type === "Equip" ? "ally" : null,
+        target: id === "healing-potion" ? "wounded" : id === "shernade" ? "region" : id === "blacksmith-tools" ? "discard" : id === "cursed-trinket" ? "enemy" : id === "counter-spell" ? "spell" : id === "polymorph" || id === "wind-ward-evoker" ? "any" : id === "quick-switch" || type === "Equip" ? "ally" : null,
       });
     }
     return { catalog: result, skipped };
@@ -186,12 +197,15 @@
     return result;
   }
 
+  const isLegendary = (card) => (card?.tags || []).some((tag) => tag.toLowerCase() === "legendary");
+  const copyLimit = (card) => isLegendary(card) ? 1 : 4;
+
   function randomDeck(random = Math.random) {
-    if (catalog.length * 4 < deckSize) throw new Error("Not enough live basic cards to build a deck.");
+    if (catalog.reduce((total, card) => total + copyLimit(card), 0) < deckSize) throw new Error("Not enough live basic cards to build a deck.");
     const counts = new Map();
     const result = [];
     while (result.length < deckSize) {
-      const choices = catalog.filter((card) => (counts.get(card.id) || 0) < 4);
+      const choices = catalog.filter((card) => (counts.get(card.id) || 0) < copyLimit(card));
       const card = choices[Math.floor(random() * choices.length)];
       result.push(card.id);
       counts.set(card.id, (counts.get(card.id) || 0) + 1);
@@ -226,9 +240,39 @@
   }
 
   function validTarget(card, player, unit) {
-    return Boolean(card?.target && unit?.alive && unit.location &&
+    return Boolean(card?.target && unit?.alive && unit.location && !(card.id === "wind-ward-evoker" && unit.stuck) &&
       (card.target === "wounded" ? unit.health > 0 && unit.health < unit.maxHealth
         : card.target === "any" || (card.target === "ally" ? unit.player === player : card.target === "enemy" && unit.player !== player)));
+  }
+
+  const isDemon = (unit) => (unit.tags || []).some((tag) => tag.toLowerCase() === "demon");
+
+  function moveSpots(game, unit) {
+    if (!unit?.alive || !unit.location || unit.stuck) return [];
+    return mythosMap.neighbors(unit.x, unit.y).filter((spot) => mythosMap.isPlayable(game.map.seed, spot.x, spot.y) && !game.board[spot.y][spot.x]);
+  }
+
+  function spellCost(game, player, card) {
+    return card.type === "Spell" && game.spellDiscount?.[player - 1] ? 1 : card.cost;
+  }
+
+  // True when this player holds a usable card that can counter an enemy's movement.
+  function canCounterMovement(game, player) {
+    return !game.summonerUsed?.[player - 1] && Boolean(game.basicCards?.[player - 1]?.hand?.some((ref) => {
+      const card = get(ref, game);
+      return card?.id === "frost-guard-evoker" && isImplemented(card);
+    }));
+  }
+
+  // Clears the per-turn state when `player` finishes their turn.
+  function endTurnEffects(game, player) {
+    for (const unit of game.units) {
+      if (unit.player !== player) continue;
+      if (unit.stuckHold) unit.stuckHold = false;
+      else unit.stuck = false;
+    }
+    game.summonerUsed = [false, false];
+    game.spellDiscount = [false, false];
   }
 
   function movementAllowance(game, unit) {
@@ -354,16 +398,92 @@
     return true;
   }
 
-  function play(game, player, handIndex, targetId) {
+  function startChoice(game, player, choice) {
+    game.reaction = { stack: [], priority: player, passes: 0, pendingAction: null, choice: { player, ...choice }, nextId: 1 };
+  }
+
+  function playSummoner(game, player, handIndex, card, targetId, random = Math.random) {
+    const zone = game.basicCards[player - 1];
+    if (!isImplemented(card) || game.summonerUsed?.[player - 1]) return false;
+    const reaction = game.reaction;
+    let unit = null;
+    if (card.id === "frost-guard-evoker") {
+      const pending = reaction?.pendingAction;
+      if (targetId != null || !pending?.action.moves || pending.player === player || reaction.choice || reaction.priority !== player) return false;
+      unit = game.units.find((item) => item.id === pending.action.unitId && item.alive && item.location);
+      if (!unit) return false;
+    } else {
+      if (reaction || game.currentPlayer !== player) return false;
+      if (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId) return false;
+      if (card.id === "wind-ward-evoker") {
+        unit = game.units.find((item) => item.id === targetId && validTarget(card, player, item));
+        if (!unit || !moveSpots(game, unit).length) return false;
+      } else if (targetId != null) return false;
+      if (card.id === "dark-leader-mardoon" && !objectives.deploySpots(game, player).length) return false;
+    }
+    zone.hand.splice(handIndex, 1);
+    zone.discard.push(card.id);
+    if (!game.summonerUsed) game.summonerUsed = [false, false];
+    game.summonerUsed[player - 1] = true;
+    const targets = unit ? [{ x: unit.x, y: unit.y, unitId: unit.id }] : [];
+    cardEvent(game, "play", player, card.id, targets);
+    let outcome = `Player ${player} plays ${card.name}.`;
+    if (card.id === "frost-guard-evoker") {
+      unit.stuck = true;
+      if (game.map.biomes[unit.y][unit.x] === "Glacial") unit.stuckHold = true;
+      reaction.pendingAction = null;
+      resumeReaction(game);
+      outcome = `${card.name} counters ${unit.name}'s movement${unit.stuckHold ? " and it is stuck through its next turn" : ""}.`;
+      cardEvent(game, "effect", player, card.id, targets, outcome);
+    } else if (card.id === "kazim-journeyman") {
+      if (!game.spellDiscount) game.spellDiscount = [false, false];
+      game.spellDiscount[player - 1] = true;
+      outcome = `${card.name}: Player ${player}'s next spell this turn costs 1 mana.`;
+      cardEvent(game, "effect", player, card.id, [], outcome);
+    } else if (card.id === "wind-ward-evoker") {
+      startChoice(game, player, { kind: "wind-ward", cardId: card.id, stage: "space", targetId: unit.id,
+        options: moveSpots(game, unit).map((spot) => `${spot.x},${spot.y}`) });
+    } else if (card.id === "dark-leader-mardoon") {
+      const options = zone.deck.map((ref) => game.units.find((item) => ref === mythosData.unitRef(item.id)))
+        .filter((item) => item && isDemon(item)).map((item) => item.id);
+      if (options.length) startChoice(game, player, { kind: "mardoon", cardId: card.id, stage: "unit", options });
+      else {
+        zone.deck = shuffle(zone.deck, random);
+        outcome = `${card.name} finds no Demon Mythos.`;
+        cardEvent(game, "effect", player, card.id, [], outcome);
+      }
+    } else if (card.id === "alchemist-trainee") {
+      const options = [...new Set(zone.deck.filter((ref) => !ref.startsWith("unit:")))].sort();
+      if (options.length) startChoice(game, player, { kind: "alchemist", cardId: card.id, stage: "card", options });
+      else {
+        zone.deck = shuffle(zone.deck, random);
+        outcome = `${card.name} finds no basic card.`;
+        cardEvent(game, "effect", player, card.id, [], outcome);
+      }
+    }
+    game.message = outcome;
+    return true;
+  }
+
+  // An Item or Equip fetched by the Alchemist Trainee can be played right away if it has a legal target.
+  function canFreePlay(game, player, card) {
+    return Boolean(card && isImplemented(card) && (card.type === "Item" || card.type === "Equip")
+      && card.tags.some((tag) => tag.toLowerCase() === "alchemist")
+      && (!card.target || (["wounded", "ally", "enemy", "any"].includes(card.target) && game.units.some((unit) => validTarget(card, player, unit)))));
+  }
+
+  function play(game, player, handIndex, targetId, { free = false } = {}) {
     if (game.gameOver || !Number.isInteger(handIndex)) return false;
     const candidate = get(game.basicCards?.[player - 1]?.hand?.[handIndex], game);
     if (candidate?.type === "Spell") return castSpell(game, player, handIndex, targetId);
+    if (candidate?.type === "Summoner") return playSummoner(game, player, handIndex, candidate, targetId);
     if (game.reaction || game.currentPlayer !== player) return false;
     if (game.pendingAttackUnitId && game.pendingAttackUnitId !== game.deployedUnitId) return false;
     const zone = game.basicCards?.[player - 1];
     if (!zone || handIndex < 0 || handIndex >= zone.hand.length) return false;
     const card = get(zone.hand[handIndex], game);
-    if (!isImplemented(card) || game.mana[player - 1] < card.cost) return false;
+    const cost = free ? 0 : card?.cost;
+    if (!isImplemented(card) || game.mana[player - 1] < cost) return false;
     let target = null;
     let region = null;
     let recovered = null;
@@ -379,7 +499,7 @@
       target = game.units.find((unit) => unit.id === targetId && validTarget(card, player, unit));
       if (!target) return false;
     } else if (targetId != null) return false;
-    game.mana[player - 1] -= card.cost;
+    game.mana[player - 1] -= cost;
     zone.hand.splice(handIndex, 1);
     if (card.id === "healing-potion") target.health = Math.min(target.maxHealth, target.health + 2);
     if (card.id === "mana-potion") game.mana[player - 1] += 4;
@@ -508,7 +628,7 @@
     if (game.gameOver || ![1, 2].includes(player) || !Number.isInteger(handIndex)) return false;
     const zone = game.basicCards?.[player - 1];
     const card = get(zone?.hand?.[handIndex], game);
-    if (!card || card.type !== "Spell" || !isImplemented(card) || game.mana[player - 1] < card.cost) return false;
+    if (!card || card.type !== "Spell" || !isImplemented(card) || game.mana[player - 1] < spellCost(game, player, card)) return false;
     const reaction = game.reaction;
     if (reaction && (reaction.choice || reaction.priority !== player)) return false;
     if (card.id === "counter-spell") {
@@ -520,9 +640,14 @@
     } else if (targetId != null) return false;
     if (card.id === "rune-summon" && !objectives.deploySpots(game, player).length) return false;
     const active = reaction || (game.reaction = { stack: [], priority: player, passes: 0, pendingAction: null, choice: null, nextId: 1 });
-    game.mana[player - 1] -= card.cost;
+    game.mana[player - 1] -= spellCost(game, player, card);
     zone.hand.splice(handIndex, 1);
-    active.stack.push({ id: `spell-${active.nextId++}`, player, cardId: card.id, targetId: targetId || null });
+    const entry = { id: `spell-${active.nextId++}`, player, cardId: card.id, targetId: targetId || null };
+    if (game.spellDiscount?.[player - 1]) {
+      game.spellDiscount[player - 1] = false;
+      entry.returnToDeck = game.units.some((unit) => unit.player === player && unit.alive && unit.location && game.map.biomes[unit.y][unit.x] === "Desert");
+    }
+    active.stack.push(entry);
     active.priority = 3 - player;
     active.passes = 0;
     game.message = `Player ${player} casts ${card.name}.`;
@@ -541,6 +666,12 @@
     reaction.passes = 0;
   }
 
+  function discardSpell(game, spell, random) {
+    const zone = game.basicCards[spell.player - 1];
+    if (spell.returnToDeck) zone.deck = shuffle([...zone.deck, spell.cardId], random);
+    else zone.discard.push(spell.cardId);
+  }
+
   function resolveSpell(game, entry, random) {
     const zone = game.basicCards[entry.player - 1];
     const target = game.units.find((unit) => unit.id === entry.targetId);
@@ -552,7 +683,7 @@
       const index = game.reaction.stack.findIndex((spell) => spell.id === entry.targetId && spell.player !== entry.player);
       if (index >= 0) {
         const [countered] = game.reaction.stack.splice(index, 1);
-        game.basicCards[countered.player - 1].discard.push(countered.cardId);
+        discardSpell(game, countered, random);
         outcome = `${card.name} counters ${get(countered.cardId, game).name}.`;
       } else outcome = `${card.name} has no valid spell to counter.`;
     } else if (entry.cardId === "inventory") {
@@ -577,7 +708,7 @@
         Object.assign(target, { name: "Fluffle", image: "assets/monsters/Unused/66Fluffle_Idle.png", biome: "", tags: [],
           move: 1, health: 2, maxHealth: 2, dice: ["melee"], defenseDice: 1, abilities: [],
           damageTaken: 0, desertKingBonus: 0, stuck: false, guardianBlessings: [], manaAbilitiesUsed: [], doomDefensePlayer: null });
-        target.equipment = { cardId: "polymorph", owner: entry.player, returnToDeck: game.map.biomes[target.y][target.x] === "Glacial" };
+        target.equipment = { cardId: "polymorph", owner: entry.player, returnToDeck: Boolean(entry.returnToDeck) || game.map.biomes[target.y][target.x] === "Glacial" };
         attached = true;
         affected = [{ x: target.x, y: target.y, unitId: target.id }];
         outcome = `${card.name} transforms its target into Fluffle.`;
@@ -592,7 +723,7 @@
         outcome = `${card.name} finds no Mythos.`;
       } else game.reaction.choice = { player: entry.player, kind: "rune-summon", stage: "unit" };
     }
-    if (!attached) zone.discard.push(entry.cardId);
+    if (!attached) discardSpell(game, entry, random);
     game.message = outcome;
     cardEvent(game, "effect", entry.player, entry.cardId, affected, outcome);
   }
@@ -601,7 +732,10 @@
     const reaction = game.reaction;
     if (!reaction || game.gameOver || reaction.choice || reaction.priority !== player) return null;
     reaction.passes += 1;
-    if (reaction.passes < 2) {
+    const declared = reaction.pendingAction?.action;
+    // A plain move only waits on the opponent's counter, so their pass alone completes it.
+    const needed = !reaction.stack.length && (declared?.kind === "move" || declared?.declaredMove) ? 1 : 2;
+    if (reaction.passes < needed) {
       reaction.priority = 3 - player;
       return { passed: true };
     }
@@ -657,13 +791,14 @@
       objectives.updateControl(game);
       game.message = `Player ${player} switches ${target.name} for ${replacement.name}.`;
       cardEvent(game, "effect", player, "quick-switch", [{ x, y, unitId: replacement.id }], game.message);
-    } else if (pending.kind === "rune-summon" && pending.stage === "unit") {
+    } else if ((pending.kind === "rune-summon" || pending.kind === "mardoon") && pending.stage === "unit") {
       const ref = typeof choice === "string" ? mythosData.unitRef(choice) : null;
+      if (pending.options && !pending.options.includes(choice)) return false;
       if (!zone.deck.includes(ref) || !game.units.some((unit) => unit.id === choice && unit.player === player && unit.alive && !unit.location)) return false;
       pending.unitId = choice;
       pending.stage = "space";
       return true;
-    } else if (pending.kind === "rune-summon" && pending.stage === "space") {
+    } else if ((pending.kind === "rune-summon" || pending.kind === "mardoon") && pending.stage === "space") {
       const match = typeof choice === "string" && /^(\d),(\d)$/.exec(choice);
       const unit = game.units.find((item) => item.id === pending.unitId && item.player === player && item.alive && !item.location);
       const index = zone.deck.indexOf(mythosData.unitRef(pending.unitId));
@@ -676,8 +811,46 @@
       game.recentDeployments = [...(game.recentDeployments || []), unit.id];
       combat.onDeployment(game, unit);
       objectives.updateControl(game);
-      game.message = `Player ${player} deploys ${unit.name} with Rune Summon.`;
-      cardEvent(game, "effect", player, "rune-summon", [{ x, y, unitId: unit.id }], game.message);
+      const cardId = pending.cardId || "rune-summon";
+      game.message = `Player ${player} deploys ${unit.name} with ${get(cardId, game)?.name || "Rune Summon"}.`;
+      cardEvent(game, "effect", player, cardId, [{ x, y, unitId: unit.id }], game.message);
+    } else if (pending.kind === "alchemist" && pending.stage === "card") {
+      const index = pending.options.includes(choice) ? zone.deck.indexOf(choice) : -1;
+      if (index < 0) return false;
+      zone.deck.splice(index, 1);
+      zone.deck = shuffle(zone.deck, random);
+      zone.hand.push(choice);
+      game.message = `Player ${player} takes a card from their deck with ${get(pending.cardId, game).name}.`;
+      cardEvent(game, "effect", player, pending.cardId, [], game.message);
+      if (canFreePlay(game, player, get(choice, game))) {
+        pending.stage = "play";
+        pending.ref = choice;
+        return true;
+      }
+    } else if (pending.kind === "alchemist" && pending.stage === "play") {
+      if (choice !== "keep") {
+        const card = get(pending.ref, game);
+        game.reaction = null;
+        if (!play(game, player, zone.hand.lastIndexOf(pending.ref), card.target ? choice : null, { free: true })) {
+          game.reaction = reaction;
+          return false;
+        }
+        game.message = `Player ${player} plays ${card.name} for free.`;
+      }
+    } else if (pending.kind === "wind-ward") {
+      const unit = game.units.find((item) => item.id === pending.targetId);
+      const spot = moveSpots(game, unit).find((item) => `${item.x},${item.y}` === choice);
+      if (!spot) return false;
+      const alive = moveAlong(game, unit, [spot]);
+      objectives.updateControl(game);
+      game.message = `${get(pending.cardId, game).name} moves ${unit.name}${alive ? "" : ", which is defeated by Cursed Trinket"}.`;
+      cardEvent(game, "effect", player, pending.cardId, [{ x: spot.x, y: spot.y, unitId: unit.id }], game.message);
+      const goal = mythosMap.positions(game.map.seed).goals[unit.player];
+      if (alive && unit.x === goal.x && unit.y === goal.y) {
+        game.gameOver = true;
+        game.winner = unit.player;
+        game.message = `Player ${unit.player} wins. ${unit.name} reaches the opposing goal.`;
+      }
     } else return false;
     reaction.choice = null;
     resumeReaction(game);
@@ -705,6 +878,6 @@
     catalog, byId, deckSize, openingHand, buildCatalog, refresh, useCached, snapshot, get,
     onUpdate: (listener) => listeners.add(listener),
     get source() { return source; }, get lastError() { return lastError; },
-    validDraft, validDeck, randomDeck, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
+    validDraft, validDeck, randomDeck, copyLimit, moveSpots, spellCost, canCounterMovement, endTurnEffects, shuffle, draw, drawTurnAbilities, createZones, isImplemented, validTarget, validRegionTarget, discardChoice, movementAllowance, damageUnit, defeatUnit, summonFishingTokens, moveAlong, play, castSpell, beginReaction, passReaction, chooseSpell, discardEquipment, applyStatus, useTargetedMana, useHeavySlam, attachmentName, recordDeployment, viewForPlayer,
   };
 });

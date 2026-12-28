@@ -20,7 +20,7 @@ Image right-click and dragging are disabled as a casual deterrent, not copy prot
 
 The team builder previews each Mythos as a card, using its biome frame (split diagonally for dual biomes) and sheet-assigned abilities. In battle, the inspector and squad preview show the same cards with current health. Ability text scales to fit; exceptionally long descriptions can be scrolled.
 
-Build a 20-card deck with at least six Mythos. Cards tagged `Legendary` in the sheet are limited to one copy; other Mythos and basic cards are limited to four copies each. Drag a card from the Mythos or Basic cards list onto the deck, or select it and add it; select a deck slot to remove it. **Clear deck** clears the current player's draft after confirmation, and **Random deck** replaces it with a legal mixed deck. Save the draft to play.
+Build a 20-card deck with at least six Mythos. Cards tagged `Legendary` in the sheet (Mythos or basic) are limited to one copy; other Mythos and basic cards are limited to four copies each. Summoner cards cost no mana, and each player can play only one per turn. Drag a card from the Mythos or Basic cards list onto the deck, or select it and add it; select a deck slot to remove it. **Clear deck** clears the current player's draft after confirmation, and **Random deck** replaces it with a legal mixed deck. Save the draft to play.
 
 Existing saved teams and basic decks are combined and randomly filled to 20 cards when first used. Cards no longer available or above the new copy limits are omitted, with a notice to review the resulting deck. The original saved data remains in the profile.
 

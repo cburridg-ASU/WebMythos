@@ -24,7 +24,7 @@
   }
 
   function copyLimit(card) {
-    return card.kind === "mythos" && (card.data.tags || []).some((tag) => tag.toLowerCase() === "legendary") ? 1 : 4;
+    return (card.data.tags || []).some((tag) => tag.toLowerCase() === "legendary") ? 1 : 4;
   }
 
   function validDraft(deck) {
@@ -45,8 +45,9 @@
 
   function canBuild() {
     if (basicCards.source === "unavailable") return false;
-    const mythosCapacity = mythosData.catalog.reduce((total, item) => total + copyLimit({ kind: "mythos", data: item }), 0);
-    return mythosCapacity >= minimumMythos && mythosCapacity + basicCards.catalog.length * 4 >= deckSize;
+    const capacity = (kind, items) => items.reduce((total, data) => total + copyLimit({ kind, data }), 0);
+    const mythosCapacity = capacity("mythos", mythosData.catalog);
+    return mythosCapacity >= minimumMythos && mythosCapacity + capacity("basic", basicCards.catalog) >= deckSize;
   }
 
   function fill(draft, random = Math.random) {
@@ -121,7 +122,7 @@
 
   function viewForPlayer(game, player) {
     const ownHand = game.basicCards[player - 1].hand;
-    const searching = game.reaction?.choice?.player === player && game.reaction.choice.kind === "rune-summon";
+    const searching = game.reaction?.choice?.player === player && ["rune-summon", "mardoon"].includes(game.reaction.choice.kind);
     const ownSearch = searching ? game.basicCards[player - 1].deck : [];
     const visibleUnits = game.units.filter((unit) => unit.location || (!unit.alive && !unit.tokenType)
       || (unit.player === player && (ownHand.includes(unitRef(unit.id)) || ownSearch.includes(unitRef(unit.id)))));

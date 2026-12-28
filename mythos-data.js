@@ -200,7 +200,8 @@ const MythosData = (() => {
   };
 
   function parseAbility(text) {
-    const trimmed = String(text || "").replace(/\s+/g, " ").trim();
+    // The Mythos tab may prefix abilities with their kind, e.g. "(Movement) Sand Crawler - ...".
+    const trimmed = String(text || "").replace(/\s+/g, " ").trim().replace(/^\([^)]*\)\s*/, "");
     if (!trimmed) return null;
     const match = trimmed.match(/^(.+?)\s*-\s+(.*)$/);
     const name = (match ? match[1] : trimmed).slice(0, 80);

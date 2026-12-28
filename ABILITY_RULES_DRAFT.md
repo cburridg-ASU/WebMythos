@@ -102,7 +102,7 @@ These examples record decisions made so far.
 - Unsupported basic cards cannot be played. Changed effect descriptions require review before that implementation becomes available again.
 - Report unsupported or ambiguous effects rather than silently spending resources on incomplete behavior.
 
-Implemented so far: Healing Potion, Mana Potion, Hunting Bow, Aurcottas, Shernade, Black Smith Tools, Wardens Shield, Cursed Trinket, Old Fishing Rod, Counter Spell, Sort Inventory, Polymorph, Quick Switch, Rune Summon, Destructo Disk, Dragon Slayer, Dragon Strike, Frost Magic, Stone Cold, Territorial, Improvised Weapon, Sun Bathe, Dum Down, Enraged, Herbal Restoration, King of Beasts, Thorns, Ravage, Web Shot, Monstrosity, Desert King, Arid Gleam, Aura Break, Dive, Sand Crawler, Horn Charge, Feral Lunge, Whirling Edge, Heavy Slam, Gaurdians Blessing, Fire Ball, Frost Slash, Hydro Force, and Doom Decay. Guish currently has placeholder stats and no abilities.
+Implemented so far: Healing Potion, Mana Potion, Hunting Bow, Aurcottas, Shernade, Black Smith Tools, Wardens Shield, Cursed Trinket, Old Fishing Rod, Counter Spell, Sort Inventory, Polymorph, Quick Switch, Rune Summon, Dark Leader Mardoon, Alchemist Trainee, Wind Ward Evoker, Frost Gaurd Evoker, Kazim Journeyman, Destructo Disk, Dragon Slayer, Dragon Strike, Frost Magic, Stone Cold, Territorial, Improvised Weapon, Sun Bathe, Dum Down, Enraged, Herbal Restoration, King of Beasts, Thorns, Ravage, Web Shot, Monstrosity, Desert King, Arid Gleam, Aura Break, Dive, Sand Crawler, Horn Charge, Feral Lunge, Whirling Edge, Heavy Slam, Gaurdians Blessing, Fire Ball, Frost Slash, Hydro Force, and Doom Decay. Guish currently has placeholder stats and no abilities.
 
 Enraged adds one melee die per damage actually taken, including damage later healed; the count resets when a defeated card is recovered. Herbal Restoration draws at the start of its owner's turn on Woodlands, after the normal draw. A failed draw loses the game. Each King of Beasts reduces every other Mythos's melee dice by two; multiple Kings stack. Melee changes apply before Frost Magic converts remaining melee dice to magic.
 
@@ -126,6 +126,16 @@ The local AI compares basic cards and active abilities using its randomly chosen
 Stone Cold now grants +3 defense dice on Glacial. Its old d20 sheet text and the descriptions for King of Beasts, Thorns, Ravage, Desert King, Arid Gleam, and Whirling Edge should be updated to match; Desert King should also be marked Passive. The card display shows the revised rules in the meantime.
 
 Shernade targets a connected biome region. Aura Break affects abilities with "aura" in their name. New maps add Ocean tiles in fixed variations; non-Ocean Mythos stop when entering Ocean and move only one tile when starting there.
+
+## Summoner cards
+
+Summoner cards (Basics tab type `Summoner`) cost no mana. Each player can play one per turn. Cards tagged `Legendary` are limited to one copy. They use the same timing as other basic cards, except Frost Gaurd Evoker.
+
+- **Dark Leader Mardoon:** search your deck for a Demon Mythos, deploy it to an open deployment objective and shuffle. This does not use the normal deployment.
+- **Alchemist Trainee:** search your deck for a basic card, add it to your hand and shuffle. An Alchemist card can be played immediately for free.
+- **Wind Ward Evoker:** move any Mythos, friendly or enemy, one hex to an empty space. Stuck Mythos cannot be moved.
+- **Frost Gaurd Evoker:** play when an enemy Mythos is about to move itself (a move, movement ability or melee approach). The action is cancelled and that Mythos cannot move for the rest of the turn; on a Glacial hex it stays stuck through its owner's next turn. It cannot be countered by Counter Spell.
+- **Kazim Journeyman:** your next spell this turn costs 1 mana. If you have a Mythos on a Desert hex when casting it, the spell is shuffled into your deck instead of discarded.
 
 ## 7. Timing, choices and multiplayer
 

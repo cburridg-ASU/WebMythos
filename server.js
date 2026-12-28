@@ -95,8 +95,17 @@ function createGame(seed, decks = null) {
   const created = UnifiedCards.createZones(decks || [UnifiedCards.fill([], random), UnifiedCards.fill([], random)], random);
   const game = { id: crypto.randomUUID(), seed, map: MythosMap.generate(seed), board: Array.from({ length: SIZE }, () => Array(SIZE).fill(null)), units: created.units, tokenDecks: created.tokenDecks, basicCards: created.zones, basicCardCatalog: BasicCards.snapshot(), currentPlayer: 1, pendingAttackUnitId: null, deployedUnitId: null, recentDeployments: [], objectives: MythosObjectives.createObjectives(MythosMap.positions(seed)), mana: MythosObjectives.startMana(), movementBoosts: [0, 0], round: 1, gameOver: false, winner: null, lastMove: null, lastDuel: null, message: "The field is set. Player One opens the match." };
   BasicCards.draw(game.basicCards[0]);
+  game.summonerUsed = [false, false];
+  game.spellDiscount = [false, false];
   MythosObjectives.startTurn(game, 1);
   return game;
+}
+
+function checkManaWin(game, player) {
+  if (game.gameOver || game.mana[player - 1] < MythosObjectives.WIN_MANA) return;
+  game.gameOver = true;
+  game.winner = player;
+  game.message = `Player ${player} wins. They reached ${MythosObjectives.WIN_MANA} mana.`;
 }
 
 function neighbors(x, y) {
@@ -153,8 +162,8 @@ function advanceTurn(game, player) {
     game.message += ` ${fishing.summoned.join(", ")} summons Guish with Old Fishing Rod.`;
   }
   if (fishing.failed.length) game.message += ` Old Fishing Rod: ${fishing.failed.join("; ")}.`;
+  BasicCards.endTurnEffects(game, player);
   MythosAbilities.endTurn(game, player);
-  for (const unit of game.units) if (unit.player === player) unit.stuck = false;
   game.movementBoosts[player - 1] = 0;
   game.pendingAttackUnitId = null;
   game.deployedUnitId = null;
@@ -335,12 +344,19 @@ function submitAction(game, player, action) {
     .some((objective) => objective.x === action.x && objective.y === action.y);
   const interruptible = unit && (action.manaAbility != null || action.actionAbility != null || action.ability != null
     || (target && target.player !== player) || attacksObjective);
-  if (!interruptible) return performAction(game, player, action);
-  if (!performAction(structuredClone(game), player, action, () => 0.99)) return false;
-  const declared = target && target.player !== player ? { ...action, declaredTargetId: target.id }
-    : attacksObjective && (game.pendingAttackUnitId === unit.id || unit.stuck) ? { ...action, declaredObjective: true } : action;
+  const counterable = Boolean(unit) && BasicCards.canCounterMovement(game, 3 - player);
+  if (!interruptible && !counterable) return performAction(game, player, action);
+  const preview = structuredClone(game);
+  preview.lastMove = null;
+  if (!performAction(preview, player, action, () => 0.99)) return false;
+  const moves = Boolean(unit && preview.lastMove && (preview.lastMove.x !== unit.x || preview.lastMove.y !== unit.y));
+  if (!interruptible && !(counterable && moves)) return performAction(game, player, action);
+  const declared = { ...action, moves };
+  if (target && target.player !== player) declared.declaredTargetId = target.id;
+  else if (attacksObjective && (game.pendingAttackUnitId === unit.id || unit.stuck)) declared.declaredObjective = true;
+  else if (!interruptible) declared.declaredMove = true;
   if (!BasicCards.beginReaction(game, player, declared)) return false;
-  game.message = `${unit.name} prepares ${action.manaAbility || action.actionAbility || action.ability || "an attack"}.`;
+  game.message = `${unit.name} prepares ${action.manaAbility || action.actionAbility || action.ability || (interruptible ? "an attack" : "to move")}.`;
   return true;
 }
 
@@ -349,7 +365,7 @@ function passSpellWindow(game, player) {
   if (!result) return false;
   const action = result.action?.action;
   const targetChanged = action?.declaredTargetId && game.board[action.y]?.[action.x] !== action.declaredTargetId
-    || action?.declaredObjective && Boolean(game.board[action.y]?.[action.x]);
+    || (action?.declaredObjective || action?.declaredMove) && Boolean(game.board[action.y]?.[action.x]);
   if (result.action && (targetChanged || !performAction(game, result.action.player, action))) {
     game.message = "The pending action can no longer resolve.";
   }
@@ -490,12 +506,8 @@ sockets.on("connection", (socket, request) => {
       const target = room.game && room.game.units.find((unit) => unit.id === message.targetId);
       if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.play(room.game, player, message.handIndex, message.targetId)) return send(socket, { type: "error", message: "That basic card cannot be played." });
       if (card.target === "region") MythosObjectives.updateControl(room.game);
-      if (card.type !== "Spell") room.game.message = `Player ${player} plays ${card.name}${target ? ` on ${target.name}` : ""}.`;
-      if (room.game.mana[player - 1] >= MythosObjectives.WIN_MANA) {
-        room.game.gameOver = true;
-        room.game.winner = player;
-        room.game.message = `Player ${player} wins. They reached ${MythosObjectives.WIN_MANA} mana.`;
-      }
+      if (card.type === "Item" || card.type === "Equip") room.game.message = `Player ${player} plays ${card.name}${target ? ` on ${target.name}` : ""}.`;
+      checkManaWin(room.game, player);
       return broadcastGame(room);
     }
     if (message.type === "spell-pass") {
@@ -504,6 +516,7 @@ sockets.on("connection", (socket, request) => {
     }
     if (message.type === "spell-choice") {
       if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.chooseSpell(room.game, player, message.choice, () => crypto.randomInt(2 ** 24) / 2 ** 24)) return send(socket, { type: "error", message: "That spell choice is not valid." });
+      checkManaWin(room.game, player);
       return broadcastGame(room);
     }
     if (message.type === "action") {

@@ -417,6 +417,8 @@ function applyGame(game) {
   state.basicCards = game.basicCards;
   state.basicCardCatalog = game.basicCardCatalog;
   state.cardEvents = game.cardEvents || [];
+  state.summonerUsed = game.summonerUsed || [false, false];
+  state.spellDiscount = game.spellDiscount || [false, false];
   if (newMatch) cardEventCursor = state.cardEvents.at(-1)?.id || 0;
   if (newMatch && nextZone?.hand?.length) basicDrawn = { player: onlineSession.player, index: nextZone.hand.length - 1 };
   if (game.message.startsWith(`Player ${onlineSession.player} plays `)) {

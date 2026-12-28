@@ -129,6 +129,14 @@ test("ability references use the last duplicate and report missing definitions",
   assert.equal(data.buildCatalog(legacy, pool).catalog[0].abilities[0].text, "current description");
 });
 
+test("kind labels in front of a Mythos ability are ignored", () => {
+  const rows = data.parseCsv("Mythos Name,HP,ATK Dice,DEF Dice,Speed,Live Status,Ability,Ability 2\nDum Roc,3,3,3,2,Live,(Movement) Dive - old text,(passive ability) Guard");
+  const pool = data.parseCsv("Ability Name,Cost\nDive- swim,Movement\nGuard- block,Passive");
+  const result = data.buildCatalog(rows, pool);
+  assert.deepEqual(result.catalog[0].abilities.map((ability) => ability.name), ["Dive", "Guard"]);
+  assert.deepEqual(result.warnings, []);
+});
+
 test("startup, refresh and cache expose only the last successfully loaded live roster", async () => {
   const store = new Map();
   const localStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
