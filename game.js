@@ -1763,6 +1763,7 @@ function renderBoard() {
         cell.append(piece);
       }
 
+      if (occupant && canDragMythos(occupant)) cell.classList.add("is-draggable");
       cell.disabled = state.gameOver;
       cell.addEventListener("click", () => onCellClick(x, y));
       fragment.append(cell);
@@ -1908,6 +1909,103 @@ document.querySelector("#attack-ranged").addEventListener("click", () => chooseA
 document.querySelector("#attack-approach").addEventListener("click", () => chooseAttack("approach"));
 document.querySelector("#cancel-attack").addEventListener("click", () => elements.attackChoice.close());
 elements.attackChoice.addEventListener("close", () => { pendingAttack = null; });
+
+// Drag a Mythos onto a hex as an alternative to clicking it and then the destination.
+let mythosDrag = null;
+let mythosDragEnded = false;
+
+function canDragMythos(unit) {
+  if (!unit?.alive || !unit.location || unit.player !== state.currentPlayer || !canSelectTurnUnit(unit)) return false;
+  if (state.gameOver || state.reaction || state.summonChoice || aiTurnActive() || currentBasicCard()) return false;
+  if (pendingHeavySlam || pendingTargetedMana) return false;
+  if (pendingMovementAbility && pendingMovementAbility.unitId !== unit.id) return false;
+  return !window.onlineSession?.inRoom || window.onlineSession.canControl(unit.player);
+}
+
+function endMythosDrag() {
+  if (!mythosDrag) return;
+  mythosDrag.ghost?.remove();
+  document.body.classList.remove("is-mythos-dragging");
+  if (elements.board.hasPointerCapture(mythosDrag.pointerId)) elements.board.releasePointerCapture(mythosDrag.pointerId);
+  mythosDrag = null;
+}
+
+function dragDestination(event) {
+  const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest(".cell");
+  if (!cell || !elements.board.contains(cell)) return null;
+  return { x: Number(cell.dataset.x), y: Number(cell.dataset.y) };
+}
+
+function startMythosDrag(event) {
+  const unit = state.units.find((item) => item.id === mythosDrag.unitId);
+  if (!unit || !canDragMythos(unit)) return endMythosDrag();
+  // Keep a chosen movement ability (and its destinations) if one is waiting on this Mythos.
+  if (!pendingMovementAbility) selectUnit(unit);
+  const piece = elements.board.querySelector(`.cell .piece[data-unit-id="${unit.id}"]`);
+  if (state.selectedId !== unit.id || !piece) return endMythosDrag();
+  const ghost = document.createElement("div");
+  ghost.className = `mythos-drag-ghost ${event.pointerType === "touch" ? "is-touch" : ""}`;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.width = `${piece.getBoundingClientRect().width}px`;
+  const copy = piece.cloneNode(true);
+  copy.style.visibility = "visible";
+  ghost.append(copy);
+  document.body.append(ghost);
+  document.body.classList.add("is-mythos-dragging");
+  mythosDrag.ghost = ghost;
+  elements.board.setPointerCapture(event.pointerId);
+}
+
+elements.board.addEventListener("pointerdown", (event) => {
+  mythosDragEnded = false;
+  if (event.button !== 0 || mythosDrag) return;
+  const cell = event.target.closest(".cell");
+  const unit = cell && getOccupant(Number(cell.dataset.x), Number(cell.dataset.y));
+  if (!unit || !canDragMythos(unit)) return;
+  mythosDrag = { unitId: unit.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, ghost: null };
+});
+
+window.addEventListener("pointermove", (event) => {
+  if (!mythosDrag || mythosDrag.pointerId !== event.pointerId) return;
+  if (!mythosDrag.ghost) {
+    if (Math.hypot(event.clientX - mythosDrag.startX, event.clientY - mythosDrag.startY) < 8) return;
+    startMythosDrag(event);
+    if (!mythosDrag) return;
+  }
+  event.preventDefault();
+  const { ghost, unitId } = mythosDrag;
+  ghost.style.left = `${event.clientX}px`;
+  ghost.style.top = `${event.clientY}px`;
+  const spot = dragDestination(event);
+  const unit = state.units.find((item) => item.id === unitId);
+  const home = spot && unit && spot.x === unit.x && spot.y === unit.y;
+  const valid = Boolean(spot && state.reachable.has(keyFor(spot.x, spot.y)));
+  ghost.classList.toggle("is-valid", valid);
+  ghost.classList.toggle("is-invalid", !valid && !home);
+});
+
+window.addEventListener("pointerup", (event) => {
+  if (!mythosDrag || mythosDrag.pointerId !== event.pointerId) return;
+  const { ghost, unitId } = mythosDrag;
+  const spot = ghost && dragDestination(event);
+  endMythosDrag();
+  if (!ghost) return;
+  mythosDragEnded = true;
+  const unit = state.units.find((item) => item.id === unitId);
+  if (spot && unit && state.selectedId === unitId && canDragMythos(unit) && state.reachable.has(keyFor(spot.x, spot.y))) onCellClick(spot.x, spot.y);
+});
+
+window.addEventListener("pointercancel", (event) => {
+  if (mythosDrag?.pointerId === event.pointerId) endMythosDrag();
+});
+window.addEventListener("keydown", (event) => { if (event.key === "Escape") endMythosDrag(); });
+elements.board.addEventListener("contextmenu", (event) => { if (event.target.closest(".cell.is-draggable")) event.preventDefault(); });
+// Releasing a drag must not also count as a click.
+elements.board.addEventListener("click", (event) => {
+  if (!mythosDragEnded || !event.detail) return;
+  mythosDragEnded = false;
+  event.stopPropagation();
+}, true);
 
 function moveSelected(selected, x, y) {
   if (window.onlineSession?.inRoom) {
