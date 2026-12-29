@@ -268,7 +268,7 @@
   function resetUnit(unit) {
     if (unit.alternate && hasForm(unit, "full moon")) swapForm(unit);
     Object.assign(unit, { x: null, y: null, location: null, health: unit.maxHealth, damageTaken: 0, desertKingBonus: 0, stuck: false, stuckHold: false,
-      guardianBlessings: [], manaAbilitiesUsed: [], doomDefensePlayer: null, evasion: false, bonusDice: null, borrowedDice: null, bubble: false, nimbus: false, charges: [] });
+      guardianBlessings: [], manaAbilitiesUsed: [], doomDefensePlayer: null, evasion: false, bonusDice: null, borrowedDice: null, nimbus: false, charges: [] });
   }
 
   function startTurn(game, player) {

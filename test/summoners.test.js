@@ -78,6 +78,8 @@ test("Frost Gaurd Evoker counters an enemy move and holds a glacial Mythos throu
   assert.equal(game.reaction, null);
   assert.equal(unit.location, "3,3");
   assert.equal(submitAction(game, 1, move), false);
+  // The countered move still used up the turn's movement.
+  assert.deepEqual([game.hasMoved, game.pendingAttackUnitId], [true, unit.id]);
   BasicCards.endTurnEffects(game, 1);
   assert.equal(unit.stuck, true);
   BasicCards.endTurnEffects(game, 1);

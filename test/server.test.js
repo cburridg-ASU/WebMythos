@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGame: createServerGame, performAction } = require("../server");
+const { createGame: createServerGame, performAction, submitChoice } = require("../server");
 const MythosData = require("../mythos-data");
 const UnifiedCards = require("../unified-cards");
 const BasicCards = require("../basic-cards");
@@ -1330,6 +1330,43 @@ test("a Blizzard stuck effect lasts for only one of that Mythos's turns", () => 
   assert.equal(target.stuck, true);
   assert.equal(performAction(game, 2, { endTurn: true }), true);
   assert.equal(target.stuck, false);
+});
+
+test("Bubble Up takes the equip slot and pops at the end of that Mythos's turn", () => {
+  const { game, units: [caster] } = arena([0, 1, { abilities: [{ name: "Bubble Up", cost: "1 mana", text: "x" }] }]);
+  caster.equipment = { cardId: "hunters-bow", owner: 1 };
+  game.mana[0] = 1;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Bubble Up", targetId: caster.id }), true);
+  assert.deepEqual(caster.equipment, { cardId: "bubble", owner: 1 });
+  assert.ok(game.basicCards[0].discard.includes("hunters-bow"));
+  assert.equal(performAction(game, 1, { endTurn: true }), true);
+  assert.equal(caster.equipment, null);
+  assert.ok(!game.basicCards[0].discard.includes("bubble"));
+});
+
+test("Triple Strike asks which adjacent enemy to hit when there are several", () => {
+  const { game, units: [unit, weak, strong] } = arena([0, 3, { abilities: [{ name: "Triple Strike", cost: "Passive", text: "x" }] }],
+    [6, 4, { health: 5 }], [7, 2]);
+  BasicCards.recordDeployment(game, unit);
+  assert.equal(weak.health, 5);
+  assert.equal(game.reaction.choice.effect, "triple-strike");
+  assert.equal(submitChoice(game, 1, strong.id), true);
+  assert.deepEqual([weak.health, strong.health], [5, 6]);
+  assert.equal(game.reaction, null);
+});
+
+test("Nemato Shock waits for its owner, and a defeated mover ends the turn", () => {
+  const shock = { abilities: [{ name: "Nemato Shock", cost: "Passive", text: "x" }], dice: ["melee", "melee", "melee"] };
+  for (const answer of ["skip", "strike"]) {
+    const { game, units: [mover, striker] } = arena([0, 1, { health: 1, defenseDice: 0 }], [6, 3, shock], [1, 6]);
+    assert.equal(performAction(game, 1, { unitId: mover.id, x: 2, y: 3 }), true);
+    assert.equal(mover.health, 1);
+    assert.equal(game.reaction.choice.player, striker.player);
+    assert.equal(submitChoice(game, 1, answer), false);
+    assert.equal(submitChoice(game, 2, answer, () => 0), true);
+    assert.equal(Boolean(mover.location), answer === "skip");
+    assert.equal(game.currentPlayer, answer === "skip" ? 1 : 2);
+  }
 });
 
 test("Harmonize makes the next Harmonize free that turn", () => {

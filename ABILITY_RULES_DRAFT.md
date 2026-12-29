@@ -129,12 +129,14 @@ Shernade targets a connected biome region. Aura Break affects abilities with "au
 
 ## Summoner cards
 
+**Prompted abilities:** Triple Strike asks its owner which adjacent enemy to hit when there is more than one. Nemato Shock asks its owner to attack or skip; a move onto a goal wins only after that answer. A move that ends in an attack can still trigger Nemato Shock from an enemy other than the one attacked.
+
 Summoner cards (Basics tab type `Summoner`) cost no mana. Each player can play one per turn. Cards tagged `Legendary` are limited to one copy. They use the same timing as other basic cards, except Frost Gaurd Evoker.
 
 - **Dark Leader Mardoon:** search your deck for a Demon Mythos, deploy it to an open deployment objective and shuffle. This does not use the normal deployment.
 - **Alchemist Trainee:** search your deck for a basic card, add it to your hand and shuffle. An Alchemist card can be played immediately for free.
 - **Wind Ward Evoker:** move any Mythos, friendly or enemy, one hex to an empty space. Stuck Mythos cannot be moved.
-- **Frost Gaurd Evoker:** play when an enemy Mythos is about to move itself (a move, movement ability or melee approach). The action is cancelled and that Mythos cannot move for the rest of the turn; on a Glacial hex it stays stuck through its owner's next turn. It can be countered by Counter Sigil, which lets the movement continue.
+- **Frost Gaurd Evoker:** play when an enemy Mythos is about to move itself (a move, movement ability or melee approach). The action is cancelled, the turn's movement is used up, and that Mythos cannot move for the rest of the turn; on a Glacial hex it stays stuck through its owner's next turn. It can be countered by Counter Sigil, which lets the movement continue.
 - **Kazim Journeyman:** your next spell this turn costs 1 mana. If you have a Mythos on a Desert hex when casting it, the spell is shuffled into your deck instead of discarded.
 
 ## Final Mythos set
@@ -151,7 +153,7 @@ The Mythos sheet tab is authoritative for stats and ability text.
 - **Slab Claw:** 1 mana, used from the response window to counter an enemy basic card.
 - **Crystilline Shine:** on Mountains or Ocean, ignores attacks and abilities from non-adjacent sources.
 - **Beatdown:** at most one extra attack.
-- **Bubble Up:** a temporary flag, not equipment.
+- **Bubble Up:** takes the equip slot, replacing any equip or curse. It grants the ocean tag and pops at the end of that Mythos owner's turn. It counts as equipment for Atlantian Prince and Slippy Fins.
 - **Wardens Shield:** also blocks damage from mana abilities such as Whirling Edge.
 - **Explosion:** Porplode's unnamed death ability; 2 damage to everything adjacent, including the center objective.
 

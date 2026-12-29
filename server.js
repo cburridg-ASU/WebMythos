@@ -307,12 +307,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       return true;
     }
     if (movementAbility) MythosAbilities.afterMovement(game, unit, movementAbility);
-    for (const line of BasicCards.reactionStrikes(game, unit, from, random)) game.message = line;
-    if (!unit.alive) {
-      MythosObjectives.updateControl(game);
-      advanceTurn(game, player);
-      return true;
-    }
+    if (!target) BasicCards.reactionStrikes(game, unit, from);
   } else {
     unit.x = destination.x;
     unit.y = destination.y;
@@ -328,13 +323,15 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     const combat = BasicCards.performDuel(game, unit, target, range, random);
     game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: combat.attackerHealth, attackerMaxHealth: unit.maxHealth, defenderHealth: combat.defenderHealth, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: combat.outcome };
     game.message = combat.outcome;
+    // Strikers other than the one just fought still get their Nemato Shock.
+    if (unit.location) BasicCards.reactionStrikes(game, unit, from, target.id);
   } else {
     game.message = movementAbility ? `${unit.name} uses ${movementAbility.name}.` : wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys onto the field.`;
   }
   game.pendingAttackUnitId = null;
   MythosObjectives.updateControl(game);
   const goal = MythosMap.positions(game.seed).goals[player];
-  if (unit.alive && unit.x === goal.x && unit.y === goal.y) {
+  if (!game.reaction && unit.alive && unit.x === goal.x && unit.y === goal.y) {
     game.gameOver = true;
     game.winner = player;
     game.message = `Player ${player} wins. ${unit.name} reaches the opposing goal.`;
@@ -377,6 +374,15 @@ function submitAction(game, player, action) {
   else if (!interruptible) declared.declaredMove = true;
   if (!BasicCards.beginReaction(game, player, declared)) return false;
   game.message = `${unit.name} prepares ${action.manaAbility || action.actionAbility || action.ability || (interruptible ? "an attack" : "to move")}.`;
+  return true;
+}
+
+// Resolves a pop-up choice; a mover defeated by Nemato Shock ends its turn.
+function submitChoice(game, player, choice, random) {
+  const moverId = game.reaction?.choice?.moverId;
+  if (!BasicCards.chooseSpell(game, player, choice, random)) return false;
+  if (moverId && !game.reaction && !game.gameOver && game.pendingAttackUnitId === moverId
+    && !game.units.find((unit) => unit.id === moverId)?.location) advanceTurn(game, game.currentPlayer);
   return true;
 }
 
@@ -544,7 +550,7 @@ sockets.on("connection", (socket, request) => {
       return broadcastGame(room);
     }
     if (message.type === "spell-choice") {
-      if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.chooseSpell(room.game, player, message.choice, () => crypto.randomInt(2 ** 24) / 2 ** 24)) return send(socket, { type: "error", message: "That spell choice is not valid." });
+      if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !submitChoice(room.game, player, message.choice, () => crypto.randomInt(2 ** 24) / 2 ** 24)) return send(socket, { type: "error", message: "That spell choice is not valid." });
       checkManaWin(room.game, player);
       return broadcastGame(room);
     }
@@ -572,4 +578,4 @@ if (require.main === module) {
   setInterval(() => { MythosData.refresh(); BasicCards.refresh(); }, 30000).unref();
 }
 if (require.main === module) server.listen(process.env.PORT || 3000, "0.0.0.0", () => console.log(`Mythos listening on port ${process.env.PORT || 3000}`));
-module.exports = { server, createGame, performAction, submitAction, passSpellWindow };
+module.exports = { server, createGame, performAction, submitAction, submitChoice, passSpellWindow };

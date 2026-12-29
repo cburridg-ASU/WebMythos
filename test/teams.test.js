@@ -161,6 +161,14 @@ test("startup, refresh and cache expose only the last successfully loaded live r
   assert.throws(() => cached.buildCatalog([["Mythos Name"], ["Dum Roc"]]), /Live Status/);
 });
 
+test("artwork follows the Mythos name even when the sheet number drifts", () => {
+  const rows = [["Mythos Name", "HP", "ATK Dice", "DEF Dice", "Speed", "Live Status"],
+    ...["013.Willow Widow", "015.Sherm", "053.Membrane", "022.Porplode"].map((name) => [name, "3", "3", "3", "2", "Live"])];
+  assert.deepEqual(data.buildCatalog(rows).catalog.map((item) => [item.id, item.image.split("/").pop()]), [
+    ["13", "14Willowidow_Idle.png"], ["15", "17Sherm_Idle.png"], ["53", "52Membrain_Idle.png"], ["22", "22Orcaboom_Idle.png"],
+  ]);
+});
+
 test("formatted biome cells preserve both inherited and multi-biome text colors", () => {
   const text = (value) => ({ nodeType: 3, textContent: value });
   const element = (children, classes = [], style = "") => {

@@ -298,7 +298,7 @@
       if (unit.player !== player) continue;
       extraTurn ||= Boolean(unit.extraTurn);
       unit.extraTurn = false;
-      unit.bubble = false;
+      if (unit.equipment?.cardId === "bubble") discardEquipment(game, unit);
       if (unit.stuckHold) unit.stuckHold = false;
       else unit.stuck = false;
     }
@@ -389,7 +389,11 @@
     const has = (name) => combat.hasAbility(unit, name, game);
     const ask = (effect, label, stage, options, extra = {}) =>
       startChoice(game, unit.player, { kind: "ability", effect, label, stage, options, sourceId: unit.id, ...extra });
-    if (has("loot box") && zone.deck.length) {
+    const strikeTargets = has("triple strike") ? tripleStrikeTargets(game, unit) : [];
+    if (strikeTargets.length > 1) {
+      ask("triple-strike", "Triple Strike: choose an adjacent enemy.", "pick",
+        strikeTargets.map((item) => ({ value: item.id, label: `${item.name} (${item.health} HP)` })));
+    } else if (has("loot box") && zone.deck.length) {
       const names = zone.deck.slice(-2).reverse().map((ref) => cardName(game, ref)).join(" and ");
       ask("loot-box", `Loot Box: you see ${names}.`, "pick", [
         { value: "hand", label: `Take ${names} into your hand` }, { value: "discard", label: "Discard" }, { value: "bottom", label: "Put on the bottom of your deck" }]);
@@ -421,7 +425,28 @@
     if (pending.stage === "space") {
       if (!pending.options.includes(choice)) return false;
     } else if (!pending.options.some((option) => option.value === choice)) return false;
-    if (pending.effect === "loot-box") {
+    if (pending.effect === "triple-strike") {
+      const target = game.units.find((unit) => unit.id === choice && unit.alive && unit.location);
+      if (!target || !source) return false;
+      game.message = tripleStrike(game, source, target);
+      objectives.updateControl(game);
+    } else if (pending.effect === "nemato-shock") {
+      const mover = game.units.find((unit) => unit.id === pending.moverId);
+      if (choice === "strike" && source?.location && mover?.location) {
+        const duel = performDuel(game, source, mover, 1, random);
+        game.message = `${source.name}'s Nemato Shock strikes ${mover.name}. ${duel.outcome}`;
+      } else game.message = `${source?.name || "Mythos"} holds back Nemato Shock.`;
+      objectives.updateControl(game);
+      // A move onto the goal only wins once every striker has answered.
+      if (!askShock(game, pending.moverId, pending.queue) && !game.gameOver && mover?.alive && mover.location) {
+        const goal = mythosMap.positions(game.map.seed).goals[mover.player];
+        if (mover.x === goal.x && mover.y === goal.y) {
+          game.gameOver = true;
+          game.winner = mover.player;
+          game.message = `Player ${mover.player} wins. ${mover.name} reaches the opposing goal.`;
+        }
+      }
+    } else if (pending.effect === "loot-box") {
       const cards = zone.deck.splice(-2).reverse();
       if (choice === "hand") zone.hand.push(...cards);
       else if (choice === "bottom") zone.deck.unshift(...cards);
@@ -486,7 +511,18 @@
     return true;
   }
 
-  // Evocate fetches two spells from the deck; Triple Strike hits the weakest adjacent enemy for 3 true damage.
+  // Adjacent enemies, weakest first.
+  const tripleStrikeTargets = (game, unit) => game.units
+    .filter((item) => item.alive && item.location && item.player !== unit.player && combat.hexDistance(unit, item) === 1)
+    .sort((a, b) => a.health - b.health);
+
+  function tripleStrike(game, unit, target) {
+    if (target.equipment?.cardId === "wardens-shield") discardEquipment(game, target);
+    else if (damageUnit(game, target, 3)) combat.afterDefeat(unit, target);
+    return `${unit.name}'s Triple Strike hits ${target.name} for 3 true damage.`;
+  }
+
+  // Evocate fetches two spells from the deck; Triple Strike hits one adjacent enemy for 3 true damage.
   function deploymentAbilities(game, unit, random = Math.random, { fromHand = false } = {}) {
     const messages = [];
     if (combat.hasAbility(unit, "evocate")) {
@@ -502,13 +538,9 @@
       }
     }
     if (combat.hasAbility(unit, "triple strike") && unit.location) {
-      const target = game.units.filter((item) => item.alive && item.location && item.player !== unit.player && combat.hexDistance(unit, item) === 1)
-        .sort((a, b) => a.health - b.health)[0];
-      if (target) {
-        if (target.equipment?.cardId === "wardens-shield") discardEquipment(game, target);
-        else if (damageUnit(game, target, 3)) combat.afterDefeat(unit, target);
-        messages.push(`${unit.name}'s Triple Strike hits ${target.name} for 3 true damage.`);
-      }
+      // With several targets the owner is asked by deploymentChoice instead.
+      const targets = tripleStrikeTargets(game, unit);
+      if (targets.length === 1) messages.push(tripleStrike(game, unit, targets[0]));
     }
     for (const message of messages) cardEvent(game, "effect", unit.player, `unit:${unit.id}`, [{ x: unit.x, y: unit.y, unitId: unit.id }], message, unitSnapshot(unit));
     deploymentChoice(game, unit, fromHand, random);
@@ -760,6 +792,9 @@
     if (card.id === "frost-guard-evoker") {
       unit.stuck = true;
       if (game.map.biomes[unit.y][unit.x] === "Glacial") unit.stuckHold = true;
+      // The countered move still uses up the turn's movement.
+      game.hasMoved = true;
+      game.pendingAttackUnitId = unit.id;
       game.reaction.pendingAction = null;
       resumeReaction(game);
       outcome = `${card.name} counters ${unit.name}'s movement${unit.stuckHold ? " and it is stuck through its next turn" : ""}.`;
@@ -915,7 +950,7 @@
       const kind = cardId.slice(6);
       if (!game.tokenDecks?.[owner - 1] || !Number.isInteger(game.tokenDecks[owner - 1][kind])) throw new Error(`Missing token deck for ${kind}.`);
       game.tokenDecks[owner - 1][kind] += 1;
-    } else game.basicCards[owner - 1].discard.push(cardId);
+    } else if (cardId !== "bubble") game.basicCards[owner - 1].discard.push(cardId); // A bubble has no card behind it.
     unit.equipment = null;
   }
 
@@ -1041,12 +1076,31 @@
   }
 
   // Nemato Shock: the owner may attack an enemy that ends its move newly adjacent.
+  // Returns true when a striker's owner now has to answer.
+  function reactionStrikes(game, mover, from, excludeId = null) {
+    return askShock(game, mover.id, shockers(game, mover, from).map((unit) => unit.id).filter((id) => id !== excludeId));
+  }
+
+  function askShock(game, moverId, queue) {
+    const mover = game.units.find((item) => item.id === moverId);
+    while (queue.length && !game.gameOver && mover?.alive && mover.location) {
+      const id = queue.shift();
+      const striker = game.units.find((item) => item.id === id);
+      if (!striker?.alive || !striker.location || combat.hexDistance(striker, mover) !== 1) continue;
+      startChoice(game, striker.player, { kind: "ability", effect: "nemato-shock", stage: "pick", sourceId: id, moverId, queue,
+        label: `${striker.name}: use Nemato Shock on ${mover.name}? (${striker.health} HP vs ${mover.health} HP)`,
+        options: [{ value: "strike", label: `Attack ${mover.name}` }, { value: "skip", label: "Skip" }] });
+      return true;
+    }
+    return false;
+  }
+
   function shockers(game, mover, from) {
     return game.units.filter((item) => item.alive && item.location && item.player !== mover.player && combat.hasAbility(item, "nemato shock", game)
       && mover.alive && mover.location && combat.hexDistance(item, mover) === 1 && combat.hexDistance(item, from) !== 1);
   }
 
-  // Estimates whether striking is a good trade; used when nobody can be asked (AI and online games).
+  // Estimates whether striking is a good trade, for the AI.
   function shockWorthwhile(game, striker, mover) {
     if (combat.hasAbility(mover, "thorns", game)) return false;
     let dealt = 0;
@@ -1057,17 +1111,6 @@
       taken += Math.min(duel.damageToAttacker, striker.health);
     }
     return dealt > taken && taken / 30 < striker.health;
-  }
-
-  function reactionStrikes(game, mover, from, random = Math.random, decide = null) {
-    const messages = [];
-    for (const striker of shockers(game, mover, from)) {
-      if (!mover.alive || !mover.location) break;
-      if (!(decide ? decide(striker, mover) : shockWorthwhile(game, striker, mover))) continue;
-      const duel = performDuel(game, striker, mover, 1, random);
-      messages.push(`${striker.name}'s Nemato Shock strikes ${mover.name}. ${duel.outcome}`);
-    }
-    return messages;
   }
 
   function cardCost(game, player, card) {
@@ -1117,7 +1160,8 @@
       return { hit: true, name: ability.name, attackOutcome: duel.outcome };
     }
     if (rule.bubble) {
-      target.bubble = true;
+      discardEquipment(game, target);
+      target.equipment = { cardId: "bubble", owner: unit.player };
       return { hit: true, name: ability.name };
     }
     if (rule.biomeBlast) {
@@ -1191,7 +1235,7 @@
   }
 
   function attachmentName(attachment, game) {
-    const labels = { "token:burned": "Burned (curse token)", "token:freezing": "Freezing (curse token)", "token:silenced": "Silenced (curse token)", "token:decay": "Doom Decay (curse token)" };
+    const labels = { "token:burned": "Burned (curse token)", "token:freezing": "Freezing (curse token)", "token:silenced": "Silenced (curse token)", "token:decay": "Doom Decay (curse token)", bubble: "Bubble" };
     return labels[attachment.cardId] || get(attachment.cardId, game)?.name || attachment.cardId;
   }
 

@@ -253,11 +253,13 @@ const MythosData = (() => {
       if (/token/i.test(style)) continue;
       if ([health, attack, defense, move].some((value) => value === null)) { skipped.push(`${name}: missing HP/ATK/DEF/Speed number`); continue; }
       const number = Number.parseInt(cell(columns.name).match(/^(\d+)\s*\./)?.[1], 10);
-      const file = artFiles.find((item) => Number(item.id) === number) || findArt(name);
+      // Sheet numbers drift from art file numbers, so the name wins; the number covers renamed Mythos.
+      const file = findArt(name) || artFiles.find((item) => Number(item.id) === number);
       const custom = cell(columns.image);
       const image = /^(https?:\/\/|assets\/)/.test(custom) ? custom : file && `assets/monsters/${file.folder}/${file.id}${file.name}_Idle.png`;
       if (!image) { skipped.push(`${name}: no matching artwork`); continue; }
-      const id = file ? file.id : normalize(name);
+      // The id stays the sheet number so saved decks survive artwork changes.
+      const id = Number.isInteger(number) ? String(number) : file ? file.id : normalize(name);
       if (built.some((item) => item.id === id)) { skipped.push(`${name}: duplicate of an earlier row`); continue; }
       const count = clamp(attack, limits.attack);
       const dice = diceFor(count, { melee: isChecked(cell(columns.melee)), ranged: isChecked(cell(columns.ranged)), magic: isChecked(cell(columns.magic)) });

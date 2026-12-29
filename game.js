@@ -500,10 +500,7 @@ function playSelectedBasicCard(target, x, y, discardTarget) {
   }
   selectedBasicCard = null;
   addLog(card.type === "Spell" || card.type === "Summoner" ? state.message : `Player ${player} plays ${card.name}${target ? ` on ${target.name}` : ""}.`);
-  if (card.id === "frost-guard-evoker") {
-    state.selectedId = null;
-    state.reachable = new Map();
-  }
+  if (card.id === "frost-guard-evoker") refreshActiveSelection();
   setBasicStatus(`${card.name} played.`);
   if (state.mana[player - 1] >= MythosObjectives.WIN_MANA) {
     finishGame(player, `They reached ${MythosObjectives.WIN_MANA} mana.`);
@@ -850,11 +847,23 @@ function renderSpellWindow() {
     : canAct ? "Respond with a card from your hand, or pass priority to continue." : "Waiting for the other player.";
 }
 
-// Refreshes highlights and checks for a win after a card choice changed the board.
-function settleCardChoice(player) {
+// A mover defeated by Nemato Shock ends its turn.
+function endTurnIfShocked(moverId) {
+  if (!moverId || state.reaction || state.gameOver || state.pendingAttackUnitId !== moverId
+    || state.units.find((unit) => unit.id === moverId)?.location) return false;
+  endTurn();
+  return true;
+}
+
+function refreshActiveSelection() {
   const active = state.units.find((unit) => unit.id === state.pendingAttackUnitId && unit.alive && unit.location);
   state.selectedId = active?.id || null;
   state.reachable = active ? collectAttackTargets(active) : new Map();
+}
+
+// Refreshes highlights and checks for a win after a card choice changed the board.
+function settleCardChoice(player) {
+  refreshActiveSelection();
   if (state.gameOver) finishGame(state.winner, state.message.replace(/^Player \d wins\. /, ""));
   else if (state.mana[player - 1] >= MythosObjectives.WIN_MANA) finishGame(player, `They reached ${MythosObjectives.WIN_MANA} mana.`);
   else {
@@ -883,10 +892,11 @@ function chooseSpellOption(choice) {
     return;
   }
   const player = basicHandPlayer();
+  const moverId = state.reaction?.choice?.moverId;
   if (!BasicCards.chooseSpell(state, player, choice)) return showToast("That choice is no longer available.");
   addLog(state.message);
   selectedBasicCard = null;
-  if (!settleCardChoice(player)) return;
+  if (endTurnIfShocked(moverId) || !settleCardChoice(player)) return;
   scheduleReactionAI();
   if (!state.reaction && aiTurnActive()) scheduleAI();
 }
@@ -926,6 +936,7 @@ function scheduleReactionAI() {
     if (!state.reaction || state.gameOver) return;
     if (state.reaction.choice) {
       const choice = MythosAI.spellChoice(state, 2, aiMemory.style);
+      const moverId = state.reaction.choice.moverId;
       if (choice === null || !BasicCards.chooseSpell(state, 2, choice)) {
         console.error("AI could not make its spell choice.", state.reaction.choice);
         BasicCards.abandonChoice(state);
@@ -935,7 +946,7 @@ function scheduleReactionAI() {
         return;
       }
       addLog(state.message);
-      if (!settleCardChoice(2)) return;
+      if (endTurnIfShocked(moverId) || !settleCardChoice(2)) return;
       scheduleReactionAI();
       if (!state.reaction && aiTurnActive()) scheduleAI();
       return;
@@ -943,6 +954,7 @@ function scheduleReactionAI() {
     const action = MythosAI.cardAction(state, 2, aiMemory.usedCards, aiMemory.style);
     if (action && BasicCards.play(state, 2, action.index, action.targetId)) {
       addLog(state.message);
+      if (!state.reaction) refreshActiveSelection();
       render();
       scheduleReactionAI();
       return;
@@ -1449,7 +1461,8 @@ function showEquipmentPreview() {
     "token:burned": "Attack dice are halved, rounding up.",
     "token:freezing": "This Mythos cannot roll defense dice.",
     "token:silenced": "This Mythos cannot use its abilities.",
-    "token:decay": "This Mythos has one defense die.",
+    "token:decay": "Takes 1 damage at the start of each of its owner's next two turns.",
+    bubble: "This Mythos has the ocean tag until the end of its owner's turn.",
   };
   const preview = document.querySelector("#basic-hand-preview");
   const token = document.createElement("div");
@@ -2253,24 +2266,14 @@ function moveUnit(unit, x, y, ability = null, resolving = false) {
   }
   addLog(`${unit.name} moves across the field.`);
   if (ability && MythosAbilities.afterMovement(state, unit, ability)) addLog(`${unit.name} gains evasion.`);
-  for (const line of BasicCards.reactionStrikes(state, unit, from, Math.random, askShock)) addLog(line);
-  if (!unit.alive) {
-    MythosObjectives.updateControl(state);
-    endTurn();
-    return;
-  }
-
+  BasicCards.reactionStrikes(state, unit, from);
   finishMovement(unit);
-}
-
-// Nemato Shock is optional; the AI judges the trade itself and humans are asked.
-function askShock(striker, mover) {
-  if (localAI && striker.player === 2) return BasicCards.shockWorthwhile(state, striker, mover);
-  return window.confirm(`${striker.name} can use Nemato Shock on ${mover.name} (${striker.health} HP vs ${mover.health} HP). Attack?`);
+  scheduleReactionAI();
 }
 
 function finishMovement(unit) {
-  if (isGoalTile(unit.x, unit.y, unit.player)) {
+  // A pending Nemato Shock is answered before a goal can be claimed.
+  if (!state.reaction && isGoalTile(unit.x, unit.y, unit.player)) {
     finishGame(unit.player, `${unit.name} reaches the opposing goal.`);
     return;
   }
@@ -2314,6 +2317,7 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
     return;
   }
   MoveAnimation.hint(attacker.id, { path });
+  const from = { x: attacker.x, y: attacker.y };
   if (!BasicCards.moveAlong(state, attacker, path)) {
     addLog(`${attacker.name} is defeated by Cursed Trinket.`);
     endTurn();
@@ -2328,12 +2332,14 @@ function resolveDuel(attacker, defender, approach, range = 1, resolving = false)
   setDuelDisplay(duel);
   showCombatOverlay(duel);
   addLog(combat.outcome);
+  if (attacker.location) BasicCards.reactionStrikes(state, attacker, from, defender.id);
 
-  if (attacker.alive && isGoalTile(attacker.x, attacker.y, attacker.player)) {
+  if (!state.reaction && attacker.alive && isGoalTile(attacker.x, attacker.y, attacker.player)) {
     finishGame(attacker.player, `${attacker.name} reaches the opposing goal after a duel.`);
     return;
   }
   endTurn();
+  scheduleReactionAI();
 }
 
 function endTurn() {

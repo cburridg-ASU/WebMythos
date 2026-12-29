@@ -245,6 +245,10 @@ const MythosAI = (() => {
       const spots = choice.options.map((key) => { const [x, y] = key.split(",").map(Number); return { key, x, y }; });
       return spots.sort((a, b) => combat.hexDistance(a, goal) - combat.hexDistance(b, goal))[0]?.key ?? null;
     }
+    if (choice.effect === "nemato-shock") {
+      const [striker, mover] = [choice.sourceId, choice.moverId].map((id) => game.units.find((unit) => unit.id === id));
+      return cards.shockWorthwhile(game, striker, mover) ? "strike" : "skip";
+    }
     if (choice.effect === "loot-box") return "hand";
     if (choice.effect === "be-my-guest") return "self";
     if (choice.effect === "necromancy") {
@@ -336,7 +340,7 @@ const MythosAI = (() => {
           if (rule && game.mana[player - 1] >= cost) {
             const friendly = Boolean(rule.heal || rule.bubble);
             const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => (item.player === player) === friendly
-              && (!rule.bubble || !item.bubble)
+              && (!rule.bubble || !item.equipment || item.equipment.cardId.startsWith("token:"))
               && (!rule.biomeBlast || biomeBalance(game, item, player) > 0));
             for (const target of targets) {
               if (friendly) {
