@@ -52,14 +52,20 @@ const MythosObjectives = (() => {
     return game.objectives.filter((objective) => objective.owner === player);
   }
 
-  function canDeployAt(game, player, x, y) {
+  function canDeployAt(game, player, x, y, unit = null) {
     if (x < 0 || y < 0 || x >= SIZE || y >= SIZE || unitAt(game, x, y)) return false;
     const objective = objectiveAt(game, x, y);
-    return Boolean(objective && (objective.home === player || objective.owner === player));
+    if (objective && (objective.home === player || objective.owner === player)) return true;
+    // Sea Dweller can surface in open ocean when every deployment space is taken.
+    return Boolean(unit && game.map?.biomes?.[y]?.[x] === "Ocean" && combat.hasAbility(unit, "sea dweller", game) && !deploySpots(game, player).length);
   }
 
-  function deploySpots(game, player) {
-    return game.objectives.filter((objective) => canDeployAt(game, player, objective.x, objective.y));
+  function deploySpots(game, player, unit = null) {
+    const spots = game.objectives.filter((objective) => canDeployAt(game, player, objective.x, objective.y));
+    if (spots.length || !unit) return spots;
+    const ocean = [];
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (canDeployAt(game, player, x, y, unit)) ocean.push({ x, y });
+    return ocean;
   }
 
   // 1 mana while either home objective has no opposing Mythos standing on it, plus 1 for controlling the center.

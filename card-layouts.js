@@ -62,7 +62,7 @@ globalThis.MythosCardLayouts = {
   Pawnguin:    { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
   Queenguin:   { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
   Emporice:    { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
-  Stratoise:   { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
+  Tornubus:    { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
   "Day Boris": { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
   "Night Boris": { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },
   Spine:       { background: "orig1.png", x: 0, y: 0, width: "auto", height: 100 },

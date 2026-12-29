@@ -120,7 +120,7 @@
       for (let i = 0; i < basicCards.openingHand; i++) basicCards.draw(zone);
       return zone;
     });
-    const needed = { "fire ball": "burned", "frost slash": "freezing", "hydro force": "silenced", "doom decay": "decay" };
+    const needed = { "fire ball": "burned", "frost slash": "freezing", "ice bolt": "freezing", "hydro force": "silenced", "doom decay": "decay" };
     const tokenDecks = decks.map((deck, index) => {
       const tokens = {};
       for (const unit of units.filter((item) => item.player === index + 1)) {

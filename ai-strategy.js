@@ -235,7 +235,27 @@ const MythosAI = (() => {
       const spot = objectives.deploySpots(game, player).sort((a, b) => combat.hexDistance(a, destination) - combat.hexDistance(b, destination))[0];
       return spot ? `${spot.x},${spot.y}` : null;
     }
+    if (choice.kind === "ability") return abilityChoice(game, player, choice);
     return null;
+  }
+
+  function abilityChoice(game, player, choice) {
+    const goal = game.positions.goals[player];
+    if (choice.stage === "space") {
+      const spots = choice.options.map((key) => { const [x, y] = key.split(",").map(Number); return { key, x, y }; });
+      return spots.sort((a, b) => combat.hexDistance(a, goal) - combat.hexDistance(b, goal))[0]?.key ?? null;
+    }
+    if (choice.effect === "loot-box") return "hand";
+    if (choice.effect === "be-my-guest") return "self";
+    if (choice.effect === "necromancy") {
+      const source = game.units.find((unit) => unit.id === choice.sourceId);
+      return source && source.health * 2 > source.maxHealth ? "skip" : choice.options[0].value;
+    }
+    if (choice.effect === "reaping" && choice.ref != null) {
+      const allies = game.units.filter((unit) => choice.options.some((option) => option.value === unit.id));
+      return allies.sort((a, b) => unitValue(b) - unitValue(a))[0]?.id ?? null;
+    }
+    return choice.options[0]?.value ?? null;
   }
 
   // Enemy Mythos minus friendly Mythos sharing the target's biome; Heat Wave hits both.
@@ -266,6 +286,8 @@ const MythosAI = (() => {
           const near = enemies.filter((enemy) => combat.hexDistance(unit, enemy) <= 3);
           if (key === "spear of wrath" && enemies.length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 5 + enemies.filter((enemy) => /skylands/i.test(enemy.biome || "")).length * 2, "offense");
           else if (key === "dark lure" && near.length && abilities.lureSpots(game).length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 5 + near.length, "offense");
+          else if (key === "pheonix flame" && near.length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 5 + near.length, "defense");
+          else if (key === "nimbus aura" && !unit.nimbus && !near.length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 4, "movement");
           else if (key === "light speed") {
             const priciest = Math.max(0, ...manaCards(game, player).map((card) => card.cost));
             if (priciest >= 3 && game.mana[player - 1] < priciest) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 4 + priciest, "resource");
@@ -297,20 +319,40 @@ const MythosAI = (() => {
           if (priciest >= 2) consider({ kind: "mana", unitId: unit.id, name: ability.name }, 9 + priciest, "resource");
           continue;
         }
+        if (!unit.manaAbilitiesUsed?.includes(ability.name) && (rule?.shove || rule?.snatch)) {
+          const goal = game.positions.goals[player];
+          for (const target of abilities.targetedManaTargets(game, unit, ability)) {
+            if (rule.shove && target.player === player) continue;
+            // Shove pushes an enemy away from its goal; Snatch pulls an ally toward ours.
+            const rank = (spot) => rule.shove ? combat.hexDistance(spot, enemyHome) : -combat.hexDistance(spot, goal);
+            const spot = abilities.destinations(game, unit, ability, target).sort((a, b) => rank(b) - rank(a))[0];
+            const gain = spot ? rank(spot) - rank(target) + (rule.shove ? combat.hexDistance(unit, goal) - combat.hexDistance(target, goal) : 0) : 0;
+            if (gain >= 2) consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id, x: spot.x, y: spot.y }, 9 + gain, "movement");
+          }
+          continue;
+        }
         if (!unit.manaAbilitiesUsed?.includes(ability.name)) {
-          if (rule && game.mana[player - 1] >= rule.cost) {
-            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player
+          const cost = rule && abilities.abilityCost(game, unit, ability);
+          if (rule && game.mana[player - 1] >= cost) {
+            const friendly = Boolean(rule.heal || rule.bubble);
+            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => (item.player === player) === friendly
+              && (!rule.bubble || !item.bubble)
               && (!rule.biomeBlast || biomeBalance(game, item, player) > 0));
             for (const target of targets) {
+              if (friendly) {
+                consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id },
+                  rule.heal ? 9 + Math.min(rule.heal, target.maxHealth - target.health) : 7, "defense", cost);
+                continue;
+              }
               const home = game.positions.goals[3 - player];
               const threat = combat.hexDistance(target, home) <= reach(target) ? 8 : 0;
               const damage = /skylands/i.test(target.biome || "") ? 3 : 1;
               const kill = rule.charge && damage >= target.health ? 6 : 0;
-              consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat + kill, "offense", rule.cost);
+              consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat + kill, "offense", cost);
             }
           } else if (abilities.isMana(ability) && game.mana[player - 1] >= abilities.manaCost(ability) && abilities.canUseSelfMana(game, unit, ability)) {
-            const offensive = ["whirling edge", "blizzard"].includes(ability.name.trim().toLowerCase());
-            consider({ kind: "mana", unitId: unit.id, name: ability.name }, 11, offensive ? "offense" : "defense", abilities.manaCost(ability));
+            const offensive = ["whirling edge", "blizzard", "earth tremor"].includes(key);
+            consider({ kind: "mana", unitId: unit.id, name: ability.name }, key === "be my guest" ? 6 : 11, offensive ? "offense" : "defense", abilities.manaCost(ability));
           }
         }
         if (game.pendingAttackUnitId && !deploymentChoice && game.pendingAttackUnitId !== unit.id) continue;

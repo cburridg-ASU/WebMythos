@@ -325,6 +325,11 @@ const onlineSession = {
     this.pending = true;
     connection.send(JSON.stringify({ type: "summon", from, x, y }));
   },
+  claw(unitId, entryId) {
+    if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "claw", unitId, entryId }));
+  },
   chooseSpell(choice) {
     if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
     this.pending = true;

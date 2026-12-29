@@ -120,7 +120,7 @@ function occupant(game, x, y) {
 }
 
 function canReach(game, unit, x, y) {
-  if (!unit.location) return MythosObjectives.canDeployAt(game, unit.player, x, y) ? { x, y } : null;
+  if (!unit.location) return MythosObjectives.canDeployAt(game, unit.player, x, y, unit) ? { x, y } : null;
   const option = MythosAbilities.movementOptions(game, unit, BasicCards.movementAllowance(game, unit)).get(`${x},${y}`);
   return option ? { ...(option.approach || { x, y }), path: option.path } : null;
 }
@@ -183,16 +183,10 @@ function advanceTurn(game, player) {
     game.message = `Player ${player} wins. Player ${game.currentPlayer} could not draw a card.`;
     return;
   }
-  const herbal = BasicCards.drawTurnAbilities(game, game.currentPlayer);
-  if (herbal.failed) {
-    game.gameOver = true;
-    game.winner = player;
-    game.message = `Player ${player} wins. Player ${game.currentPlayer} could not draw a card.`;
-    return;
-  }
-  if (herbal.drawn.length) game.message += ` ${herbal.drawn.join(", ")} draws with Herbal Restoration.`;
   const healed = MythosCombat.startTurn(game, game.currentPlayer);
   if (healed.length) game.message += ` ${healed.join(", ")} heals with Sun Bathe.`;
+  for (const line of BasicCards.startTurnAbilities(game, game.currentPlayer)) game.message += ` ${line}`;
+  if (game.gameOver) return;
   const winner = MythosObjectives.startTurn(game, game.currentPlayer);
   if (winner) {
     game.gameOver = true;
@@ -230,7 +224,7 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
       game.message = MythosAbilities.targetedManaMessage(unit, target, result);
       return true;
     }
-    if (!MythosAbilities.useMana(game, unit, ability, { damage: (victim) => { if (BasicCards.damageUnit(game, victim, 1)) MythosCombat.afterDefeat(unit, victim); } })) return false;
+    if (!BasicCards.useSelfMana(game, unit, ability)) return false;
     MythosObjectives.updateControl(game);
     game.message = MythosAbilities.manaMessage(unit, ability);
     return true;
@@ -325,26 +319,15 @@ function performAction(game, player, action, random = () => crypto.randomInt(2 *
     unit.location = `${destination.x},${destination.y}`;
     game.board[destination.y][destination.x] = unit.id;
     MythosCombat.onDeployment(game, unit);
-    BasicCards.recordDeployment(game, unit);
+    BasicCards.recordDeployment(game, unit, { fromHand: true });
   }
   game.lastMove = { x: destination.x, y: destination.y };
   if (target) {
     const defenderPosition = { x: target.x, y: target.y };
     const defenderHealthBefore = target.health;
-    const combat = MythosCombat.resolve(unit, target, range, random, game);
-    if (combat.shieldConsumed) BasicCards.discardEquipment(game, target);
-    if (combat.attackerShieldConsumed) BasicCards.discardEquipment(game, unit);
-    const attackerHealthBefore = unit.health;
-    const damage = MythosCombat.applyDamage(unit, target, combat);
-    for (const defeated of [unit, target]) {
-      if (defeated.health > 0) continue;
-      BasicCards.defeatUnit(game, defeated);
-    }
-    BasicCards.afterDamage(game, unit, attackerHealthBefore);
-    BasicCards.afterDamage(game, target, defenderHealthBefore);
-    if (MythosCombat.applyAfterAttack(unit, target, combat.damageToDefender > 0)) damage.outcome += ` ${target.name} is stuck.`;
-    game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: unit.health, attackerMaxHealth: unit.maxHealth, defenderHealth: target.health, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: damage.outcome };
-    game.message = damage.outcome;
+    const combat = BasicCards.performDuel(game, unit, target, range, random);
+    game.lastDuel = { id: crypto.randomUUID(), attackerPosition: { x: destination.x, y: destination.y }, defenderPosition, defenderHealthBefore, attackerRolls: combat.attacker, defenderRolls: combat.defender, damageToAttacker: combat.damageToAttacker, damageToDefender: combat.damageToDefender, attackerHealth: combat.attackerHealth, attackerMaxHealth: unit.maxHealth, defenderHealth: combat.defenderHealth, defenderMaxHealth: target.maxHealth, range, attackerName: unit.name, defenderName: target.name, attackerPlayer: unit.player, defenderPlayer: target.player, attackerImage: unit.image, defenderImage: target.image, outcome: combat.outcome };
+    game.message = combat.outcome;
   } else {
     game.message = movementAbility ? `${unit.name} uses ${movementAbility.name}.` : wasDeployed ? `${unit.name} advances along the lane.` : `${unit.name} deploys onto the field.`;
   }
@@ -553,6 +536,11 @@ sockets.on("connection", (socket, request) => {
     }
     if (message.type === "spell-pass") {
       if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !passSpellWindow(room.game, player)) return send(socket, { type: "error", message: "You cannot pass priority now." });
+      for (const seat of [1, 2]) checkManaWin(room.game, seat);
+      return broadcastGame(room);
+    }
+    if (message.type === "claw") {
+      if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !BasicCards.counterWithClaw(room.game, player, message.unitId, message.entryId)) return send(socket, { type: "error", message: "Slab Claw cannot counter that." });
       return broadcastGame(room);
     }
     if (message.type === "spell-choice") {
@@ -569,6 +557,7 @@ sockets.on("connection", (socket, request) => {
     }
     if (message.type === "action") {
       if (!room.game || !room.players[0]?.socket || !room.players[1]?.socket || !submitAction(room.game, player, message)) return send(socket, { type: "error", message: "That move is not allowed." });
+      for (const seat of [1, 2]) checkManaWin(room.game, seat);
       return broadcastGame(room);
     }
   });
