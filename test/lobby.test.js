@@ -94,8 +94,8 @@ test("online players can respond to and counter spells without revealing their h
       ...MythosData.catalog.slice(offset, offset + 6).map((item) => UnifiedCards.mythosRef(item.id)),
       ...basics.flatMap(([id, count]) => Array(count).fill(UnifiedCards.basicRef(id))),
     ];
-    const hostDeck = makeDeck(0, [["inventory", 4], ["rune-summon", 4], ["polymorph", 4], ["quick-switch", 2]]);
-    const guestDeck = makeDeck(6, [["counter-spell", 4], ["inventory", 4], ["rune-summon", 4], ["polymorph", 2]]);
+    const hostDeck = makeDeck(0, [["inventory", 4], ["rune-summon", 4], ["polymorph", 4], ["quick-switch", 2], ["healing-potion", 4], ["mana-potion", 4], ["cursed-trinket", 2]]);
+    const guestDeck = makeDeck(6, [["counter-spell", 4], ["inventory", 4], ["rune-summon", 4], ["polymorph", 2], ["healing-potion", 4], ["mana-potion", 4], ["cursed-trinket", 2]]);
     host.send({ type: "create", profile: { name: "Host", avatar: 0 }, mode: "custom", deck: hostDeck });
     await host.next("joined");
     const room = await host.next("room");
@@ -363,7 +363,7 @@ test("two clients share a room and only the active player can move", async () =>
     firstMythos.abilities = [{ name: "Test A", text: "" }, { name: "Test B", text: "" }];
     const makeDeck = (offset) => [
       ...MythosData.catalog.slice(offset, offset + 6).map((item) => UnifiedCards.mythosRef(item.id)),
-      ...["cursed-trinket", "healing-potion", "mana-potion", "counter-spell"].flatMap((id, index) => Array(index === 3 ? 2 : 4).fill(UnifiedCards.basicRef(id))),
+      ...["cursed-trinket", "healing-potion", "mana-potion", "counter-spell", "inventory", "rune-summon"].flatMap((id) => Array(4).fill(UnifiedCards.basicRef(id))),
     ];
     const hostDeck = makeDeck(0);
     const guestDeck = makeDeck(6);
