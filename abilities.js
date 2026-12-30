@@ -3,35 +3,70 @@
   else root.MythosAbilities = factory(MythosMap, MythosCombat);
 })(typeof globalThis !== "undefined" ? globalThis : this, function (map, combat) {
   // Abilities are recognized by name and the type shown on the sheet (Passive, Movement, "N mana"); the effect text is for display.
-  const movement = { "sand crawler": "movement", "dive": "movement", "horn charge": "movement", "feral lunge": "1 mana", "illusive retreat": "movement" };
+  const movement = { "sand crawler": "movement", "dive": "movement", "horn charge": "movement", "feral lunge": "1 mana", "illusive retreat": "movement",
+    "land shark": "movement", "aquatic retreat": "movement", "vampiric speed": "2 mana" };
   const HORN_CHARGE_RANGE = 3;
-  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana", "blizzard": "2 mana", "light speed": "charge" };
+  const LAND_SHARK_RANGE = 5;
+  const selfMana = { "gaurdians blessing": "2 mana", "whirling edge": "3 mana", "blizzard": "2 mana", "light speed": "charge",
+    "be my guest": "2 mana", "earth tremor": "2 mana", "nimbus aura": "charge" };
   const categoryOf = (ability) => ability?.cost?.trim().toLowerCase();
+  const nameOf = (ability) => ability?.name?.trim().toLowerCase();
   const manaCost = (ability) => Number(categoryOf(ability)?.match(/^(\d+) mana$/)?.[1]) || 0;
   const targetedMana = {
     "fire ball": { cost: 3, range: 2, accuracy: 0.5, damage: 2, type: "magic", status: "burned" },
-    "frost slash": { cost: 2, range: 1, enemy: true, damage: 1, type: "true", status: "freezing" },
+    "frost slash": { cost: 3, range: 1, enemy: true, damage: 1, type: "true", status: "freezing" },
     "hydro force": { cost: 3, range: 2, enemy: true, damage: 2, type: "true", status: "silenced" },
     "doom decay": { cost: 1, darklands: true, status: "decay" },
     "dragon strike": { cost: 3, range: 1, enemy: true, damage: "dragons", type: "true" },
     "improvised weapon": { cost: 1, range: 1, ally: true, borrow: true },
-    "berry gift": { cost: 1, ally: true, heal: 2, woodlands: true },
-    "heat wave": { cost: 2, biomeBlast: true, damage: 1, type: "true" },
+    "berry gift": { cost: 1, ally: true, heal: 2, biomes: ["Woodlands"] },
+    "herbal restoration": { cost: 2, ally: true, heal: 2, biomes: ["Ocean", "Woodlands"] },
+    "heat wave": { cost: 3, biomeBlast: true, damage: 1, type: "true" },
     "twin blades": { cost: 2, range: 1, enemy: true, attack: true },
+    "harmonize": { cost: 2, range: 1, enemy: true, attack: true, harmonize: true },
+    "ice bolt": { cost: 2, range: 2, enemy: true, status: "freezing" },
+    "bubble up": { cost: 1, bubble: true },
     "spear of wrath": { cost: 0, charge: true, enemy: true, damage: "skylands", type: "true" },
     "dark lure": { cost: 0, charge: true, range: 1, enemy: true, lure: true },
+    "heavy shove": { cost: 0, category: "movement", range: 1, shove: true },
+    "tongue snatch": { cost: 0, category: "movement", ally: true, snatch: true },
     "swarm": { cost: 2, tile: "swarm" },
     "mobilized mycelium": { cost: 2, tile: "woodlands" },
   };
 
   function targetedManaInfo(ability) {
-    const rule = targetedMana[ability?.name?.trim().toLowerCase()];
-    return rule && categoryOf(ability) === (rule.charge ? "charge" : `${rule.cost} mana`) ? rule : null;
+    const rule = targetedMana[nameOf(ability)];
+    return rule && categoryOf(ability) === (rule.category || (rule.charge ? "charge" : `${rule.cost} mana`)) ? rule : null;
+  }
+
+  // Harmonize makes every other Harmonize free for the rest of the turn.
+  function abilityCost(game, unit, ability) {
+    const rule = targetedManaInfo(ability);
+    if (rule?.harmonize && game.harmonized?.[unit.player - 1]) return 0;
+    return rule ? rule.cost : manaCost(ability);
+  }
+
+  const needsSpot = (rule) => Boolean(rule && (rule.lure || rule.shove || rule.snatch));
+
+  // Where the chosen target of a two-step ability may be put.
+  function destinations(game, unit, ability, target) {
+    const rule = targetedManaInfo(ability);
+    if (!needsSpot(rule)) return [];
+    if (rule.lure) return lureSpots(game);
+    const anchor = rule.shove ? target : unit;
+    if (!anchor?.location) return [];
+    return openSpots(game, (x, y) => map.neighbors(anchor.x, anchor.y).some((spot) => spot.x === x && spot.y === y));
+  }
+
+  // Heavy Shove and Tongue Snatch are this turn's movement.
+  function canRelocate(game, unit) {
+    return !game.hasMoved && !unit.stuck && !game.recentDeployments?.includes(unit.id) && unit.id !== game.deployedUnitId
+      && (!game.pendingAttackUnitId || game.pendingAttackUnitId === unit.id || game.pendingAttackUnitId === game.deployedUnitId);
   }
 
   // Charge abilities are spent like mana abilities, but only after the Mythos has ended a turn charging them.
   const isCharged = (unit, ability) => Boolean(unit?.charges?.includes(ability?.name));
-  const isChargeAbility = (ability) => categoryOf(ability) === "charge" && Boolean(targetedManaInfo(ability) || selfMana[ability?.name?.trim().toLowerCase()]);
+  const isChargeAbility = (ability) => categoryOf(ability) === "charge" && Boolean(targetedManaInfo(ability) || selfMana[nameOf(ability)] || nameOf(ability) === "pheonix flame");
   const needsCharge = (unit, ability) => isChargeAbility(ability) && !isCharged(unit, ability);
   const spendCharge = (unit, ability) => { if (isChargeAbility(ability)) unit.charges = unit.charges.filter((name) => name !== ability.name); };
 
@@ -85,6 +120,7 @@
   function targetedManaMessage(unit, target, result) {
     if (result.summoned) return `${unit.name} uses ${result.name}, summoning ${result.summoned}.`;
     if (result.lured != null) return `${unit.name} uses ${result.name}, pulling ${target.name} into the Darklands${result.defeated ? " where it is defeated" : ""}.`;
+    if (result.relocated) return `${unit.name} uses ${result.name} on ${target.name}${result.defeated ? ", which is defeated" : ""}.`;
     const start = `${unit.name} uses ${result.name} on ${target.name}`;
     if (!result.hit) return `${start}, but misses.`;
     if (result.attackOutcome) return `${unit.name} uses ${result.name} on ${target.name}. ${result.attackOutcome}`;
@@ -98,10 +134,13 @@
 
   function targetedManaTargets(game, unit, ability) {
     const rule = targetedManaInfo(ability);
-    if (!rule || rule.tile || !unit?.location || needsCharge(unit, ability) || (rule.lure && !lureSpots(game).length) || (rule.woodlands && game.map.biomes[unit.y][unit.x] !== "Woodlands")) return [];
+    if (!rule || rule.tile || !unit?.location || needsCharge(unit, ability) || (rule.lure && !lureSpots(game).length)
+      || (rule.biomes && !combat.inBiome(unit, game, ...rule.biomes)) || (rule.category === "movement" && !canRelocate(game, unit))) return [];
     return game.units.filter((target) => target.alive && target.location && (!rule.damage || rule.biomeBlast || target.id !== unit.id)
       && (!rule.ally || (target.player === unit.player && target.id !== unit.id)) && (!rule.heal || target.health < target.maxHealth)
       && (!rule.darklands || game.map.biomes[target.y][target.x] === "Darklands")
+      && (!rule.shove || target.id !== unit.id) && (!(rule.shove || rule.snatch) || (!target.stuck && destinations(game, unit, ability, target).length > 0))
+      && !combat.shielded(target, unit, game)
       && (!rule.enemy || target.player !== unit.player) && (!rule.range || combat.hexDistance(unit, target) <= rule.range));
   }
 
@@ -140,7 +179,9 @@
     const name = ability?.name?.trim().toLowerCase();
     if (name === "whirling edge") return adjacent;
     // Blizzard sticks every enemy Mythos standing in a Glacial biome.
-    if (name === "light speed") return [];
+    if (name === "light speed" || name === "be my guest" || name === "nimbus aura") return [];
+    if (name === "earth tremor") return game.units.filter((other) => other.alive && other.location && other.player !== unit.player
+      && combat.inBiome(other, game, "Mountains") && !combat.shielded(other, unit, game));
     if (name === "blizzard") return game.units.filter((other) => other.alive && other.location && other.player !== unit.player
       && !other.stuck && game.map.biomes[other.y][other.x] === "Glacial");
     return adjacent.filter((other) => other.player === unit.player);
@@ -151,13 +192,17 @@
   }
 
   function canUseSelfMana(game, unit, ability) {
-    if (!isMana(ability) || needsCharge(unit, ability)) return false;
-    if (ability.name.trim().toLowerCase() === "light speed") return !game.lightSpeed?.[unit.player - 1];
-    const whirling = ability.name.trim().toLowerCase() === "whirling edge";
+    if (!isMana(ability) || needsCharge(unit, ability) || combat.auraSuppressed(game, ability)) return false;
+    const name = nameOf(ability);
+    if (name === "light speed") return !game.lightSpeed?.[unit.player - 1];
+    if (name === "be my guest") return true;
+    if (name === "nimbus aura") return !unit.nimbus;
+    if (name === "earth tremor" && !combat.inBiome(unit, game, "Mountains")) return false;
+    const whirling = name === "whirling edge";
     return manaTargets(game, unit, ability).length > 0 || (whirling && whirlingObjectives(game, unit).length > 0);
   }
 
-  // hooks.damage(target) applies 1 true damage to a Mythos so the caller can handle defeat rules.
+  // hooks.damage(target, amount) applies true damage and hooks.choice() asks the player, so the caller can handle the rules.
   function useMana(game, unit, ability, hooks = {}) {
     const cost = manaCost(ability);
     if (!isMana(ability) || unit.equipment?.cardId === "token:silenced" || !unit.alive || !unit.location || game.gameOver || game.currentPlayer !== unit.player
@@ -167,8 +212,13 @@
     spendCharge(unit, ability);
     game.mana[unit.player - 1] -= cost;
     unit.manaAbilitiesUsed = [...(unit.manaAbilitiesUsed || []), ability.name];
-    if (ability.name.trim().toLowerCase() === "whirling edge") {
-      for (const target of targets) hooks.damage?.(target);
+    if (nameOf(ability) === "be my guest") hooks.choice?.();
+    else if (nameOf(ability) === "nimbus aura") {
+      for (const ally of game.units) if (ally.player === unit.player && ally.alive && ally.location) ally.nimbus = true;
+    } else if (nameOf(ability) === "earth tremor") {
+      for (const target of targets) hooks.damage?.(target, 2);
+    } else if (ability.name.trim().toLowerCase() === "whirling edge") {
+      for (const target of targets) hooks.damage?.(target, 1);
       for (const objective of whirlingObjectives(game, unit)) objective.bonus[unit.player - 1] += 1;
     } else if (ability.name.trim().toLowerCase() === "light speed") {
       game.lightSpeed = [...(game.lightSpeed || [false, false])];
@@ -180,6 +230,9 @@
   }
 
   function manaMessage(unit, ability) {
+    if (nameOf(ability) === "be my guest") return `${unit.name} uses ${ability.name}; choosing who draws a card.`;
+    if (nameOf(ability) === "nimbus aura") return `${unit.name} uses ${ability.name}; the next Mythos movement counts as Ocean and Skylands.`;
+    if (nameOf(ability) === "earth tremor") return `${unit.name} uses ${ability.name}, dealing 2 true damage to every enemy Mythos in the Mountains.`;
     if (ability.name.trim().toLowerCase() === "light speed") return `${unit.name} uses ${ability.name}; the next mana card costs 0.`;
     if (ability.name.trim().toLowerCase() === "blizzard") return `${unit.name} uses ${ability.name}, sticking every enemy Mythos in a Glacial biome.`;
     return ability.name.trim().toLowerCase() === "whirling edge"
@@ -187,7 +240,40 @@
       : `${unit.name} uses ${ability.name}, granting adjacent allies +2 defense dice.`;
   }
 
+  const hasForm = (unit, name) => (unit.abilities || []).some((ability) => nameOf(ability) === name);
+
+  // Boris and his Day Boris token trade places; damage already taken carries over.
+  function swapForm(unit) {
+    if (!unit.alternate) return;
+    const lost = unit.maxHealth - unit.health;
+    const current = {};
+    for (const key of Object.keys(unit.alternate)) current[key] = unit[key];
+    Object.assign(unit, unit.alternate);
+    unit.alternate = current;
+    unit.health = Math.max(1, unit.maxHealth - lost);
+  }
+
+  function changeForms(game, player) {
+    for (const unit of game.units) {
+      if (unit.player !== player || !unit.alive || !unit.location) continue;
+      const dark = combat.inBiome(unit, game, "Darklands");
+      const from = dark ? "full moon" : "daylight";
+      if (!combat.hasAbility(unit, from, game)) continue;
+      swapForm(unit);
+      game.message = `${game.message || ""} ${unit.name} takes form.`.trim();
+    }
+  }
+
+  // Clears everything a Mythos picked up on the battlefield before it goes back to a hand or deck.
+  function resetUnit(unit) {
+    if (unit.alternate && hasForm(unit, "full moon")) swapForm(unit);
+    Object.assign(unit, { x: null, y: null, location: null, health: unit.maxHealth, damageTaken: 0, desertKingBonus: 0, stuck: false, stuckHold: false,
+      guardianBlessings: [], manaAbilitiesUsed: [], doomDefensePlayer: null, evasion: false, bonusDice: null, borrowedDice: null, nimbus: false, charges: [] });
+  }
+
   function startTurn(game, player) {
+    changeForms(game, player);
+    if (game.harmonized) game.harmonized = [false, false];
     for (const unit of game.units) {
       if (unit.player === player) unit.manaAbilitiesUsed = [];
       if (unit.guardianBlessings) unit.guardianBlessings = unit.guardianBlessings.filter((owner) => owner !== player);
@@ -195,6 +281,7 @@
   }
 
   function endTurn(game, player) {
+    changeForms(game, player);
     for (const unit of game.units) {
       if (unit.doomDefensePlayer === player) unit.doomDefensePlayer = null;
       if (unit.player === player) unit.borrowedDice = null;
@@ -219,6 +306,9 @@
       return home && home.x === x && home.y === y ? [{ x, y }] : null;
     }
     if (name === "sand crawler") return game.map.biomes[y][x] === "Desert" ? [{ x, y }] : null;
+    if (name === "vampiric speed") return game.map.biomes[y][x] === "Darklands" ? [{ x, y }] : null;
+    if (name === "aquatic retreat") return game.map.biomes[unit.y][unit.x] !== "Ocean" && game.map.biomes[y][x] === "Ocean" ? [{ x, y }] : null;
+    if (name === "land shark") return game.map.biomes[unit.y][unit.x] === "Ocean" ? shortestPath(game, unit, x, y, LAND_SHARK_RANGE) : null;
     if (name === "dive") return game.map.biomes[unit.y][unit.x] === "Ocean" && game.map.biomes[y][x] === "Ocean" ? [{ x, y }] : null;
     if (name === "feral lunge") {
       const adjacent = map.neighbors(x, y);
@@ -257,6 +347,27 @@
         }
         return path;
       }
+    }
+    return null;
+  }
+
+  // Breadth-first path over empty spaces, ignoring the usual water limits.
+  function shortestPath(game, unit, x, y, range) {
+    const seen = new Set([`${unit.x},${unit.y}`]);
+    let frontier = [{ x: unit.x, y: unit.y, path: [] }];
+    for (let distance = 0; distance < range && frontier.length; distance++) {
+      const next = [];
+      for (const current of frontier) {
+        for (const spot of map.neighbors(current.x, current.y)) {
+          const key = `${spot.x},${spot.y}`;
+          if (seen.has(key) || !map.isPlayable(game.map.seed, spot.x, spot.y) || occupied(game, spot.x, spot.y)) continue;
+          seen.add(key);
+          const path = [...current.path, spot];
+          if (spot.x === x && spot.y === y) return path;
+          next.push({ ...spot, path });
+        }
+      }
+      frontier = next;
     }
     return null;
   }
@@ -337,5 +448,5 @@
     return mana ? `${mana} ${ability.name}` : ability.name;
   }
 
-  return { openSpots, isChargeAbility, isCharged, canCharge, charge, spendCharge, needsCharge, manaTiles, lureSpots, swarmUnit, swarmChoices, afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
+  return { abilityCost, needsSpot, destinations, canRelocate, swapForm, resetUnit, openSpots, isChargeAbility, isCharged, canCharge, charge, spendCharge, needsCharge, manaTiles, lureSpots, swarmUnit, swarmChoices, afterMovement, kind, label, isAction, isHeavySlam, actionTargets, heavySlamTargets, heavySlamDestinations, isMana, manaTargets, canUseSelfMana, whirlingObjectives, useMana, manaMessage, manaCost, targetedManaInfo, targetedManaTargets, targetedManaMessage, displayText, startTurn, endTurn, isMovement, movementPath, validMovement, movementTargets, movementOptions };
 });

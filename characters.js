@@ -1,8 +1,9 @@
+// Saved profiles store an avatar by position, so rename pictures in place rather than reordering them.
 const CHARACTER_FILES = [
   "Screenshot 2026-12-09 143330.png", "Screenshot 2026-12-09 143411.png",
-  "Screenshot 2026-12-09 143442.png", "Screenshot 2026-12-09 143512.png",
-  "Screenshot 2026-12-09 143536.png", "Screenshot 2026-12-09 143607.png",
-  "Screenshot 2026-12-09 143634.png", "Screenshot 2026-12-10 092255.png",
+  "Frost Gaurd Evoker.png", "Alchemist Trainee.png",
+  "Wind Ward Evoker.png", "Dark Leader Mardoon.png",
+  "Kazim Journeyman.png", "Screenshot 2026-12-10 092255.png",
   "Screenshot 2026-12-10 092334.png", "Screenshot 2026-12-10 092408.png",
   "Screenshot 2026-12-10 092431.png", "Screenshot 2026-12-10 092455.png",
   "Screenshot 2026-12-10 092813.png", "Screenshot 2026-12-10 092851.png",

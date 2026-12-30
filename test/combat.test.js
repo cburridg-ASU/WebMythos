@@ -30,7 +30,7 @@ test("curse tokens affect dice and silence passives", () => {
   mythos.equipment = { cardId: "token:silenced", owner: 2 };
   assert.equal(combat.attackDice(mythos).length, 4);
   mythos.equipment = { cardId: "token:decay", owner: 2 };
-  assert.equal(combat.defenseDice(mythos), 1);
+  assert.equal(combat.defenseDice(mythos), 4);
 });
 
 test("Aura Break suppresses other auras only while its unsilenced owner is on the field", () => {

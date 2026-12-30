@@ -14,8 +14,11 @@ function artUrl(category, filename) {
   return `${ART_SOURCE_ROOT}/${folder}/${filename}`;
 }
 
-document.querySelector(".wordmark-mark").src = artUrl("ui", "Token Back.png");
-document.querySelector(".door-backdrop").style.backgroundImage = `url("${artUrl("backgrounds", "CardBack.png")}")`;
+// card-preview.html loads this file without the game's page elements.
+const wordmark = document.querySelector(".wordmark-mark");
+const doorBackdrop = document.querySelector(".door-backdrop");
+if (wordmark) wordmark.src = artUrl("ui", "Token Back.png");
+if (doorBackdrop) doorBackdrop.style.backgroundImage = `url("${artUrl("backgrounds", "CardBack.png")}")`;
 document.querySelectorAll(".biome-backdrop").forEach((backdrop) => {
   if (backdrop.dataset.biome !== "Ocean") {
     backdrop.style.backgroundImage = `url("${artUrl("backgrounds", `${backdrop.dataset.biome}.png`)}")`;

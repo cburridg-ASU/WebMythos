@@ -17,7 +17,7 @@ test("abilities are recognized by name and sheet type, not effect text", () => {
   assert.equal(Abilities.isMana({ ...whirlingMana, cost: "2 mana" }), false);
   assert.equal(Abilities.isMana({ name: "Gaurdians Blessing", cost: "2 mana", text: "anything" }), true);
   const abilities = [
-    { name: "Fire Ball", cost: "3 mana" }, { name: "Frost Slash", cost: "2 mana" }, { name: "Hydro Force", cost: "3 mana" },
+    { name: "Fire Ball", cost: "3 mana" }, { name: "Frost Slash", cost: "3 mana" }, { name: "Hydro Force", cost: "3 mana" },
     { name: "Doom Decay", cost: "1 mana" }, { name: "Dragon Strike", cost: "3 mana" }, { name: "Improvised Weapon", cost: "1 mana" }, { name: "Berry Gift", cost: "1 mana" },
   ];
   for (const ability of abilities) {

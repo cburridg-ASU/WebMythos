@@ -133,10 +133,11 @@ const MythosMap = (() => {
   }
 
   // Skylands Mythos fly; the sheet may spell it "Skylands" or "Sky Lands", or tag them Sky.
-  const isFlier = (unit) => /\bsky/i.test(`${unit?.biome || ""} ${(unit?.tags || []).join(" ")}`);
+  const isFlier = (unit) => Boolean(unit?.nimbus) || /\bsky/i.test(`${unit?.biome || ""} ${(unit?.tags || []).join(" ")}`);
 
   function canContinueMovement(unit, map, spot, steps) {
-    if (/ocean/i.test(unit.biome || "")) return true;
+    // Bubble Up and Nimbus Aura both lend the ocean tag for a while.
+    if (/ocean/i.test(unit.biome || "") || unit.equipment?.cardId === "bubble" || unit.nimbus) return true;
     if (steps === 0) return true;
     // Fliers cross ocean hexes freely, but one that started in the ocean is still slowed.
     if (isFlier(unit)) return map.biomes[unit.y][unit.x] !== "Ocean";

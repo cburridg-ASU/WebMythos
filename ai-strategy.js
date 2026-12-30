@@ -57,20 +57,54 @@ const MythosAI = (() => {
         const card = cards.get(id, game);
         return card?.id === "counter-spell" && cards.isImplemented(card) && cards.cardCost(game, player, card) <= game.mana[player - 1];
       });
-      return target && index >= 0 ? { action: { index, targetId: target.id }, score: 100 } : null;
+      if (target && index >= 0) return { action: { index, targetId: target.id }, score: 100 };
+      const pending = game.reaction.pendingAction;
+      const guard = zone.hand.findIndex((id) => cards.get(id, game)?.id === "frost-guard-evoker");
+      return guard >= 0 && pending?.action.moves && pending.player !== player && !game.summonerUsed?.[player - 1]
+        && cards.isImplemented(cards.get(zone.hand[guard], game)) ? { action: { index: guard, targetId: null }, score: 90 } : null;
     }
     if (game.currentPlayer !== player) return null;
     let best = null;
     for (let index = 0; index < zone.hand.length; index++) {
       const card = cards.get(zone.hand[index], game);
       if (!card || !cards.isImplemented(card) || cards.cardCost(game, player, card) > game.mana[player - 1]) continue;
+      if (card.type === "Summoner" && game.summonerUsed?.[player - 1]) continue;
       const manaWin = card.id === "mana-potion" && game.mana[player - 1] - card.cost + 4 >= objectives.WIN_MANA;
       if (used.has(card.id) && !manaWin) continue;
-      if (card.id !== "mana-potion" && savesManaWin(game, player, card.cost, style)) continue;
+      if (card.id !== "mana-potion" && savesManaWin(game, player, cards.cardCost(game, player, card), style)) continue;
       let targetId = null;
       let role;
       let score = 10;
-      if (card.id === "mana-potion") {
+      if (card.id === "dark-leader-mardoon") {
+        const demon = game.units.some((unit) => zone.deck.includes(`unit:${unit.id}`) && (unit.tags || []).some((tag) => tag.toLowerCase() === "demon"));
+        if (!demon || !objectives.deploySpots(game, player).length) continue;
+        role = "summon";
+        score = 14;
+      } else if (card.id === "alchemist-trainee") {
+        if (!zone.deck.some((ref) => !ref.startsWith("unit:"))) continue;
+        role = "resource";
+      } else if (card.id === "wind-ward-evoker") {
+        const goal = game.positions.goals[player];
+        const home = game.positions.goals[3 - player];
+        const ally = allies.find((unit) => cards.validTarget(card, player, unit)
+          && cards.moveSpots(game, unit).some((spot) => combat.hexDistance(spot, goal) < combat.hexDistance(unit, goal)));
+        const threat = enemies.find((unit) => cards.validTarget(card, player, unit) && combat.hexDistance(unit, home) <= unit.move
+          && cards.moveSpots(game, unit).some((spot) => combat.hexDistance(spot, home) > combat.hexDistance(unit, home)));
+        const target = threat || ally;
+        if (!target) continue;
+        targetId = target.id;
+        role = threat ? "defense" : "movement";
+      } else if (card.id === "kazim-journeyman") {
+        const spell = zone.hand.some((ref) => {
+          const other = cards.get(ref, game);
+          return other?.type === "Spell" && other.id !== "counter-spell" && cards.isImplemented(other) && other.cost > 1;
+        });
+        if (!spell || game.mana[player - 1] < 1) continue;
+        role = "resource";
+        score = 20;
+      } else if (card.type === "Summoner") {
+        continue;
+      } else if (card.id === "mana-potion") {
         if (card.cost >= 4) continue;
         role = "resource";
         if (manaWin) score = 2000;
@@ -141,7 +175,7 @@ const MythosAI = (() => {
         role = "resource";
       } else continue;
       score += styleBonus(style, role);
-      if (style === "mana" && card.id !== "mana-potion") score -= card.cost;
+      if (style === "mana" && card.id !== "mana-potion") score -= cards.cardCost(game, player, card);
       if (!best || score > best.score) best = { action: { index, targetId }, score };
     }
     return best;
@@ -159,6 +193,33 @@ const MythosAI = (() => {
       const index = zone.hand.findIndex((ref) => !ref.startsWith("unit:"));
       return index < 0 ? 0 : index;
     }
+    if (choice.kind === "mardoon" && choice.stage === "unit") {
+      const candidates = game.units.filter((unit) => choice.options.includes(unit.id));
+      candidates.sort((a, b) => b.dice.length + b.health - a.dice.length - a.health);
+      return candidates[0]?.id ?? null;
+    }
+    if (choice.kind === "alchemist" && choice.stage === "card") {
+      const wounded = game.units.some((unit) => unit.player === player && unit.alive && unit.location && unit.health < unit.maxHealth);
+      return (wounded && choice.options.find((ref) => ref === "healing-potion"))
+        || choice.options.find((ref) => ref === "mana-potion") || choice.options[0];
+    }
+    if (choice.kind === "alchemist") {
+      const card = cards.get(choice.ref, game);
+      if (!card.target) return card.id === "mana-potion" ? "play" : "keep";
+      const target = game.units.filter((unit) => unit.player === player && cards.validTarget(card, player, unit)).sort((a, b) => a.health - b.health)[0];
+      return target?.id ?? "keep";
+    }
+    if (choice.kind === "wind-ward") {
+      const unit = game.units.find((item) => item.id === choice.targetId);
+      const goal = game.positions.goals[player];
+      const home = game.positions.goals[3 - player];
+      // Pull own Mythos toward the enemy goal; push enemies away from the home base.
+      const value = (spot) => {
+        const [x, y] = spot.split(",").map(Number);
+        return unit.player === player ? -combat.hexDistance({ x, y }, goal) : combat.hexDistance({ x, y }, home);
+      };
+      return [...choice.options].sort((a, b) => value(b) - value(a))[0] ?? null;
+    }
     if (choice.kind === "quick-switch" || (choice.kind === "rune-summon" && choice.stage === "unit")) {
       const refs = choice.kind === "quick-switch" ? zone.hand : zone.deck;
       const candidates = game.units.filter((unit) => unit.player === player && unit.alive && !unit.location && refs.includes(`unit:${unit.id}`));
@@ -167,14 +228,38 @@ const MythosAI = (() => {
       candidates.sort((a, b) => value(b) - value(a));
       return candidates[0]?.id ?? null;
     }
-    if (choice.kind === "rune-summon" && choice.stage === "space") {
+    if ((choice.kind === "rune-summon" || choice.kind === "mardoon") && choice.stage === "space") {
       const center = game.objectives.find((objective) => objective.home === 0 && objective.owner !== player);
       const destination = style === "defensive" ? game.positions.goals[3 - player]
         : style === "mana" && center ? center : game.positions.goals[player];
       const spot = objectives.deploySpots(game, player).sort((a, b) => combat.hexDistance(a, destination) - combat.hexDistance(b, destination))[0];
       return spot ? `${spot.x},${spot.y}` : null;
     }
+    if (choice.kind === "ability") return abilityChoice(game, player, choice);
     return null;
+  }
+
+  function abilityChoice(game, player, choice) {
+    const goal = game.positions.goals[player];
+    if (choice.stage === "space") {
+      const spots = choice.options.map((key) => { const [x, y] = key.split(",").map(Number); return { key, x, y }; });
+      return spots.sort((a, b) => combat.hexDistance(a, goal) - combat.hexDistance(b, goal))[0]?.key ?? null;
+    }
+    if (choice.effect === "nemato-shock") {
+      const [striker, mover] = [choice.sourceId, choice.moverId].map((id) => game.units.find((unit) => unit.id === id));
+      return cards.shockWorthwhile(game, striker, mover) ? "strike" : "skip";
+    }
+    if (choice.effect === "loot-box") return "hand";
+    if (choice.effect === "be-my-guest") return "self";
+    if (choice.effect === "necromancy") {
+      const source = game.units.find((unit) => unit.id === choice.sourceId);
+      return source && source.health * 2 > source.maxHealth ? "skip" : choice.options[0].value;
+    }
+    if (choice.effect === "reaping" && choice.ref != null) {
+      const allies = game.units.filter((unit) => choice.options.some((option) => option.value === unit.id));
+      return allies.sort((a, b) => unitValue(b) - unitValue(a))[0]?.id ?? null;
+    }
+    return choice.options[0]?.value ?? null;
   }
 
   // Enemy Mythos minus friendly Mythos sharing the target's biome; Heat Wave hits both.
@@ -205,6 +290,8 @@ const MythosAI = (() => {
           const near = enemies.filter((enemy) => combat.hexDistance(unit, enemy) <= 3);
           if (key === "spear of wrath" && enemies.length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 5 + enemies.filter((enemy) => /skylands/i.test(enemy.biome || "")).length * 2, "offense");
           else if (key === "dark lure" && near.length && abilities.lureSpots(game).length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 5 + near.length, "offense");
+          else if (key === "pheonix flame" && near.length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 5 + near.length, "defense");
+          else if (key === "nimbus aura" && !unit.nimbus && !near.length) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 4, "movement");
           else if (key === "light speed") {
             const priciest = Math.max(0, ...manaCards(game, player).map((card) => card.cost));
             if (priciest >= 3 && game.mana[player - 1] < priciest) consider({ kind: "charge", unitId: unit.id, name: ability.name }, 4 + priciest, "resource");
@@ -236,20 +323,40 @@ const MythosAI = (() => {
           if (priciest >= 2) consider({ kind: "mana", unitId: unit.id, name: ability.name }, 9 + priciest, "resource");
           continue;
         }
+        if (!unit.manaAbilitiesUsed?.includes(ability.name) && (rule?.shove || rule?.snatch)) {
+          const goal = game.positions.goals[player];
+          for (const target of abilities.targetedManaTargets(game, unit, ability)) {
+            if (rule.shove && target.player === player) continue;
+            // Shove pushes an enemy away from its goal; Snatch pulls an ally toward ours.
+            const rank = (spot) => rule.shove ? combat.hexDistance(spot, enemyHome) : -combat.hexDistance(spot, goal);
+            const spot = abilities.destinations(game, unit, ability, target).sort((a, b) => rank(b) - rank(a))[0];
+            const gain = spot ? rank(spot) - rank(target) + (rule.shove ? combat.hexDistance(unit, goal) - combat.hexDistance(target, goal) : 0) : 0;
+            if (gain >= 2) consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id, x: spot.x, y: spot.y }, 9 + gain, "movement");
+          }
+          continue;
+        }
         if (!unit.manaAbilitiesUsed?.includes(ability.name)) {
-          if (rule && game.mana[player - 1] >= rule.cost) {
-            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => item.player !== player
+          const cost = rule && abilities.abilityCost(game, unit, ability);
+          if (rule && game.mana[player - 1] >= cost) {
+            const friendly = Boolean(rule.heal || rule.bubble);
+            const targets = abilities.targetedManaTargets(game, unit, ability).filter((item) => (item.player === player) === friendly
+              && (!rule.bubble || !item.equipment || item.equipment.cardId.startsWith("token:"))
               && (!rule.biomeBlast || biomeBalance(game, item, player) > 0));
             for (const target of targets) {
+              if (friendly) {
+                consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id },
+                  rule.heal ? 9 + Math.min(rule.heal, target.maxHealth - target.health) : 7, "defense", cost);
+                continue;
+              }
               const home = game.positions.goals[3 - player];
               const threat = combat.hexDistance(target, home) <= reach(target) ? 8 : 0;
               const damage = /skylands/i.test(target.biome || "") ? 3 : 1;
               const kill = rule.charge && damage >= target.health ? 6 : 0;
-              consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat + kill, "offense", rule.cost);
+              consider({ kind: "mana", unitId: unit.id, name: ability.name, targetId: target.id }, 11 + threat + kill, "offense", cost);
             }
           } else if (abilities.isMana(ability) && game.mana[player - 1] >= abilities.manaCost(ability) && abilities.canUseSelfMana(game, unit, ability)) {
-            const offensive = ["whirling edge", "blizzard"].includes(ability.name.trim().toLowerCase());
-            consider({ kind: "mana", unitId: unit.id, name: ability.name }, 11, offensive ? "offense" : "defense", abilities.manaCost(ability));
+            const offensive = ["whirling edge", "blizzard", "earth tremor"].includes(key);
+            consider({ kind: "mana", unitId: unit.id, name: ability.name }, key === "be my guest" ? 6 : 11, offensive ? "offense" : "defense", abilities.manaCost(ability));
           }
         }
         if (game.pendingAttackUnitId && !deploymentChoice && game.pendingAttackUnitId !== unit.id) continue;

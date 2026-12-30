@@ -93,7 +93,8 @@ const MythosCard = (() => {
   function render(target, mythos, selected, layouts = globalThis.MythosCardLayouts) {
     let settings = layouts[mythos.name];
     if (settings === undefined && mythos.id && typeof MythosData !== "undefined") {
-      const artworkName = Object.keys(layouts).find((name) => MythosData.artworkId(name) === mythos.id);
+      const artId = MythosData.artworkId(mythos.name) || mythos.id;
+      const artworkName = Object.keys(layouts).find((name) => MythosData.artworkId(name) === artId);
       if (artworkName !== undefined) settings = layouts[artworkName];
     }
     if (settings !== undefined && (!settings || typeof settings !== "object" || Array.isArray(settings))) {

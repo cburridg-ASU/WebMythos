@@ -336,6 +336,11 @@ const onlineSession = {
     this.pending = true;
     connection.send(JSON.stringify({ type: "summon", from, x, y }));
   },
+  claw(unitId, entryId) {
+    if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
+    this.pending = true;
+    connection.send(JSON.stringify({ type: "claw", unitId, entryId }));
+  },
   chooseSpell(choice) {
     if (!this.canRespond(this.player)) return showToast("Wait for the connection.");
     this.pending = true;
@@ -455,6 +460,8 @@ function applyGame(game) {
   state.basicCards = game.basicCards;
   state.basicCardCatalog = game.basicCardCatalog;
   state.cardEvents = game.cardEvents || [];
+  state.summonerUsed = game.summonerUsed || [false, false];
+  state.spellDiscount = game.spellDiscount || [false, false];
   if (newMatch) cardEventCursor = state.cardEvents.at(-1)?.id || 0;
   if (newMatch && nextZone?.hand?.length) basicDrawn = { player: onlineSession.player, index: nextZone.hand.length - 1 };
   if (game.message.startsWith(`Player ${onlineSession.player} plays `)) {

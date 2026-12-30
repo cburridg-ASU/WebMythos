@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGame: createServerGame, performAction } = require("../server");
+const { createGame: createServerGame, performAction, submitChoice } = require("../server");
 const MythosData = require("../mythos-data");
 const UnifiedCards = require("../unified-cards");
 const BasicCards = require("../basic-cards");
@@ -121,21 +121,18 @@ test("Cursed Trinket triggers on each hex crossed by Horn Charge", () => {
   assert.equal(unit.health, 1);
   assert.equal(unit.damageTaken, 4);
 });
-test("Herbal Restoration draws after the normal turn draw and loses if that draw fails", () => {
-  for (const enoughCards of [true, false]) {
+test("Herbal Restoration heals an ally for 2 from Ocean or Woodlands only", () => {
+  for (const biome of ["Woodlands", "Desert"]) {
     const game = createGame("v2-1234abcd");
-    const unit = game.units[6];
-    Object.assign(unit, { x: 2, y: 3, location: "2,3", abilities: [
-      { name: "Herbal Restoration", text: "When this mythos turn starts in a woodlands biome, draw a card.", cost: "Passive" },
-    ] });
-    game.board[3][2] = unit.id;
-    game.map.biomes[3][2] = "Woodlands";
-    game.basicCards[1].deck = enoughCards ? ["mana-potion", "healing-potion"] : ["healing-potion"];
-    const handSize = game.basicCards[1].hand.length;
-    assert.equal(performAction(game, 1, { endTurn: true }), true);
-    assert.equal(game.basicCards[1].hand.length, handSize + (enoughCards ? 2 : 1));
-    assert.equal(game.gameOver, !enoughCards);
-    if (!enoughCards) assert.equal(game.winner, 1);
+    const [caster, ally] = game.units;
+    Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Herbal Restoration", cost: "2 mana", text: "x" }] });
+    Object.assign(ally, { x: 2, y: 3, location: "2,3", health: 1, maxHealth: 5 });
+    game.board[3][1] = caster.id;
+    game.board[3][2] = ally.id;
+    game.map.biomes[3][1] = biome;
+    game.mana[0] = 2;
+    assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Herbal Restoration", targetId: ally.id }), biome === "Woodlands");
+    assert.equal(ally.health, biome === "Woodlands" ? 3 : 1);
   }
 });
 
@@ -357,13 +354,13 @@ test("Frost Slash deals unblockable damage, always freezes and rejects invalid r
   const caster = game.units[0];
   const target = game.units[6];
   Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [
-    { name: "Frost Slash", cost: "2 mana", text: "deal 1 true damage to target adjacent enemy Mythos, then that Mythos is now frozen" },
+    { name: "Frost Slash", cost: "3 mana", text: "deal 1 true damage to target adjacent enemy Mythos, then that Mythos is now frozen" },
   ] });
   Object.assign(target, { x: 3, y: 3, location: "3,3", health: 4, defenseDice: 4 });
   game.board[3][1] = caster.id;
   game.board[3][3] = target.id;
   game.tokenDecks[0].freezing = 4;
-  game.mana[0] = 2;
+  game.mana[0] = 3;
   assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Frost Slash", targetId: target.id }), false);
   game.board[3][3] = null;
   Object.assign(target, { x: 2, location: "2,3" });
@@ -447,7 +444,7 @@ test("Doom Decay plagues only a Mythos in Darklands and the curse is removable",
     Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [
       { name: "Doom Decay", cost: "1 mana", text: "target a Mythos in a Darklands biome, that Mythos is now plagued" },
     ] });
-    Object.assign(target, { x: 3, y: 3, location: "3,3", defenseDice: 5 });
+    Object.assign(target, { x: 3, y: 3, location: "3,3", health: 5, maxHealth: 5 });
     game.board[3][1] = caster.id;
     game.board[3][3] = target.id;
     game.map.biomes[3][3] = biome;
@@ -455,12 +452,14 @@ test("Doom Decay plagues only a Mythos in Darklands and the curse is removable",
     game.mana[0] = 1;
     const used = performAction(game, 1, { unitId: caster.id, manaAbility: "Doom Decay", targetId: target.id });
     assert.equal(used, biome === "Darklands");
-    assert.equal(MythosCombat.defenseDice(target, game), biome === "Darklands" ? 1 : 5);
     if (used) {
-      assert.equal(performAction(game, 1, { endTurn: true }), true);
-      assert.equal(MythosCombat.defenseDice(target, game), 1);
-      BasicCards.discardEquipment(game, target);
-      assert.equal(MythosCombat.defenseDice(target, game), 5);
+      // 1 damage at the start of each of the owner's next two turns, then the curse ends.
+      for (const health of [4, 4, 3, 3, 3]) {
+        assert.equal(performAction(game, game.currentPlayer, { endTurn: true }), true);
+        assert.equal(target.health, health);
+      }
+      assert.ok(!target.equipment);
+      assert.equal(game.tokenDecks[0].decay, 4);
     }
   }
 });
@@ -932,6 +931,7 @@ test("Aurcottas boosts movement on the server and expires after the turn", () =>
     game.board[3][1] = unit.id;
     game.map.biomes[3][1] = biome;
     game.basicCards[0].hand = ["aurcottas"];
+    game.basicCards[1].hand = [];
     game.mana[0] = 2;
     assert.equal(BasicCards.play(game, 1, 0, null), true);
     assert.equal(performAction(game, 1, { unitId: unit.id, x: 1 + distance, y: 3 }), true);
@@ -1122,12 +1122,12 @@ test("Heat Wave hits every Mythos in the chosen biome, one extra in Mountains", 
   const game = createGame("v2-1234abcd");
   const caster = game.units[0];
   const [first, second] = [game.units[6], game.units[7]];
-  Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Heat Wave", cost: "2 mana", text: "x" }] });
+  Object.assign(caster, { x: 1, y: 3, location: "1,3", abilities: [{ name: "Heat Wave", cost: "3 mana", text: "x" }] });
   Object.assign(first, { x: 5, y: 3, location: "5,3", health: 5, maxHealth: 5 });
   Object.assign(second, { x: 6, y: 3, location: "6,3", health: 5, maxHealth: 5 });
   for (const [unit, x] of [[caster, 1], [first, 5], [second, 6]]) game.board[3][x] = unit.id;
   game.map.biomes[3][5] = game.map.biomes[3][6] = "Mountains";
-  game.mana[0] = 2;
+  game.mana[0] = 3;
   assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Heat Wave", targetId: first.id }), true);
   assert.equal(first.health, 3);
   assert.equal(second.health, 3);
@@ -1305,4 +1305,134 @@ test("Skylands Mythos cross the ocean but are slowed when they start in it", () 
   assert.equal(MythosAbilities.movementOptions(game, flyer, 3).has("4,3"), false);
   flyer.biome = "Skylands Ocean";
   assert.ok(MythosAbilities.movementOptions(game, flyer, 3).has("4,3"));
+});
+
+// Places units on an all-Woodlands board: each entry is [unit index, x, overrides].
+function arena(...entries) {
+  const game = createGame("v2-1234abcd");
+  game.map.biomes.forEach((row) => row.fill("Woodlands"));
+  const units = entries.map(([index, x, extra]) => {
+    const unit = game.units[index];
+    Object.assign(unit, { x, y: 3, location: `${x},3`, health: 9, maxHealth: 9, abilities: [], ...extra });
+    game.board[3][x] = unit.id;
+    return unit;
+  });
+  return { game, units };
+}
+const passive = (name) => ({ abilities: [{ name, cost: "Passive", text: "x" }] });
+
+test("a Blizzard stuck effect lasts for only one of that Mythos's turns", () => {
+  const { game, units: [caster, target] } = arena([0, 1, { abilities: [{ name: "Blizzard", cost: "2 mana", text: "x" }] }], [6, 5]);
+  game.map.biomes[3][5] = "Glacial";
+  game.mana[0] = 2;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Blizzard" }), true);
+  assert.equal(performAction(game, 1, { endTurn: true }), true);
+  assert.equal(target.stuck, true);
+  assert.equal(performAction(game, 2, { endTurn: true }), true);
+  assert.equal(target.stuck, false);
+});
+
+test("Bubble Up takes the equip slot and pops at the end of that Mythos's turn", () => {
+  const { game, units: [caster] } = arena([0, 1, { abilities: [{ name: "Bubble Up", cost: "1 mana", text: "x" }] }]);
+  caster.equipment = { cardId: "hunters-bow", owner: 1 };
+  game.mana[0] = 1;
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Bubble Up", targetId: caster.id }), true);
+  assert.deepEqual(caster.equipment, { cardId: "bubble", owner: 1 });
+  assert.ok(game.basicCards[0].discard.includes("hunters-bow"));
+  assert.equal(performAction(game, 1, { endTurn: true }), true);
+  assert.equal(caster.equipment, null);
+  assert.ok(!game.basicCards[0].discard.includes("bubble"));
+});
+
+test("Triple Strike asks which adjacent enemy to hit when there are several", () => {
+  const { game, units: [unit, weak, strong] } = arena([0, 3, { abilities: [{ name: "Triple Strike", cost: "Passive", text: "x" }] }],
+    [6, 4, { health: 5 }], [7, 2]);
+  BasicCards.recordDeployment(game, unit);
+  assert.equal(weak.health, 5);
+  assert.equal(game.reaction.choice.effect, "triple-strike");
+  assert.equal(submitChoice(game, 1, strong.id), true);
+  assert.deepEqual([weak.health, strong.health], [5, 6]);
+  assert.equal(game.reaction, null);
+});
+
+test("Nemato Shock waits for its owner, and a defeated mover ends the turn", () => {
+  const shock = { abilities: [{ name: "Nemato Shock", cost: "Passive", text: "x" }], dice: ["melee", "melee", "melee"] };
+  for (const answer of ["skip", "strike"]) {
+    const { game, units: [mover, striker] } = arena([0, 1, { health: 1, defenseDice: 0 }], [6, 3, shock], [1, 6]);
+    assert.equal(performAction(game, 1, { unitId: mover.id, x: 2, y: 3 }), true);
+    assert.equal(mover.health, 1);
+    assert.equal(game.reaction.choice.player, striker.player);
+    assert.equal(submitChoice(game, 1, answer), false);
+    assert.equal(submitChoice(game, 2, answer, () => 0), true);
+    assert.equal(Boolean(mover.location), answer === "skip");
+    assert.equal(game.currentPlayer, answer === "skip" ? 1 : 2);
+  }
+});
+
+test("Harmonize makes the next Harmonize free that turn", () => {
+  const harmonize = { dice: [], abilities: [{ name: "Harmonize", cost: "2 mana", text: "x" }] };
+  const { game, units: [first, second, enemy] } = arena([0, 1, harmonize], [1, 3, harmonize], [6, 2]);
+  game.mana[0] = 2;
+  for (const caster of [first, second]) {
+    assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Harmonize", targetId: enemy.id }), true);
+    assert.equal(game.mana[0], 0);
+  }
+});
+
+test("Heavy Shove moves an adjacent enemy and takes its space", () => {
+  const { game, units: [caster, target] } = arena([0, 2, { abilities: [{ name: "Heavy Shove", cost: "Movement", text: "x" }] }], [6, 3]);
+  assert.equal(performAction(game, 1, { unitId: caster.id, manaAbility: "Heavy Shove", targetId: target.id, x: 4, y: 3 }), true);
+  assert.deepEqual([target.x, caster.x], [4, 3]);
+});
+
+test("Slab Claw spends 1 mana to counter an enemy card", () => {
+  const { game, units: [, claw] } = arena([0, 1], [6, 5, { abilities: [{ name: "Slab Claw", cost: "1 mana", text: "x" }] }]);
+  game.mana = [5, 1];
+  game.basicCards[0].hand = ["mana-potion"];
+  game.basicCards[1].hand = [];
+  assert.equal(BasicCards.play(game, 1, 0, null), true);
+  const [entry] = game.reaction.stack;
+  assert.equal(BasicCards.counterWithClaw(game, 2, claw.id, entry.id), true);
+  assert.equal(game.reaction, null);
+  assert.equal(game.mana[1], 0);
+  assert.equal(game.basicCards[0].discard.at(-1), "mana-potion");
+});
+
+test("Explosion damages neighbours and a charged Pheonix Flame returns to the deck", () => {
+  const { game, units: [bomb, neighbour] } = arena([0, 2, passive("Explosion")], [6, 3, { charges: ["Pheonix Flame"] }]);
+  BasicCards.damageUnit(game, bomb, 9);
+  assert.equal(neighbour.health, 7);
+  assert.equal(BasicCards.damageUnit(game, neighbour, 9), true);
+  assert.equal(neighbour.location, null);
+  assert.ok(game.basicCards[1].deck.includes(UnifiedCards.unitRef(neighbour.id)));
+  assert.equal(game.basicCards[1].discard.includes(UnifiedCards.mythosRef(neighbour.mythosId)), false);
+});
+
+test("Pick Pocket steals mana and Beatdown attacks a survivor again", () => {
+  const { game, units: [attacker, defender] } = arena([0, 2, { dice: ["magic"], abilities: [{ name: "Pick Pocket", cost: "Passive", text: "x" }, { name: "Beatdown", cost: "Passive", text: "x" }] }],
+    [6, 3, { dice: [], defenseDice: 0 }]);
+  game.mana = [0, 3];
+  BasicCards.performDuel(game, attacker, defender, 1, () => 0);
+  assert.equal(defender.health, 7);
+  assert.deepEqual(game.mana, [2, 1]);
+});
+
+test("new When Played abilities ask their owner and the AI can answer each one", () => {
+  const MythosAI = require("../ai-strategy");
+  for (const name of ["Loot Box", "Necromancy", "Grave Robber", "Reaping"]) {
+    const { game, units: [source] } = arena([0, 2, passive(name)], [1, 4]);
+    const zone = game.basicCards[0];
+    game.positions = MythosMap.positions(game.map.seed);
+    const fallen = game.units[2];
+    fallen.alive = false;
+    zone.discard = [UnifiedCards.mythosRef(fallen.mythosId)];
+    const summoner = BasicCards.catalog.find((card) => card.type === "Summoner");
+    zone.hand = summoner ? [summoner.id] : [];
+    zone.deck = ["mana-potion", "healing-potion"];
+    BasicCards.recordDeployment(game, source, { fromHand: true });
+    if (name === "Reaping" && !summoner) continue;
+    assert.equal(game.reaction?.choice.player, 1, name);
+    assert.equal(BasicCards.viewForPlayer(game, 2).reaction.choice.options, undefined);
+    while (game.reaction) assert.equal(BasicCards.chooseSpell(game, 1, MythosAI.spellChoice(game, 1)), true, name);
+  }
 });

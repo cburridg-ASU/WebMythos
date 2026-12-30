@@ -18,7 +18,7 @@ Turn order: draw, play cards with mana and deploy at most one Mythos, then move 
 
 Each Mythos can use the same mana ability at most once per turn.
 
-Spells may be played at decision points on either player's turn. Attacks and activated abilities pause for responses before resolving. After a spell or pending action, the other player has priority; either player may respond with spells. Two consecutive passes resolve the top spell, then priority opens again before the next spell or pending action. Illegal targets cause the affected spell or action to fizzle. A spell's mana is paid when cast, even if it is countered; countered spells and Counter Spell go to their owners' discard piles.
+Spells may be played at decision points on either player's turn. Attacks and activated abilities pause for responses before resolving. After a spell or pending action, the other player has priority; either player may respond with spells. Two consecutive passes resolve the top card, then priority opens again before the next card or pending action. Illegal targets cause the affected card or action to fizzle. A card's mana is paid when played, even if it is countered; countered cards and Counter Sigil go to their owners' discard piles. Items, Equips and Summoners wait for a response only when the opponent holds an affordable Counter Sigil; otherwise they resolve immediately.
 
 A Mythos can hold one charge at a time; it remains until used.
 
@@ -102,21 +102,21 @@ These examples record decisions made so far.
 - Unsupported basic cards cannot be played. Changed effect descriptions require review before that implementation becomes available again.
 - Report unsupported or ambiguous effects rather than silently spending resources on incomplete behavior.
 
-Implemented so far: Healing Potion, Mana Potion, Hunting Bow, Aurcottas, Shernade, Black Smith Tools, Wardens Shield, Cursed Trinket, Old Fishing Rod, Counter Spell, Sort Inventory, Polymorph, Quick Switch, Rune Summon, Destructo Disk, Dragon Slayer, Dragon Strike, Frost Magic, Stone Cold, Territorial, Improvised Weapon, Sun Bathe, Dum Down, Enraged, Herbal Restoration, King of Beasts, Thorns, Ravage, Web Shot, Monstrosity, Desert King, Arid Gleam, Aura Break, Dive, Sand Crawler, Horn Charge, Feral Lunge, Whirling Edge, Heavy Slam, Gaurdians Blessing, Fire Ball, Frost Slash, Hydro Force, and Doom Decay. Guish currently has placeholder stats and no abilities.
+Implemented so far: Healing Potion, Mana Potion, Hunting Bow, Aurcottas, Shernade, Black Smith Tools, Wardens Shield, Cursed Trinket, Old Fishing Rod, Counter Sigil, Sort Inventory, Polymorph, Quick Switch, Rune Summon, Dark Leader Mardoon, Alchemist Trainee, Wind Ward Evoker, Frost Gaurd Evoker, Kazim Journeyman, Destructo Disk, Dragon Slayer, Dragon Strike, Frost Magic, Stone Cold, Territorial, Improvised Weapon, Sun Bathe, Dum Down, Enraged, Herbal Restoration, King of Beasts, Thorns, Ravage, Web Shot, Monstrosity, Desert King, Arid Gleam, Aura Break, Dive, Sand Crawler, Horn Charge, Feral Lunge, Whirling Edge, Heavy Slam, Gaurdians Blessing, Fire Ball, Frost Slash, Hydro Force, and Doom Decay. Guish currently has placeholder stats and no abilities.
 
-Enraged adds one melee die per damage actually taken, including damage later healed; the count resets when a defeated card is recovered. Herbal Restoration draws at the start of its owner's turn on Woodlands, after the normal draw. A failed draw loses the game. Each King of Beasts reduces every other Mythos's melee dice by two; multiple Kings stack. Melee changes apply before Frost Magic converts remaining melee dice to magic.
+Enraged adds one melee die per damage actually taken, including damage later healed; the count resets when a defeated card is recovered. Herbal Restoration is a 2-mana ability that heals an ally 2 HP while on Ocean or Woodlands. Each King of Beasts reduces every other Mythos's melee dice by two; multiple Kings stack. Melee changes apply before Frost Magic converts remaining melee dice to magic.
 
 Thorns deals 2 unblockable damage to the attacker once if at least one melee die was blocked by defense and all incoming damage was blocked. This damage is outside the combat roll and cannot be blocked, shielded or countered.
 Ravage heals to full HP when its Mythos defeats an enemy Mythos.
 Monstrosity uses 12 melee dice and cannot move and attack in the same turn; deployment is not movement. Desert King passively gains one melee die for each other Desert Mythos on the field at deployment, and keeps that bonus until it leaves play.
 Arid Gleam reflects incoming magic damage to the attacker on Desert; reflected damage does not reflect again. Wardens Shield can prevent the reflected damage. Whirling Edge deals 1 true damage to every adjacent ally and enemy, bypassing defense and shields.
 
-For fixed melee or ranged ability damage, the target rolls one defense die and a block prevents the damage; magic normally bypasses defense. Fire Ball deals 2 magic damage and Hydro Force deals 2 ranged damage. Replace d6 ability damage with 1 damage. Doom Decay sets defense to one for the turn; on Darklands, its curse keeps defense at one until removed.
+For fixed melee or ranged ability damage, the target rolls one defense die and a block prevents the damage; magic normally bypasses defense. Fire Ball deals 2 magic damage and Hydro Force deals 2 ranged damage. Replace d6 ability damage with 1 damage. Doom Decay's curse deals 1 damage at the start of its Mythos owner's next two turns, then is removed.
 An ability's status roll or application is independent of whether defense blocks its damage. Heavy Slam targets an adjacent enemy. Guardians Blessing's defense bonus lasts until the start of the caster's next turn.
 
 Quick Switch targets one of the caster's own Mythos and returns it to hand fully reset; a replaced token returns to its token deck instead. Rune Summon searches the caster's deck privately and deploys a chosen Mythos to an open normal deployment objective. Neither spell consumes normal deployment. A Mythos switched or summoned into play, or restored from Polymorph, cannot move on that turn, but may attack from its hex.
 
-Sort Inventory draws two cards, then its caster privately chooses one hand card to place on the bottom of their deck. As with other draws, an unsuccessful draw loses the game. Counter Spell targets an opposing spell currently on the stack. Polymorph can target summoned tokens; on defeat the token returns to its token deck. Fluffle has one melee attack die, one defense die, one movement and 2 HP.
+Sort Inventory draws two cards, then its caster privately chooses one hand card to place on the bottom of their deck. As with other draws, an unsuccessful draw loses the game. Counter Sigil targets any opposing basic card (Item, Equip, Spell or Summoner) currently on the stack. Polymorph can target summoned tokens; on defeat the token returns to its token deck. Fluffle has one melee attack die, one defense die, one movement and 2 HP.
 
 Cursed Trinket movement chooses the shortest and least dangerous path, taking 2 damage per Darklands hex entered, even between Darklands hexes. Equally short, equally safe paths can be chosen automatically. Direct movement abilities count their destination; Horn Charge counts every hex crossed. Equips replace one another, so Cursed Trinket and Wardens Shield cannot coexist on one Mythos.
 
@@ -126,6 +126,36 @@ The local AI compares basic cards and active abilities using its randomly chosen
 Stone Cold now grants +3 defense dice on Glacial. Its old d20 sheet text and the descriptions for King of Beasts, Thorns, Ravage, Desert King, Arid Gleam, and Whirling Edge should be updated to match; Desert King should also be marked Passive. The card display shows the revised rules in the meantime.
 
 Shernade targets a connected biome region. Aura Break affects abilities with "aura" in their name. New maps add Ocean tiles in fixed variations; non-Ocean Mythos stop when entering Ocean and move only one tile when starting there.
+
+## Summoner cards
+
+**Prompted abilities:** Triple Strike asks its owner which adjacent enemy to hit when there is more than one. Nemato Shock asks its owner to attack or skip; a move onto a goal wins only after that answer. A move that ends in an attack can still trigger Nemato Shock from an enemy other than the one attacked.
+
+Summoner cards (Basics tab type `Summoner`) cost no mana. Each player can play one per turn. Cards tagged `Legendary` are limited to one copy. They use the same timing as other basic cards, except Frost Gaurd Evoker.
+
+- **Dark Leader Mardoon:** search your deck for a Demon Mythos, deploy it to an open deployment objective and shuffle. This does not use the normal deployment.
+- **Alchemist Trainee:** search your deck for a basic card, add it to your hand and shuffle. An Alchemist card can be played immediately for free.
+- **Wind Ward Evoker:** move any Mythos, friendly or enemy, one hex to an empty space. Stuck Mythos cannot be moved.
+- **Frost Gaurd Evoker:** play when an enemy Mythos is about to move itself (a move, movement ability or melee approach). The action is cancelled, the turn's movement is used up, and that Mythos cannot move for the rest of the turn; on a Glacial hex it stays stuck through its owner's next turn. It can be countered by Counter Sigil, which lets the movement continue.
+- **Kazim Journeyman:** your next spell this turn costs 1 mana. If you have a Mythos on a Desert hex when casting it, the spell is shuffled into your deck instead of discarded.
+
+## Final Mythos set
+
+The Mythos sheet tab is authoritative for stats and ability text.
+
+- **When played:** triggers whenever the Mythos enters the battlefield, except Overgrowth, which needs it played from hand.
+- **Stuck (including Blizzard):** lasts for one of the affected Mythos's turns.
+- **Frozen:** Ice Bolt applies the Freezing token at range 2.
+- **Charge:** Pheonix Flame must be charged; the next defeat then returns the Mythos to its deck.
+- **Forms:** Boris is the deck card and Day Boris is its token form. Damage carries over when they swap.
+- **Harmonize:** after one use, other Harmonize abilities are free for the rest of the turn.
+- **Heavy Shove and Tongue Snatch:** use the turn's movement. Choose the target, then the space.
+- **Slab Claw:** 1 mana, used from the response window to counter an enemy basic card.
+- **Crystilline Shine:** on Mountains or Ocean, ignores attacks and abilities from non-adjacent sources.
+- **Beatdown:** at most one extra attack.
+- **Bubble Up:** takes the equip slot, replacing any equip or curse. It grants the ocean tag and pops at the end of that Mythos owner's turn. It counts as equipment for Atlantian Prince and Slippy Fins.
+- **Wardens Shield:** also blocks damage from mana abilities such as Whirling Edge.
+- **Explosion:** Porplode's unnamed death ability; 2 damage to everything adjacent, including the center objective.
 
 ## 7. Timing, choices and multiplayer
 

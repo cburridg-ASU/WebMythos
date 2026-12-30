@@ -286,16 +286,6 @@ test("Black Smith Tools returns the selected basic or defeated Mythos without ex
   }
 });
 
-test("Herbal Restoration draws per friendly Mythos in Woodlands and reports an empty deck", () => {
-  const ability = { name: "Herbal Restoration", text: "When this mythos turn starts in a woodlands biome, draw a card.", cost: "Passive" };
-  const unit = { name: "Herbal", player: 1, alive: true, location: "0,0", x: 0, y: 0, abilities: [ability] };
-  const game = { units: [unit], map: { biomes: [["Woodlands"]] }, basicCards: [{ deck: ["mana-potion"], hand: [] }] };
-  assert.deepEqual(cards.drawTurnAbilities(game, 1), { drawn: ["Herbal"], failed: false });
-  assert.deepEqual(cards.drawTurnAbilities(game, 1), { drawn: [], failed: true });
-  game.map.biomes[0][0] = "Desert";
-  assert.deepEqual(cards.drawTurnAbilities(game, 1), { drawn: [], failed: false });
-});
-
 test("Cursed Trinket replaces enemy equipment and sends it to the original owner", () => {
   const game = { currentPlayer: 1, mana: [5, 0],
     basicCards: [{ hand: ["cursed-trinket"], discard: [] }, { hand: [], discard: [] }],

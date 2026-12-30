@@ -363,7 +363,7 @@ test("two clients share a room and only the active player can move", async () =>
     firstMythos.abilities = [{ name: "Test A", text: "" }, { name: "Test B", text: "" }];
     const makeDeck = (offset) => [
       ...MythosData.catalog.slice(offset, offset + 6).map((item) => UnifiedCards.mythosRef(item.id)),
-      ...["cursed-trinket", "healing-potion", "mana-potion", "counter-spell", "inventory", "rune-summon"].flatMap((id) => Array(4).fill(UnifiedCards.basicRef(id))),
+      ...["cursed-trinket", "healing-potion", "mana-potion", offset ? "counter-spell" : "old-fishing-rod", "shernade", "wardens-shield"].flatMap((id) => Array(4).fill(UnifiedCards.basicRef(id))),
     ];
     const hostDeck = makeDeck(0);
     const guestDeck = makeDeck(6);

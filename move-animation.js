@@ -137,7 +137,8 @@
   // Called after the board is redrawn so pieces still in flight stay hidden under their ghosts.
   function hideMoving(board) {
     for (const unitId of active.keys()) {
-      board.querySelectorAll(`.piece[data-unit-id="${unitId}"]`).forEach((piece) => { piece.style.visibility = "hidden"; });
+      // Only the pieces on hexes: the ghost is a copy with the same unit id and must stay visible.
+      board.querySelectorAll(`.cell .piece[data-unit-id="${unitId}"]`).forEach((piece) => { piece.style.visibility = "hidden"; });
     }
   }
 

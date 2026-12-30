@@ -7,8 +7,10 @@ const MythosCombat = (() => {
   };
   const DIE_TYPES = ["melee", "ranged", "magic"];
   // Abilities are recognized by name and the Passive type from the sheet; the effect text is for display.
-  const passives = new Set(["destructo disk", "dragon slayer", "frost magic", "stone cold", "territorial", "dum down", "enraged", "herbal restoration",
-    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break", "evocate", "triple strike", "commanders tactics", "under handed attack", "nemato shock", "snotosis"]);
+  const passives = new Set(["destructo disk", "dragon slayer", "frost magic", "stone cold", "territorial", "dum down", "enraged",
+    "forage", "king of beasts", "thorns", "ravage", "web shot", "monstrosity", "desert king", "arid gleam", "stone skin", "sun bathe", "aura break", "evocate", "triple strike", "commanders tactics", "under handed attack", "nemato shock", "snotosis",
+    "crystilline shine", "loot box", "explosion", "nightmare", "rock and roll", "slippy fins", "full moon", "daylight", "overgrowth", "necromancy", "pick pocket", "beatdown",
+    "atlantian prince", "covering spines", "sea dweller", "reaping", "grave robber", "crystalize mana", "brutal assault"]);
 
   function randomStats(random = Math.random) {
     const health = 2 + Math.floor(random() * 2);
@@ -26,8 +28,31 @@ const MythosCombat = (() => {
   }
 
   function isAbilityImplemented(ability) {
-    return Boolean(passives.has(ability?.name?.trim().toLowerCase()) && ability.cost?.trim().toLowerCase() === "passive");
+    const name = ability?.name?.trim().toLowerCase();
+    // Pheonix Flame is only charged; it then works on its own when the Mythos would be defeated.
+    if (name === "pheonix flame") return ability.cost?.trim().toLowerCase() === "charge";
+    // Slab Claw is spent from the response window rather than the ability list.
+    if (name === "slab claw") return ability.cost?.trim().toLowerCase() === "1 mana";
+    return Boolean(passives.has(name) && ability.cost?.trim().toLowerCase() === "passive");
   }
+
+  // The map calls the biome "Mountain" while the card text says "Mountains".
+  function inBiome(unit, game, ...names) {
+    const biome = unit?.location && game?.map?.biomes?.[unit.y]?.[unit.x];
+    return Boolean(biome) && names.includes(biome === "Mountain" ? "Mountains" : biome);
+  }
+
+  // Crystilline Shine ignores attacks and abilities that come from further than one space away.
+  function shielded(target, source, game) {
+    return Boolean(source?.location && hasAbility(target, "crystilline shine") && inBiome(target, game, "Mountains", "Ocean") && hexDistance(source, target) > 1);
+  }
+
+  // Equip cards (not curse tokens or Polymorph) that this player has in play.
+  function equipmentCount(game, player) {
+    return (game?.units || []).filter((unit) => unit.alive && unit.location && unit.equipment?.owner === player && isEquipCard(unit.equipment)).length;
+  }
+
+  const isEquipCard = (equipment) => Boolean(equipment) && equipment.cardId !== "polymorph" && !equipment.cardId.startsWith("token:");
 
   function isSilenced(unit) {
     return unit.equipment?.cardId === "token:silenced";
@@ -68,6 +93,8 @@ const MythosCombat = (() => {
     if (unit.location && hasAbility(unit, "under handed attack")) dice.push(...Array((game?.units || []).filter((other) =>
       other.id !== unit.id && other.alive && other.location && (/membran?e/i.test(other.name || "") || (other.tags || []).some((tag) => /membran?e/i.test(tag)))).length).fill("melee"));
     if (hasAbility(unit, "desert king")) dice.push(...Array(unit.desertKingBonus || 0).fill("melee"));
+    if (unit.location && hasAbility(unit, "atlantian prince")) dice.push(...Array(equipmentCount(game, unit.player)).fill("melee"));
+    if (unit.bonusDice?.length) dice.push(...unit.bonusDice);
     let reduction = unit.location && (unit.tags || []).some((tag) => tag.toLowerCase() === "beast") ? (game?.units || []).filter((other) =>
       other.id !== unit.id && other.alive && other.location && hasAbility(other, "king of beasts")).length * 2 : 0;
     for (let index = dice.length - 1; index >= 0 && reduction > 0; index--) {
@@ -111,8 +138,9 @@ const MythosCombat = (() => {
 
   function baseDefenseDice(unit, game) {
     if (unit.equipment?.cardId === "token:freezing") return 0;
-    if (unit.equipment?.cardId === "token:decay" || unit.doomDefensePlayer) return 1;
+    if (unit.doomDefensePlayer) return 1;
     return unit.defenseDice + (unit.guardianBlessings?.length || 0) * 2
+      + (unit.location && hasAbility(unit, "atlantian prince") ? equipmentCount(game, unit.player) : 0)
       + (onGlacial(unit, game) && hasAbility(unit, "stone cold") ? 3 : 0)
       + (adjacentObjectives(unit, game).some((objective) => game.map?.biomes?.[objective.y]?.[objective.x] === "Woodlands") ? 3 : 0);
   }
@@ -185,8 +213,10 @@ const MythosCombat = (() => {
       damageToDefender *= 2;
       reflectedMagic *= 2;
     }
-    if (damageToDefender > 0 && hasAbility(defenderUnit, "stone skin") && defenderUnit.location && game?.map?.biomes?.[defenderUnit.y]?.[defenderUnit.x] === "Mountains"
+    if (hasAbility(attackerUnit, "brutal assault") && defenderUnit.health < defenderUnit.maxHealth) damageToDefender *= 2;
+    if (damageToDefender > 0 && hasAbility(defenderUnit, "stone skin") && inBiome(defenderUnit, game, "Mountains")
       && attacker.some((die) => die.type === "melee" && !die.canceled)) damageToDefender = Math.max(0, damageToDefender - 2);
+    if (range > 1 && shielded(defenderUnit, attackerUnit, game)) damageToDefender = 0;
     const evaded = damageToDefender > 0 && Boolean(defenderUnit.evasion);
     if (evaded) damageToDefender = 0;
     const shieldConsumed = damageToDefender > 0 && defenderUnit.equipment?.cardId === "wardens-shield";
@@ -195,7 +225,9 @@ const MythosCombat = (() => {
       && attacker.some((die) => die.type === "melee" && die.reason === "block");
     const attackerShieldConsumed = reflectedMagic > 0 && attackerUnit.equipment?.cardId === "wardens-shield";
     if (attackerShieldConsumed) reflectedMagic = 0;
-    return { attacker, defender, damageToAttacker: reflectedMagic + (thorns ? 2 : 0), damageToDefender, shieldConsumed, attackerShieldConsumed, reflectedMagic, thorns, evaded };
+    const spines = hasAbility(defenderUnit, "covering spines")
+      && attacker.some((die) => die.type === "melee" && die.reason === "block");
+    return { attacker, defender, damageToAttacker: reflectedMagic + (thorns ? 2 : 0) + (spines ? 2 : 0), damageToDefender, shieldConsumed, attackerShieldConsumed, reflectedMagic, thorns, spines, evaded };
   }
 
   function hexDistance(first, second) {
@@ -210,7 +242,8 @@ const MythosCombat = (() => {
     const healed = [];
     for (const unit of game.units) {
       if (unit.player === player) unit.evasion = false;
-      if (unit.player === player) unit.startedInDesert = Boolean(unit.location && game.map.biomes[unit.y][unit.x] === "Desert");
+      if (unit.player === player) unit.startedInDesert = inBiome(unit, game, "Desert");
+      if (unit.player === player) unit.startedInMountains = inBiome(unit, game, "Mountains");
       if (unit.player !== player || !unit.alive || !unit.location || unit.health >= unit.maxHealth
         || game.map.biomes[unit.y][unit.x] !== "Desert" || !hasAbility(unit, "sun bathe")) continue;
       unit.health = Math.min(unit.maxHealth, unit.health + 5);
@@ -260,11 +293,11 @@ const MythosCombat = (() => {
     const attackerDefeated = attacker.health === 0;
     const defenderDefeated = defender.health === 0;
     if (defenderDefeated && !attackerDefeated && attacker.player !== defender.player && hasAbility(attacker, "ravage")) ravage(attacker);
-    const outcome = attackerDefeated && defenderDefeated ? "Both Mythos are defeated." : attackerDefeated ? `${attacker.name} is defeated.` : defenderDefeated ? `${defender.name} is defeated.` : result.evaded ? `${defender.name} evades the attack.` : result.thorns ? `${defender.name}'s Thorns deals 2 damage to ${attacker.name}.` : result.attackerShieldConsumed ? `${attacker.name}'s Wardens Shield blocks reflected magic.` : result.reflectedMagic ? `${defender.name} takes ${result.damageToDefender} damage and reflects ${result.reflectedMagic} magic damage.` : result.shieldConsumed ? `${defender.name}'s Wardens Shield blocks the damage.` : `${defender.name} takes ${result.damageToDefender} damage.`;
+    const outcome = attackerDefeated && defenderDefeated ? "Both Mythos are defeated." : attackerDefeated ? `${attacker.name} is defeated.` : defenderDefeated ? `${defender.name} is defeated.` : result.evaded ? `${defender.name} evades the attack.` : result.thorns ? `${defender.name}'s Thorns deals 2 damage to ${attacker.name}.` : result.spines ? `${defender.name}'s Covering Spines deals 2 damage to ${attacker.name}.` : result.attackerShieldConsumed ? `${attacker.name}'s Wardens Shield blocks reflected magic.` : result.reflectedMagic ? `${defender.name} takes ${result.damageToDefender} damage and reflects ${result.reflectedMagic} magic damage.` : result.shieldConsumed ? `${defender.name}'s Wardens Shield blocks the damage.` : `${defender.name} takes ${result.damageToDefender} damage.`;
     return { attackerDefeated, defenderDefeated, outcome };
   }
 
-  return { commandersTactics, DIE_SIDES, DIE_TYPES, randomStats, isAbilityImplemented, abilityText, hasAbility, isSilenced, auraSuppressed, hasRangedMagic, hasRangedAttack, baseAttackDice, attackDice, defenseDice, ignoresDefense, magicCanBeBlocked, reflectsMagic, resolve, hexDistance, onDeployment, startTurn, takeDamage, afterDefeat, monstrosityLocked, applyAfterAttack, applyDamage };
+  return { inBiome, shielded, equipmentCount, isEquipCard, commandersTactics, DIE_SIDES, DIE_TYPES, randomStats, isAbilityImplemented, abilityText, hasAbility, isSilenced, auraSuppressed, hasRangedMagic, hasRangedAttack, baseAttackDice, attackDice, defenseDice, ignoresDefense, magicCanBeBlocked, reflectsMagic, resolve, hexDistance, onDeployment, startTurn, takeDamage, afterDefeat, monstrosityLocked, applyAfterAttack, applyDamage };
 })();
 
 if (typeof module !== "undefined") module.exports = MythosCombat;

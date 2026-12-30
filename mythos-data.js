@@ -13,7 +13,7 @@ const MythosData = (() => {
   // Artwork index, as "number+name" per file; the sheet has no art numbers, so Mythos are matched to art by name.
   const art = {
     Used: "1Dum Roc|2Hyemire|3Tatsu|4Stagger|5Leawi|8Crystoderm|11Runactanid|17Sherm|18Devouworm|19Barbearian|27Foliodile|28Ramberg|32Suraxu|33Armordillo|35Boanoko|37Geckodon|38Shiverine|44Turborus|45Iglortoise|47Topaz|50Spine|51Denferno|54Polyp|55Static Imp|56Necross|63Layer 118|71Fiasco|72Yaga|74Slab|75King Krill|85Saber Stegosaur|86Baroosa|88Sirius|89Mantark|94Graviter|96Dragoon Magi|97Elcian|100Hydrake|103Kash|107Akontista",
-    Unused: "6Workabee|7Hivory|9Guish|10Golouper|12Bullush|13Gnatini|14Willowidow|15Shroomling|16Shroom Brute|20Treecoy|21Grimic|22Orcaboom|23Primed Orcaboom|24Rotten Dullberry|25Vermis The Foul|26Dusk Howl|29Styx|30Potatoad|31Tomatoad|34Rodenizen|36Percula|39Ogrinn|40Enlightened Ogrinn|41Pawnguin|42Queenguin|43Emporice|46Stratoise|48Day Boris|49Night Boris|52Membrain|53Mastermind|57Scourgeon|58Eggling|59Theagle|60Flariot|61Iceopod|62Snolipoli|64Gillblin|65Commander Shork|66Fluffle|67Nix|68Belloom|69Belloss|70Bellorum|73Clawoseum|76Porque|77Tormand|78Acolite|79Pyrage|80Wizzap|81Shamud|82Chillock|83Icicle Imp|84Frenzied Icicle Imp|87Glastreorb|90Roachen|91Grimbly|92Pharoar|93Skoul|95Shimmering Welp|98Bwobble|99Loch|101Raptear|102Warrex|104Glizzard|105Greyvern|106Daxagon|108Uriah|109Limbo|110Tsunamitan|111Eclipsitan|112Oakitan|113Territan|114Frostitan|115Magmitan|116Oblivitan",
+    Unused: "6Workabee|7Hivory|9Guish|10Golouper|12Bullush|13Gnatini|14Willowidow|15Shroomling|16Shroom Brute|20Treecoy|21Grimic|22Orcaboom|23Primed Orcaboom|24Rotten Dullberry|25Vermis The Foul|26Dusk Howl|29Styx|30Potatoad|31Tomatoad|34Rodenizen|36Percula|39Ogrinn|40Enlightened Ogrinn|41Pawnguin|42Queenguin|43Emporice|46Tornubus|48Day Boris|49Night Boris|52Membrain|53Mastermind|57Scourgeon|58Eggling|59Theagle|60Flariot|61Iceopod|62Snolipoli|64Gillblin|65Commander Shork|66Fluffle|67Nix|68Belloom|69Belloss|70Bellorum|73Clawoseum|76Porque|77Tormand|78Acolite|79Pyrage|80Wizzap|81Shamud|82Chillock|83Icicle Imp|84Frenzied Icicle Imp|87Glastreorb|90Roachen|91Grimbly|92Pharoar|93Skoul|95Shimmering Welp|98Bwobble|99Loch|101Raptear|102Warrex|104Glizzard|105Greyvern|106Daxagon|108Uriah|109Limbo|110Tsunamitan|111Eclipsitan|112Oakitan|113Territan|114Frostitan|115Magmitan|116Oblivitan",
   };
   const listeners = new Set();
   let source = "unavailable";
@@ -213,7 +213,11 @@ const MythosData = (() => {
   function parseAbility(text) {
     const trimmed = String(text || "").replace(/\s+/g, " ").trim();
     const match = trimmed.match(/^(?:\(([^)]*)\)\s*)?(.+?)\s*-\s+(.+)$/);
-    if (!match) return null;
+    if (!match) {
+      // Porplode's death blast has no name on the sheet.
+      const blast = trimmed.match(/^\(passive\)\s*(when this mythos is defeated, .+)$/i);
+      return blast ? { name: "Explosion", text: blast[1], cost: "Passive" } : null;
+    }
     return { name: match[2].trim().slice(0, 80), text: match[3].trim(), cost: abilityCategory(match[1]) };
   }
 
@@ -248,11 +252,14 @@ const MythosData = (() => {
       if (normalize(cell(columns.status)) !== "live") { skipped.push(`${name}: status is "${cell(columns.status)}"`); continue; }
       if (/token/i.test(style)) continue;
       if ([health, attack, defense, move].some((value) => value === null)) { skipped.push(`${name}: missing HP/ATK/DEF/Speed number`); continue; }
-      const file = findArt(name);
+      const number = Number.parseInt(cell(columns.name).match(/^(\d+)\s*\./)?.[1], 10);
+      // Sheet numbers drift from art file numbers, so the name wins; the number covers renamed Mythos.
+      const file = findArt(name) || artFiles.find((item) => Number(item.id) === number);
       const custom = cell(columns.image);
       const image = /^(https?:\/\/|assets\/)/.test(custom) ? custom : file && `assets/monsters/${file.folder}/${file.id}${file.name}_Idle.png`;
       if (!image) { skipped.push(`${name}: no matching artwork`); continue; }
-      const id = file ? file.id : normalize(name);
+      // The id stays the sheet number so saved decks survive artwork changes.
+      const id = Number.isInteger(number) ? String(number) : file ? file.id : normalize(name);
       if (built.some((item) => item.id === id)) { skipped.push(`${name}: duplicate of an earlier row`); continue; }
       const count = clamp(attack, limits.attack);
       const dice = diceFor(count, { melee: isChecked(cell(columns.melee)), ranged: isChecked(cell(columns.ranged)), magic: isChecked(cell(columns.magic)) });
@@ -272,6 +279,14 @@ const MythosData = (() => {
           dice,
         },
       });
+    }
+    // Day Boris is not a deck card: it is the token form Boris swaps into outside the Darklands.
+    const hasNamed = (item, name) => item.abilities.some((ability) => normalize(ability.name) === name);
+    const night = built.find((item) => hasNamed(item, "daylight"));
+    const day = built.find((item) => hasNamed(item, "fullmoon"));
+    if (night && day) {
+      night.alternate = day;
+      built.splice(built.indexOf(day), 1);
     }
     return { catalog: built, abilities: list, skipped, warnings };
   }
@@ -429,6 +444,16 @@ const MythosData = (() => {
       defenseDice: stats.defenseDice, abilities: (mythos.abilities || []).map((ability) => ({ ...ability })),
       bobDuration: 2.4 + Math.random() * 2, bobDelay: -Math.random() * 4,
       alive: true, x: null, y: null, location: null,
+      ...(mythos.alternate ? { alternate: formOf(mythos.alternate) } : {}),
+    };
+  }
+
+  function formOf(mythos) {
+    const stats = mythos.baseStats;
+    return {
+      name: mythos.name, image: mythos.image, biome: mythos.biome, tags: [...(mythos.tags || [])], move: stats.move,
+      maxHealth: stats.health, dice: [...stats.dice], defenseDice: stats.defenseDice,
+      abilities: (mythos.abilities || []).map((ability) => ({ ...ability })),
     };
   }
 

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mythos card preview</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Cinzel:wght@600;700;800&display=swap">
+    <link rel="stylesheet" href="mythos-card.css">
+    <style>
+      body { margin: 0; padding: 16px; background: #10282d; color: #fff0c8; font: 15px/1.4 "Alegreya Sans", sans-serif; }
+      header { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 0; background: #10282d; }
+      input[type="search"] { padding: 7px 10px; font: inherit; }
+      #status.error { color: #ff9a8a; font-weight: 700; }
+      #cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 360px)); gap: 20px; }
+      figcaption { margin-top: 6px; text-align: center; }
+      figure { margin: 0; }
+      .note { color: #ffe091; }
+      .problem { color: #ff9a8a; }
+    </style>
+    <script src="art.js" defer></script>
+    <script src="combat.js" defer></script>
+    <script src="mythos-data.js" defer></script>
+    <script src="map-layout.js" defer></script>
+    <script src="abilities.js" defer></script>
+    <script src="card-layouts.js" defer></script>
+    <script src="mythos-card.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <input id="search" type="search" placeholder="Find a Mythos" aria-label="Find a Mythos">
+      <label><input id="chosen" type="checkbox"> Only backgrounds I chose</label>
+      <span id="status" role="status">Loading Mythos…</span>
+    </header>
+    <main id="cards"></main>
+    <script>
+      addEventListener("DOMContentLoaded", async () => {
+        const search = document.querySelector("#search");
+        const chosen = document.querySelector("#chosen");
+        const status = document.querySelector("#status");
+        const cards = document.querySelector("#cards");
+        let saved = null;
+        search.value = decodeURIComponent(location.hash.slice(1));
+
+        function report(text, isError = false) {
+          status.textContent = text;
+          status.classList.toggle("error", isError);
+        }
+
+        function layoutKey(mythos) {
+          const id = MythosData.artworkId(mythos.name);
+          return Object.hasOwn(MythosCardLayouts, mythos.name) ? mythos.name
+            : Object.keys(MythosCardLayouts).find((name) => id && MythosData.artworkId(name) === id);
+        }
+
+        function draw() {
+          const wanted = search.value.trim().toLowerCase();
+          MythosCard.clear(cards);
+          cards.replaceChildren();
+          for (const mythos of [...MythosData.catalog].sort((a, b) => a.name.localeCompare(b.name))) {
+            const key = layoutKey(mythos);
+            const placeholder = MythosCardLayouts[key]?.background === "orig1.png" && mythos.name !== "Hydrake";
+            if (chosen.checked && (!key || placeholder)) continue;
+            if (wanted && !`${mythos.name} ${key}`.toLowerCase().includes(wanted)) continue;
+            const figure = document.createElement("figure");
+            const holder = document.createElement("div");
+            const caption = document.createElement("figcaption");
+            caption.textContent = key ? `Edit entry: ${key}` : "No layout entry";
+            figure.append(holder, caption);
+            cards.append(figure);
+            if (placeholder) caption.insertAdjacentHTML("beforeend", '<div class="note">orig1 is a placeholder, so x/y/width/height are ignored until you pick another background.</div>');
+
+            // Show the card's own complaints about bad settings under it.
+            const logError = console.error;
+            const addProblem = (message) => {
+              const line = document.createElement("div");
+              line.className = "problem";
+              line.textContent = message;
+              caption.append(line);
+            };
+            console.error = (...args) => { logError(...args); addProblem(args.join(" ")); };
+            try {
+              MythosCard.render(holder, mythos, (mythos.abilities || []).slice(0, MythosData.abilityPicks).map((ability) => ability.name));
+              const background = holder.querySelector(".mythos-card-background");
+              background.onerror = () => addProblem(`Could not load ${background.getAttribute("src")}.`);
+            } finally {
+              console.error = logError;
+            }
+          }
+        }
+
+        async function checkForSave() {
+          try {
+            const response = await fetch("card-layouts.js", { cache: "no-store" });
+            if (!response.ok) throw new Error(`Server returned ${response.status}.`);
+            const text = await response.text();
+            if (text !== saved) {
+              const first = saved === null;
+              saved = text;
+              new Function(text)();
+              draw();
+              report(first ? "Watching card-layouts.js. Save the file to see changes." : `Updated ${new Date().toLocaleTimeString()}.`);
+            }
+          } catch (error) {
+            report(`card-layouts.js was not applied: ${error.message}`, true);
+          }
+          setTimeout(checkForSave, 700);
+        }
+
+        search.addEventListener("input", () => { history.replaceState(null, "", `#${encodeURIComponent(search.value)}`); draw(); });
+        chosen.addEventListener("change", draw);
+        MythosData.useCached();
+        await MythosData.refresh();
+        if (!MythosData.catalog.length) return report("Could not load the Mythos sheet. Reload to try again.", true);
+        checkForSave();
+      });
+    </script>
+  </body>
+</html>
