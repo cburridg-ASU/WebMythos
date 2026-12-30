@@ -156,7 +156,7 @@ test("new profiles get the starter deck when the catalog has its cards, and four
   MythosData.catalog.push(...added);
   try {
     const { session, storage } = fixture({ name: "Player", avatar: 0 });
-    if (!missing.length) assert.equal(session.getDeck(1).length, 20);
+    if (!missing.length) assert.equal(session.getDeck(1).length, 30);
     else assert.equal(UnifiedCards.starterDeck(), null);
     const first = UnifiedCards.fill([]);
     const second = UnifiedCards.fill([]);

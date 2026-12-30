@@ -2,7 +2,7 @@
   if (typeof module === "object" && module.exports) module.exports = factory(require("./mythos-data"), require("./basic-cards"));
   else root.UnifiedCards = factory(MythosData, BasicCards);
 })(typeof globalThis !== "undefined" ? globalThis : this, function (mythosData, basicCards) {
-  const deckSize = 20;
+  const deckSize = 30;
   const minimumMythos = 6;
   const mythosRef = mythosData.mythosRef;
   const basicRef = (id) => `basic:${id}`;
@@ -72,8 +72,8 @@
     return result;
   }
 
-  const starterMythos = [["Dum Roc", 2], ["Leawi", 2], ["Stagger", 2], ["Hyemire", 1], ["Tatsu", 1]];
-  const starterBasics = [["inventory", 2], ["healing-potion", 2], ["rune-summon", 2], ["quick-switch", 2], ["mana-potion", 2], ["hunters-bow", 2]];
+  const starterMythos = [["Dum Roc", 3], ["Leawi", 3], ["Stagger", 3], ["Hyemire", 2], ["Tatsu", 1]];
+  const starterBasics = [["inventory", 3], ["healing-potion", 3], ["rune-summon", 3], ["quick-switch", 3], ["mana-potion", 3], ["hunters-bow", 3]];
 
   // The default deck for players with no saved data; null if the live catalogs lack any of its cards.
   function starterDeck() {
@@ -100,7 +100,7 @@
   }
 
   function createZones(decks, random = Math.random) {
-    if (!Array.isArray(decks) || decks.length !== 2 || !decks.every(validDeck)) throw new Error("Both decks must contain 20 valid cards, including at least 6 Mythos.");
+    if (!Array.isArray(decks) || decks.length !== 2 || !decks.every(validDeck)) throw new Error("Both decks must contain 30 valid cards, including at least 6 Mythos.");
     const units = [];
     const zones = decks.map((deck, playerIndex) => {
       let nextId = 0;

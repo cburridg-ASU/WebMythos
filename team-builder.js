@@ -37,7 +37,7 @@
   function render() {
     const deck = drafts[player] || [];
     const count = deck.filter((ref) => UnifiedCards.get(ref)?.kind === "mythos").length;
-    document.querySelector("#team-count").textContent = `${deck.length} / 20 cards · ${count} Mythos`;
+    document.querySelector("#team-count").textContent = `${deck.length} / 30 cards · ${count} Mythos`;
     overview.replaceChildren();
     for (let index = 0; index < Math.max(UnifiedCards.deckSize, deck.length); index++) {
       const card = UnifiedCards.get(deck[index]);
@@ -401,7 +401,7 @@
     event.preventDefault();
     const deck = drafts[player];
     if (!UnifiedCards.validDeck(deck)) {
-      status.textContent = "Choose exactly 20 cards, including at least 6 Mythos, within the copy limits.";
+      status.textContent = "Choose exactly 30 cards, including at least 6 Mythos, within the copy limits.";
       return;
     }
     if (window.onlineSession.saveDeck(player, deck, slotOf[player])) {

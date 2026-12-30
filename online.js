@@ -181,6 +181,17 @@ const onlineSession = {
         return null;
       }
     }
+    if (deck != null && !UnifiedCards.validDeck(deck) && UnifiedCards.validDraft(deck)) {
+      try {
+        const filled = UnifiedCards.fill(deck);
+        if (this.saveDeck(player, filled)) {
+          deck = filled;
+          showToast(`Player ${player}'s deck was extended to ${UnifiedCards.deckSize} cards. Review it in the deck builder.`);
+        }
+      } catch (error) {
+        console.error("Could not extend the saved deck.", error);
+      }
+    }
     if (deck != null && !UnifiedCards.validDeck(deck)) {
       showToast(`Player ${player}'s saved deck is invalid. Review it in the deck builder.`);
       return null;
