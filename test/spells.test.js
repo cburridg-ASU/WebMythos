@@ -10,7 +10,7 @@ test.before(require("./fixtures/basic-catalog"));
 
 function makeGame() {
   const mythos = MythosData.catalog.slice(0, 6).map((item) => UnifiedCards.mythosRef(item.id));
-  const basics = BasicCards.catalog.slice(0, 4).flatMap((card, index) => Array(index === 3 ? 2 : 4).fill(UnifiedCards.basicRef(card.id)));
+  const basics = BasicCards.catalog.slice(0, 6).flatMap((card) => Array(4).fill(UnifiedCards.basicRef(card.id)));
   const game = createGame("v2-1234abcd", [[...mythos, ...basics], [...mythos, ...basics]]);
   game.mana = [20, 20];
   return game;
